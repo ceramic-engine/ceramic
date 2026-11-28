@@ -107,9 +107,9 @@ class Hxml extends tools.Task {
             // while typing a type name: `Texture` should offer `ceramic.Texture`, not the one of the
             // rendering layer. A type of these packages still completes, hovers and resolves once
             // it is imported or written with its package. A project that defines
-            // `completion-exclude` itself keeps its own list.
-            if (rawHxml.indexOf('completion-exclude=') == -1) {
-                rawHxml += "\n" + '-D completion-exclude=' + COMPLETION_EXCLUDED_PACKAGES.join(',');
+            // `toplevel-completion-exclude` itself keeps its own list.
+            if (rawHxml.indexOf('toplevel-completion-exclude=') == -1) {
+                rawHxml += "\n" + '-D toplevel-completion-exclude=' + COMPLETION_EXCLUDED_PACKAGES.join(',');
             }
 
             // Add some completion cache optims
