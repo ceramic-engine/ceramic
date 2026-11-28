@@ -128,7 +128,7 @@ class WatchDirectory extends Entity {
         Runner.runInBackground(() -> {
             var newFilesModificationTime = computeFilesModificationTime(path);
             Runner.runInMain(() -> {
-                if (!startingToWatchDirectories.exists(path))
+                if (destroyed || !startingToWatchDirectories.exists(path))
                     return;
                 startingToWatchDirectories.remove(path);
                 watchedDirectories.original.set(path, newFilesModificationTime);
@@ -216,7 +216,13 @@ class WatchDirectory extends Entity {
         }
         #end
 
-        if (watchedDirectories == null && watchedDirectories.exists(path)) {
+        #if js
+        if (chokidarUpdatedFilesByWatchedDirectory != null) {
+            chokidarUpdatedFilesByWatchedDirectory.remove(path);
+        }
+        #end
+
+        if (watchedDirectories != null && watchedDirectories.exists(path)) {
             watchedDirectories.original.remove(path);
             if (startingToWatchDirectories != null && startingToWatchDirectories.exists(path)) {
                 startingToWatchDirectories.remove(path);
@@ -230,6 +236,22 @@ class WatchDirectory extends Entity {
         }
 
         return false;
+
+    }
+
+    override function destroy() {
+
+        #if js
+        // Close file system watchers, they would keep running (and keep the process busy) otherwise
+        if (chokidarWatchers != null) {
+            for (watcher in chokidarWatchers) {
+                watcher.close();
+            }
+            chokidarWatchers = null;
+        }
+        #end
+
+        super.destroy();
 
     }
 
@@ -325,7 +347,7 @@ class WatchDirectory extends Entity {
 
             if (didChange) {
                 Runner.runInMain(() -> {
-                    if (watchedDirectories.exists(path)) {
+                    if (!destroyed && watchedDirectories.exists(path)) {
                         watchedDirectories.original.set(path, newFilesModificationTime);
                         emitDirectoryChange(path, newFilesModificationTime, previousFilesModificationTime);
                     }
