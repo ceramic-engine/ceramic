@@ -62,6 +62,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** A tab alone in its group, outside the centre, shows its close button like any other (KIT-058). */
     @observe var closeButtonOnLoneTab:Bool = true;
 
+    /** The controls at the end of a tab bar are set apart from the tabs by a line on their left (KIT-059). */
+    @observe var toolbarSeparator:Bool = true;
+
     /** The region the group at `node` is in, or null. */
     function placementOfNode(node:glaze.kit.base.dock.NodeId):Null<DockPlacement> {
         final area = liveArea();

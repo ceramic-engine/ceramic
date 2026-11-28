@@ -1005,6 +1005,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testALoneTabOfADockGoesWithoutItsCloseButton`.
 - **Upstream.** Not proposed.
 
+### KIT-059: Dock, the controls of a tab bar without the line on their left
+
+- **Component.** `glaze.kit.dock.DockSkin`, `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** The controls at the end of a tab bar (the buttons of the panel, the zoom, the menu) have a border on their left, which sets them apart from the tabs.
+- **Addition.** `DockSkin.setToolbarSeparator(false, cx)` leaves that border out. When the tabs do not reach the controls, the line stands alone in the empty part of the bar.
+- **Default.** The line is drawn, as before.
+- **Scope.** None.
+- **Tests.** `KitDockAdditionsTest.testTheControlsOfABarGoWithoutTheLineOnTheirLeft`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

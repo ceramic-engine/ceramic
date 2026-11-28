@@ -244,6 +244,19 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Shows or hides the line on the left of the controls at the end of a
+     * tab bar (port addition, KIT-059). When the tabs do not reach these
+     * controls the line stands alone in the empty part of the bar: an
+     * application whose bars are mostly empty turns it off. On by default,
+     * as gpui-kit draws it.
+     */
+    public function setToolbarSeparator(shown:Bool, cx:App):Void {
+        if (shared.toolbarSeparator == shown) return;
+        shared.toolbarSeparator = shown;
+        shared.notify(cx);
+    }
+
+    /**
      * What an empty centre shows, when the area lets its centre be emptied
      * (`DockArea.setCenterEmptiable`, port addition, KIT-051). `null`, the
      * default, shows nothing.

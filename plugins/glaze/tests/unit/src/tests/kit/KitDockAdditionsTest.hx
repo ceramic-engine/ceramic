@@ -409,6 +409,32 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(1, crosses(onHover));
     }
 
+
+/// KIT-059
+
+    /** How many quads of the tab bar height have a left border and a bottom one, and none at the top: the controls at the end of a bar. */
+    function toolbarLines(cx:VisualTestContext):Int {
+        var count = 0;
+        for (entry in quads(cx)) {
+            final q = entry.quad;
+            if (q.borderWidthLeft > 0. && q.borderWidthBottom > 0. && q.borderWidthTop == 0. && q.borderWidthRight == 0. && (entry.bounds.size.height : Float) < 60.) count++;
+        }
+        return count;
+    }
+
+    function testTheControlsOfABarGoWithoutTheLineOnTheirLeft() {
+        final bars = (shown:Bool) -> custom((area, skin, make, window, cx) -> {
+            skin.setToolbarSeparator(shown, cx);
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx), window, acx);
+            });
+        });
+        // As in the original: a line on the left of the controls
+        assertTrue(toolbarLines(bars(true)) >= 1);
+        // Turned off, nothing of a bar has that line anymore
+        DockDebugBounds.clear();
+        assertEquals(0, toolbarLines(bars(false)));
+    }
 }
 
 private class AdditionsPanel extends PanelBase {

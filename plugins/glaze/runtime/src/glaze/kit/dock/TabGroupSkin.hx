@@ -540,13 +540,13 @@ class TabGroupSkin extends TabGroupRendererBase {
                 .itemsCenter()
                 .top0()
                 .right0()
-                .borderL1()
                 .borderB1()
                 .hFull()
                 .borderColor(theme.border)
                 .bg(theme.tokens.tabBar.background)
                 .px2()
                 .gap1();
+            if (shared.toolbarSeparator) suffix.borderL1();
             final activeHandle = PanelHandle.of(group.activePanel());
             final titleSuffix = activeHandle != null ? activeHandle.titleSuffix(window, cx) : null;
             if (titleSuffix != null) suffix.child(titleSuffix);
