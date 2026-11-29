@@ -1247,10 +1247,20 @@ class GotoDefinitionAtPosition implements IEditorContribution {
                 hoverMessage: hoverMessage
             }
         }]);
+        // goToDefinitionAtPosition.css: `.goto-definition-link { cursor: pointer }`
+        cityscape.view.EditorWidgets.setMouseCursor(this.editor, glaze.CursorStyle.PointingHand);
+        this.pointing = true;
     }
+
+    /** Whether the pointer cursor shown is the one of a link of this contribution. */
+    var pointing:Bool = false;
 
     function removeLinkDecorations():Void {
         this.linkDecorations.clear();
+        if (this.pointing) {
+            this.pointing = false;
+            cityscape.view.EditorWidgets.setMouseCursor(this.editor, null);
+        }
     }
 
     function isEnabled(mouseEvent:ClickLinkMouseEvent, ?withKey:ClickLinkKeyboardEvent):Bool {

@@ -171,6 +171,34 @@ class ScrollMouseTargetTest extends TestCase {
     }
 
     /**
+     * A name that has a definition, Cmd held: it is underlined and the mouse
+     * shows the hand over it (goToDefinitionAtPosition.css), then the I-beam
+     * again over a word that has none.
+     */
+    function testDefinitionLinkUnderCmdShowsTheHand() {
+        final e = openEditor('var target = 1;\nuse target here', {});
+        final widget:CodeEditorWidget = cast e.getEditor();
+        final model = widget.getModel();
+        context.registerDefinitionProvider('plaintext', new HandDefinitionProvider(model));
+        // The contribution exists before the first move, as it does once an editor has been used
+        assertNotNull(cityscape.contrib.gotoSymbol.view.GoToCommands.GotoDefinitionAtPosition.get(widget));
+        final view:CityscapeView = e.getView();
+        final b = view.elementBounds;
+        final lineHeight:Float = widget.getOption(EditorOption.lineHeight);
+        final cmd = Modifiers.of(true, false, false, true);
+        final left = b.origin.x + widget.getLayoutInfo().contentLeft;
+        final y = b.origin.y + 1.5 * lineHeight;
+        // `target` of line 2
+        moveTo(left + view.renderViewLine(2).columnToX(7) + 1, y, cmd);
+        draw();
+        assertEquals(CursorStyle.PointingHand, window.cursorStyle(), 'over a name with a definition');
+        // `here` of line 2
+        moveTo(left + view.renderViewLine(2).columnToX(13) + 1, y, cmd);
+        draw();
+        assertEquals(CursorStyle.IBeam, window.cursorStyle(), 'over a word without one');
+    }
+
+    /**
      * A link detected on line 30, Cmd held: the hand when the scroll brings
      * it under the mouse (Monaco's link gesture resets on scroll, the
      * synthetic move activates the link again), the I-beam when the scroll
@@ -236,6 +264,28 @@ class ScrollMouseTargetTest extends TestCase {
         assertFalse(window.drawIfDirty(), 'nothing under the mouse changed: no extra render');
         assertEquals(1, moves);
         subscription.dispose();
+    }
+
+}
+
+/** Tells the definition of `target`, on line 1, and of nothing else. */
+private class HandDefinitionProvider implements cityscape.common.Languages.DefinitionProvider {
+
+    final model:ITextModel;
+
+    public function new(model:ITextModel) {
+        this.model = model;
+    }
+
+    public function provideDefinition(model:ITextModel, position:cityscape.common.core.Position, token:cityscape.base.common.Cancellation.CancellationToken,
+            resolve:(definition:Null<cityscape.common.Languages.Definition>) -> Void):Void {
+        final word = model.getWordAtPosition(position);
+        if (word == null || word.word != 'target') {
+            resolve(null);
+            return;
+        }
+        final links:Array<cityscape.common.Languages.LocationLink> = [{uri: this.model.uri, range: new cityscape.common.core.Range(1, 5, 1, 11)}];
+        resolve(links);
     }
 
 }
