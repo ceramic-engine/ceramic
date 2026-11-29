@@ -163,6 +163,13 @@ class TestPlatformOperations implements PlatformOperations {
         return appearance;
     }
 
+    /** What `displays` answers: none, unless a test adds some. */
+    public var displayList:Array<PlatformDisplay> = [];
+
+    public function displays():Array<PlatformDisplay> {
+        return displayList.copy();
+    }
+
     /** What `shouldAutoHideScrollbars` answers: false, like GPUI's test platform, unless a test changes it. */
     public var autoHideScrollbars:Bool = false;
 

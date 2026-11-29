@@ -227,6 +227,11 @@ class CeramicTextSystem implements PlatformTextSystem {
         return canvas.setLayoutScale(scale) && canvas.backend != null;
     }
 
+    /** The scale the Canvas fallback measures line layouts at (see `setCanvasLayoutScale`). */
+    public inline function canvasLayoutScale():Float {
+        return canvas.layoutScale;
+    }
+
     /**
      * The font families installed on the system, loaded by name when no
      * added font has the family asked for (null: only the added fonts,

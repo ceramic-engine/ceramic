@@ -29,6 +29,41 @@ class WindowTextSystem {
         lineLayoutCache = new LineLayoutCache(textSystem.platformTextSystem, textSystem);
     }
 
+    /**
+     * The scale factor of the window this text system lays text out for
+     * (`setLayoutScaleFactor`).
+     */
+    public var layoutScaleFactor(default, null):Float = 1.0;
+
+    /**
+     * Sets the scale factor of the window (device pixels per logical pixel),
+     * for the platform text systems whose line layouts depend on it (the
+     * Canvas fallback of the web, see `TextSystem.setLayoutScaleFactor`).
+     * The window calls it when it is created and when its scale factor
+     * changes. Only the line layouts of this window become stale then: each
+     * window keeps its own scale, made the one in use each time the window
+     * lays out text (`useLayoutScaleFactor`), so two windows of different
+     * scale factors drawn in the same frame each measure at their own.
+     */
+    public function setLayoutScaleFactor(scaleFactor:Float):Void {
+        if (scaleFactor != layoutScaleFactor) {
+            layoutScaleFactor = scaleFactor;
+            if (textSystem.layoutDependsOnScaleFactor())
+                lineLayoutCache.invalidate();
+        }
+        textSystem.useLayoutScaleFactor(scaleFactor);
+    }
+
+    /**
+     * Makes the scale factor of this window the one line layouts are
+     * measured at (a comparison when it already is). Called by the window
+     * before it draws or dispatches an event, and by every method here that
+     * lays out text.
+     */
+    public inline function useLayoutScaleFactor():Void {
+        textSystem.useLayoutScaleFactor(layoutScaleFactor);
+    }
+
     public inline function layoutIndex():LineLayoutIndex {
         return lineLayoutCache.layoutIndex();
     }
@@ -131,6 +166,7 @@ class WindowTextSystem {
      */
     @:allow(glaze)
     function shapeTextWith(text:String, fontSize:Pixels, runs:Array<TextRun>, wrapWidth:Null<Float>, lineClamp:Int, shareDecorations:Bool):Array<WrappedLine> {
+        useLayoutScaleFactor();
         // Rust copies the runs with a length because their length is consumed
         // line by line: here the current run and what is left of it are kept
         // in locals instead (`runs` is not changed)
@@ -344,6 +380,7 @@ class WindowTextSystem {
      * can be painted directly.
      */
     public function layoutLine(text:String, fontSize:Pixels, runs:Array<TextRun>, ?forceWidth:Float):LineLayout {
+        useLayoutScaleFactor();
         return lineLayoutCache.layoutLine(text, fontSize, fontRunsOf(runs), forceWidth);
     }
 
@@ -351,6 +388,7 @@ class WindowTextSystem {
      * Returns the shaped layout width of for the given character, in the given font and size.
      */
     public function layoutWidth(fontId:FontId, fontSize:Pixels, ch:Int):Pixels {
+        useLayoutScaleFactor();
         final run = new FontRun(Utf8.codePointLength(ch), fontId);
         return lineLayoutCache.layoutLine(Utf8.fromCodePoint(ch), fontSize, [run], null).width;
     }
@@ -367,6 +405,7 @@ class WindowTextSystem {
      * Returns null if the layout is not cached in the current or previous frame.
      */
     public function tryLayoutLineByHash(textHash:Int, textLen:Int, fontSize:Pixels, runs:Array<TextRun>, ?forceWidth:Float):Null<LineLayout> {
+        useLayoutScaleFactor();
         return lineLayoutCache.tryLayoutLineByHash(textHash, textLen, fontSize, fontRunsOf(runs), forceWidth);
     }
 
@@ -374,6 +413,7 @@ class WindowTextSystem {
      * Layout the given line of text using a caller-provided content hash as the cache key.
      */
     public function layoutLineByHash(textHash:Int, textLen:Int, fontSize:Pixels, runs:Array<TextRun>, forceWidth:Null<Float>, materializeText:() -> String):LineLayout {
+        useLayoutScaleFactor();
         return lineLayoutCache.layoutLineByHash(textHash, textLen, fontSize, fontRunsOf(runs), forceWidth, materializeText);
     }
 
@@ -412,6 +452,7 @@ class WindowTextSystem {
     }
 
     public inline function lineWrapper(font:Font, fontSize:Pixels, letterSpacing:Float = 0.0):LineWrapper {
+        useLayoutScaleFactor();
         return textSystem.lineWrapper(font, fontSize, letterSpacing);
     }
 

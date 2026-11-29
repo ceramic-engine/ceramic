@@ -216,6 +216,15 @@ class CeramicPlatformOperations implements PlatformOperations {
         return WindowAppearance.fromCeramic(app.screen.systemAppearance);
     }
 
+    /** The displays Ceramic reports (`ceramic.App.displays()`), in desktop coordinates. */
+    public function displays():Array<PlatformDisplay> {
+        final app = ceramic.App.app;
+        if (app == null || app.backend == null)
+            return [];
+        final infos = app.displays();
+        return [for (i in 0...infos.length) new PlatformDisplay(i, new Bounds(new Point(infos[i].x, infos[i].y), new Size(infos[i].width, infos[i].height)), infos[i].scale)];
+    }
+
     public function shouldAutoHideScrollbars():Bool {
         final app = ceramic.App.app;
         return app != null && app.screen != null && app.screen.autoHideScrollbars;

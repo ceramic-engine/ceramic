@@ -68,6 +68,34 @@ class WindowOptions {
      */
     public var renderToTexture:Null<Bool> = null;
 
+    /**
+     * Shows the window in an OS window of its own, created with these
+     * options, instead of in the Ceramic screen (port addition: GPUI opens
+     * an OS window for every window, a Glaze window is a visual of the
+     * Ceramic screen unless asked). The window then follows the OS window:
+     * its size (`width` and `height` are its first size), its scale factor,
+     * its focus, its input and its close requests, see `PlatformWindow`.
+     *
+     * Only where the app can open windows (`App.supportsNativeWindows()`:
+     * desktop, and the web inside Electron): elsewhere, opening the window
+     * throws, before anything is created.
+     */
+    public var nativeWindow:Null<NativeWindowOptions> = null;
+
+    /**
+     * Shows the window in this existing OS window, which it does not own:
+     * closing the Glaze window leaves the `ceramic.Window` open. The window
+     * takes its size from it. A `ceramic.Window` shows one Glaze window.
+     */
+    public var ceramicWindow:Null<ceramic.Window> = null;
+
+    /**
+     * The platform window of the window, for embedders and tests (a fake
+     * OS window). `nativeWindow` and `ceramicWindow` make a
+     * `glaze.platform.CeramicPlatformWindow`.
+     */
+    public var platformWindow:Null<PlatformWindow> = null;
+
 }
 
 /**
@@ -747,6 +775,14 @@ class Window implements WindowInvalidator {
     public static final windows:Array<Window> = [];
 
     /**
+     * The open windows from the one activated last to the one activated
+     * first (Rust `window_stack`, which the platform orders front to back).
+     * A window enters at the front when it opens active, at the back
+     * otherwise, and comes to the front each time it becomes active.
+     */
+    static final activationStack:Array<Window> = [];
+
+    /**
      * A unique id of this window.
      */
     public final id:Int;
@@ -1101,9 +1137,19 @@ class Window implements WindowInvalidator {
 
     public function new(app:App, ?options:WindowOptions) {
         if (options == null) options = {};
+        // The OS window first: when it cannot be opened, nothing of the window exists yet
+        var platformWindow = options.platformWindow;
+        if (platformWindow == null) {
+            if (options.ceramicWindow != null)
+                platformWindow = new glaze.platform.CeramicPlatformWindow(options.ceramicWindow, false);
+            else if (options.nativeWindow != null)
+                platformWindow = glaze.platform.CeramicPlatformWindow.open(options);
+        }
+        this.platformWindow = platformWindow;
         this.id = nextWindowId++;
         this.app = app;
         this.platformOperations = new glaze.platform.CeramicWindowOperations(this);
+        if (platformWindow != null) platformWindow.attach(this);
         this.autoDraw = options.autoDraw;
         this.viewCaching = options.viewCaching != null ? options.viewCaching : defaultViewCaching;
         fixedScaleFactor = options.scaleFactor;
@@ -1112,13 +1158,20 @@ class Window implements WindowInvalidator {
             _zoom = options.zoom;
         }
         applyPlatformScale();
-        app.textSystem().setLayoutScaleFactor(_scaleFactor);
         _remSize = options.remSize;
-        outerWidth = options.width;
-        outerHeight = options.height;
+        if (platformWindow != null) {
+            // The size of the OS window (what the system gave, which may not be what was asked)
+            outerWidth = platformWindow.contentWidth();
+            outerHeight = platformWindow.contentHeight();
+        }
+        else {
+            outerWidth = options.width;
+            outerHeight = options.height;
+        }
         applyViewport();
         windowContentMask = new ContentMask(new Bounds(new Point(0, 0), _viewportSize));
-        _active = options.active;
+        // (an OS window is active when it has the keyboard focus of the system)
+        _active = platformWindow != null ? platformWindow.isActive() : options.active;
         _appearance = platformAppearance();
         _isResizable = options.isResizable;
         _isMinimizable = options.isMinimizable;
@@ -1127,7 +1180,7 @@ class Window implements WindowInvalidator {
         elementIdNode = elementIdRoot;
 
         renderable = new SceneRenderable();
-        renderable.size(options.width, options.height);
+        renderable.size(outerWidth, outerHeight);
         renderable.sceneScale = presentScale;
         renderable.scene = renderedFrame.scene;
         if (options.renderToTexture != null) renderable.renderToTexture = options.renderToTexture;
@@ -1145,11 +1198,20 @@ class Window implements WindowInvalidator {
             spriteAtlas = atlas;
         }
         windowTextSystem = new WindowTextSystem(app.textSystem());
+        windowTextSystem.setLayoutScaleFactor(_scaleFactor);
         painter = new TextPainter(nextFrame.scene, spriteAtlas, app.textSystem(), _scaleFactor);
         painter.quadPainter = paintQuad;
         currentAccessed = frameAccessed;
 
         windows.push(this);
+        if (_active)
+            activationStack.unshift(this);
+        else
+            activationStack.push(this);
+        if (platformWindow != null) {
+            // The OS window shows the scene (its render texture, with no copy)
+            platformWindow.present(renderable);
+        }
         if (app.onRefreshWindows == null) {
             app.onRefreshWindows = refreshWindowsOf;
         }
@@ -1162,7 +1224,8 @@ class Window implements WindowInvalidator {
         // The platform window reports its new scale factor (Rust `on_resize`
         // callback, wired in `Window::new`): Ceramic emits `resize` when the
         // screen density changes (browser zoom, another display)
-        ceramic.App.app.screen.onResize(renderable, handleScreenResize);
+        // (a window with an OS window of its own is told by it, see `platformWindowResized`)
+        if (platformWindow == null) ceramic.App.app.screen.onResize(renderable, handleScreenResize);
         // The platform window reports an appearance change (Rust
         // `on_appearance_changed`, wired in `Window::new`): Ceramic emits
         // `systemAppearanceChange` when the system appearance changes
@@ -1255,6 +1318,7 @@ class Window implements WindowInvalidator {
             return;
         destroyed = true;
         windows.remove(this);
+        activationStack.remove(this);
         if (hitRegionsOwner == this) {
             hitRegionsOwner = null;
             ceramic.App.app.screen.setWindowHitRegions([]);
@@ -1285,6 +1349,11 @@ class Window implements WindowInvalidator {
             // window: it is destroyed with it, like Rust drops the root view
             root.destroy();
         }
+        if (platformWindow != null) {
+            // Closes the OS window, unless it belongs to someone else
+            platformWindow.close();
+        }
+        app.windowClosed(this);
     }
 
     public inline function isDestroyed():Bool {
@@ -1537,7 +1606,7 @@ class Window implements WindowInvalidator {
     public function setScaleFactor(scaleFactor:Float):Void {
         fixedScaleFactor = scaleFactor;
         applyPlatformScale();
-        app.textSystem().setLayoutScaleFactor(_scaleFactor);
+        windowTextSystem.setLayoutScaleFactor(_scaleFactor);
         refresh();
     }
 
@@ -1547,7 +1616,9 @@ class Window implements WindowInvalidator {
      * the Ceramic screen.
      */
     function platformScaleFactor():Float {
-        return fixedScaleFactor != null ? fixedScaleFactor : ceramic.App.app.screen.density;
+        if (fixedScaleFactor != null)
+            return fixedScaleFactor;
+        return platformWindow != null ? platformWindow.scaleFactor() : ceramic.App.app.screen.density;
     }
 
     /**
@@ -1655,7 +1726,7 @@ class Window implements WindowInvalidator {
      */
     public function boundsChanged():Void {
         applyPlatformScale();
-        app.textSystem().setLayoutScaleFactor(_scaleFactor);
+        windowTextSystem.setLayoutScaleFactor(_scaleFactor);
         windowContentMask = new ContentMask(new Bounds(new Point(0, 0), _viewportSize));
         renderable.size(outerWidth, outerHeight);
         refresh();
@@ -1670,9 +1741,16 @@ class Window implements WindowInvalidator {
     }
 
     /**
-     * Resizes the window (and its renderable), then redraws.
+     * Resizes the window (and its renderable), then redraws. A window with
+     * an OS window of its own resizes that window (Rust `resize`) and takes
+     * the size the system gives it.
      */
     public function resize(width:Float, height:Float):Void {
+        if (platformWindow != null) {
+            platformWindow.setBounds(new Bounds(platformWindow.bounds().origin, new Size(width, height)));
+            platformWindowResized();
+            return;
+        }
         // (the size on the screen: with a zoom, the viewport is that size divided by it)
         outerWidth = width;
         outerHeight = height;
@@ -1764,6 +1842,10 @@ class Window implements WindowInvalidator {
         }
         drawing = true;
         drawingClean = !dirty;
+        // Text is measured at the scale factor of this window (a comparison
+        // when it is the one in use already: one window, or windows of the
+        // same scale factor)
+        windowTextSystem.useLayoutScaleFactor();
         #if glaze_verify_cache
         focusMovedInDraw = false;
         #end
@@ -7644,6 +7726,11 @@ class Window implements WindowInvalidator {
         if (_active == active)
             return;
         _active = active;
+        if (active && !destroyed && activationStack[0] != this) {
+            // The window activated last is the first of the stack
+            activationStack.remove(this);
+            activationStack.unshift(this);
+        }
         activationObservers.retain(0, callback -> callback(this, app));
         boundsChanged();
         refresh();
@@ -7726,11 +7813,203 @@ class Window implements WindowInvalidator {
     var _removed:Bool = false;
 
     /**
-     * The native window operations Ceramic does not expose yet (minimize,
-     * zoom, interactive move and resize, window menu, title bar double click).
-     * Null by default: the requests are ignored, like GPUI's headless windows.
+     * The native window operations (activate, minimize, zoom, interactive
+     * move and resize, window menu, title bar double click, appearance): a
+     * `CeramicWindowOperations` by default, which acts on the OS window of
+     * this window (`platformWindow`) or, without one, on the app window.
+     * Null ignores the requests, like GPUI's headless windows.
      */
     public var platformOperations:Null<PlatformWindowOperations> = null;
+
+    /**
+     * The OS window this window is shown in (Rust `platform_window`), null
+     * for a window shown in the Ceramic screen, which shares the app window
+     * with the rest of the screen. See `WindowOptions.nativeWindow`.
+     */
+    public final platformWindow:Null<PlatformWindow>;
+
+    /**
+     * Whether this window has an OS window of its own (`platformWindow`).
+     */
+    public inline function hasPlatformWindow():Bool {
+        return platformWindow != null;
+    }
+
+    /**
+     * The platform window reports a new size or a new scale factor (Rust:
+     * the `on_resize` callback of `Window::new`). The window takes them and
+     * draws again at that size and scale; the bounds observers are called.
+     */
+    public function platformWindowResized():Void {
+        final platformWindow = this.platformWindow;
+        if (destroyed || platformWindow == null)
+            return;
+        final width = platformWindow.contentWidth();
+        final height = platformWindow.contentHeight();
+        if (width == outerWidth && height == outerHeight && platformScaleFactor() == presentScale)
+            return;
+        outerWidth = width;
+        outerHeight = height;
+        applyViewport();
+        boundsChanged();
+    }
+
+    /**
+     * The platform window reports that it moved on the desktop (Rust: the
+     * `on_moved` callback of `Window::new`, which calls `bounds_changed`).
+     * The bounds observers are called; nothing is drawn again.
+     */
+    public function platformWindowMoved():Void {
+        if (destroyed)
+            return;
+        boundsObservers.retain(0, callback -> callback(this, app));
+    }
+
+    /**
+     * The platform window reports that it got or lost the keyboard focus
+     * of the system (Rust: the `on_active_status_change` callback of
+     * `Window::new`).
+     */
+    public function platformWindowActiveChanged(active:Bool):Void {
+        if (destroyed)
+            return;
+        GlazeInput.windowActiveChanged(this, active);
+    }
+
+    /**
+     * The user asks the platform window to close (Rust: the
+     * `on_should_close` callback of `Window::new`): the listener of
+     * `onWindowShouldClose` decides, and the window is removed when it
+     * allows it (or when there is none). Returns whether the window closes.
+     */
+    public function platformWindowCloseRequested():Bool {
+        if (destroyed)
+            return true;
+        return app.update(cx -> {
+            final allowed = shouldClose(cx);
+            if (allowed) removeWindow();
+            return allowed;
+        });
+    }
+
+    /**
+     * The platform window is gone without this window having closed it (an
+     * OS window the window does not own, closed by its owner; Rust: the
+     * `on_close` callback of `Window::new`): the window is destroyed.
+     */
+    public function platformWindowClosed():Void {
+        destroy();
+    }
+
+    /** Rust `should_close_handler` of the platform window (`on_window_should_close`) */
+    var shouldCloseHandler:Null<(Window, App) -> Bool> = null;
+
+    /**
+     * Register a callback that can prevent the window from closing (Rust
+     * `on_window_should_close`): called when the user asks the OS window to
+     * close (its close button, a shortcut of the system) and by
+     * `requestClose()`. Returning false keeps the window open. A new
+     * callback replaces the previous one. `removeWindow()` and `destroy()`
+     * do not ask.
+     */
+    public function onWindowShouldClose(cx:App, callback:(Window, App) -> Bool):Void {
+        shouldCloseHandler = callback;
+    }
+
+    /** Whether the window may close: what the `onWindowShouldClose` callback answers, true without one. */
+    function shouldClose(cx:App):Bool {
+        final handler = shouldCloseHandler;
+        return handler == null || handler(this, cx);
+    }
+
+    /**
+     * Closes the window like the user would with its close button: the
+     * `onWindowShouldClose` callback is asked first. Returns whether the
+     * window closes. Port addition (GPUI only asks for a close coming from
+     * the system).
+     */
+    public function requestClose():Bool {
+        return platformWindowCloseRequested();
+    }
+
+    /**
+     * Returns the bounds of the window in global coordinates (Rust
+     * `bounds`): where the content of its OS window is on the desktop, in
+     * desktop coordinates. A window shown in the Ceramic screen answers
+     * with where it is on that screen, in screen coordinates.
+     */
+    public function bounds():Bounds {
+        if (platformWindow != null)
+            return platformWindow.bounds();
+        windowToScreen(0, 0, hitRegionPoint);
+        return new Bounds(new Point(hitRegionPoint.x, hitRegionPoint.y), new Size(outerWidth, outerHeight));
+    }
+
+    /**
+     * Moves and resizes the OS window of the window (port addition: GPUI
+     * has `resize` only). A window shown in the Ceramic screen is only
+     * resized (`resize`): the visual that shows it places it.
+     */
+    public function setBounds(bounds:Bounds):Void {
+        if (platformWindow != null) {
+            platformWindow.setBounds(bounds);
+            // (where the platform reports the new size later, or not at all)
+            platformWindowResized();
+        }
+        else {
+            resize(bounds.size.width, bounds.size.height);
+        }
+    }
+
+    /**
+     * The area of the desktop the OS window can use on the display it is
+     * on, in desktop coordinates. Null for a window shown in the Ceramic
+     * screen and where the platform does not tell.
+     */
+    public function displayBounds():Null<Bounds> {
+        return platformWindow != null ? platformWindow.displayBounds() : null;
+    }
+
+    /**
+     * Sets the title of the OS window (Rust `set_window_title`). Ignored
+     * by a window shown in the Ceramic screen.
+     */
+    public function setWindowTitle(title:String):Void {
+        if (platformWindow != null) platformWindow.setTitle(title);
+    }
+
+    /** The title of the OS window, null without one. */
+    public function windowTitle():Null<String> {
+        return platformWindow != null ? platformWindow.title() : null;
+    }
+
+    /** Shows the OS window (see `NativeWindowOptions.hidden`). */
+    public function showWindow():Void {
+        if (platformWindow != null) platformWindow.show();
+    }
+
+    /** Hides the OS window: it still exists and can be shown again. */
+    public function hideWindow():Void {
+        if (platformWindow != null) platformWindow.hide();
+    }
+
+    /** Whether the OS window is on the desktop (not hidden, not minimized). True for a window shown in the Ceramic screen. */
+    public function isWindowVisible():Bool {
+        return platformWindow == null || platformWindow.isVisible();
+    }
+
+    /** Whether the OS window is minimized. */
+    public function isMinimized():Bool {
+        return platformWindow != null ? platformWindow.isMinimized() : false;
+    }
+
+    /** Brings the OS window back to its regular size, from minimized or maximized. */
+    public function restoreWindow():Void {
+        if (platformWindow != null)
+            platformWindow.restore();
+        else if (Std.isOfType(platformOperations, glaze.platform.CeramicWindowOperations))
+            ceramic.App.app.screen.restoreWindow();
+    }
 
     /**
      * The resize zones of a client-decorated window in window coordinates,
@@ -7743,10 +8022,14 @@ class Window implements WindowInvalidator {
      */
     public var nativeResizeZones:Null<Array<Float>> = null;
 
-    /** The window whose hit regions the native window currently uses. */
+    /**
+     * The window whose hit regions the app window currently uses, among the
+     * windows shown in the Ceramic screen. A window with an OS window of its
+     * own gives its regions to that window: one owner per OS window.
+     */
     static var hitRegionsOwner:Null<Window> = null;
 
-    /** The hit regions this window published last (flat, screen coordinates). */
+    /** The hit regions this window published last (flat, in the coordinates of its OS window). */
     var publishedHitRegions:Array<Float> = [];
 
     final hitRegionPoint = new ceramic.Point();
@@ -7761,9 +8044,11 @@ class Window implements WindowInvalidator {
         if (!Std.isOfType(platformOperations, glaze.platform.CeramicWindowOperations))
             return;
         final regions = glaze.platform.CeramicWindowOperations.hitRegions(this, hitRegionPoint);
-        if (regions.length == 0 && hitRegionsOwner != this)
+        final platformWindow = this.platformWindow;
+        if (platformWindow == null && regions.length == 0 && hitRegionsOwner != this)
             return;
-        var same = hitRegionsOwner == this && regions.length == publishedHitRegions.length;
+        // (a window with an OS window of its own is always its owner)
+        var same = (platformWindow != null || hitRegionsOwner == this) && regions.length == publishedHitRegions.length;
         if (same) {
             for (i in 0...regions.length) {
                 if (regions[i] != publishedHitRegions[i]) {
@@ -7775,6 +8060,10 @@ class Window implements WindowInvalidator {
         if (same)
             return;
         publishedHitRegions = regions;
+        if (platformWindow != null) {
+            platformWindow.setHitRegions(regions);
+            return;
+        }
         hitRegionsOwner = regions.length > 0 ? this : null;
         ceramic.App.app.screen.setWindowHitRegions(regions);
     }
@@ -7843,18 +8132,26 @@ class Window implements WindowInvalidator {
     }
 
     /**
-     * Returns whether or not the window is currently fullscreen (Ceramic's
-     * `settings.fullscreen`, the state of the app window).
+     * Returns whether or not the window is currently fullscreen: the state
+     * of its OS window, or of the app window (Ceramic's
+     * `settings.fullscreen`) for a window shown in the Ceramic screen.
      */
     public function isFullscreen():Bool {
+        if (platformWindow != null)
+            return platformWindow.isFullscreen();
         return ceramic.App.app.settings.fullscreen;
     }
 
     /**
      * Toggle full screen status on the current window at the platform level
-     * (through Ceramic's `settings.fullscreen`).
+     * (its OS window, or the app window through Ceramic's
+     * `settings.fullscreen`).
      */
     public function toggleFullscreen():Void {
+        if (platformWindow != null) {
+            platformWindow.setFullscreen(!platformWindow.isFullscreen());
+            return;
+        }
         final settings = ceramic.App.app.settings;
         settings.fullscreen = !settings.fullscreen;
     }
@@ -8551,6 +8848,8 @@ class Window implements WindowInvalidator {
      */
     public function dispatchEvent(event:PlatformInput, ?cx:App):DispatchEventResult {
         if (cx == null) cx = app;
+        // (a handler may measure text, see `draw`)
+        windowTextSystem.useLayoutScaleFactor();
         cx.startUpdate();
         tracker.Autorun.unobserve();
         var result:DispatchEventResult;
@@ -9638,15 +9937,27 @@ class Window implements WindowInvalidator {
 
     @:allow(glaze)
     static function activeWindowOf(app:App):Null<Window> {
-        var i = windows.length - 1;
-        while (i >= 0) {
-            final window = windows[i];
+        // The active window activated last (the one opened last among
+        // windows that were never deactivated)
+        for (i in 0...activationStack.length) {
+            final window = activationStack[i];
             if (window.app == app && window._active && !window.destroyed) {
                 return window;
             }
-            i--;
         }
         return null;
+    }
+
+    /** The open windows of `app`, in the order they were opened (Rust `App::windows`). */
+    @:allow(glaze)
+    static function windowsOf(app:App):Array<Window> {
+        return [for (window in windows) if (window.app == app && !window.destroyed) window];
+    }
+
+    /** The open windows of `app`, from the one activated last (Rust `App::window_stack`). */
+    @:allow(glaze)
+    static function windowStackOf(app:App):Array<Window> {
+        return [for (window in activationStack) if (window.app == app && !window.destroyed) window];
     }
 
 

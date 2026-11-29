@@ -1105,8 +1105,8 @@ class VisualHost {
         // Mounted for the content to render into its texture, never drawn
         // itself: the window shows the texture
         filter.transparent = true;
-        ceramic.App.app.screen.add(filter);
         this.filter = filter;
+        mountFilter();
         this.dedicated = dedicated;
         this.explicit = explicit;
         this.antialiasing = antialiasing;
@@ -1140,11 +1140,36 @@ class VisualHost {
         }
     }
 
+    /**
+     * Mounts the filter where its window is shown: on the screen, or, for a
+     * window with an OS window of its own, beside the renderable of that
+     * window (in the texture the OS window shows, see
+     * `SceneRenderable.presentExternally`, which keeps it there when the
+     * texture is replaced). A visual in the filter is then in that window
+     * for Ceramic, and gets its pointer events through the hit visual, which
+     * is a child of the renderable.
+     */
+    function mountFilter():Void {
+        final filter = this.filter;
+        if (filter == null)
+            return;
+        final window = this.window;
+        var target:ceramic.RenderTarget = ceramic.App.app.screen;
+        if (window != null && !window.isDestroyed() && window.platformWindow != null) {
+            final windowTarget = window.renderable.renderTarget;
+            if (windowTarget != null) target = windowTarget;
+        }
+        if (filter.renderTarget != target) {
+            filter.renderTarget = target;
+        }
+    }
+
     /** Reparents the visual into the filter's content. */
     function attach():Void {
         final visual = this.visual;
         if (filter == null || visual == null || visual.destroyed)
             return;
+        mountFilter();
         filter.active = true;
         if (proxy != null && !proxy.destroyed) proxy.active = true;
         if (!explicit) {

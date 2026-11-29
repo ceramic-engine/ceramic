@@ -6,10 +6,12 @@ package glaze.platform;
 import ceramic.WindowHitKind;
 
 /**
- * `PlatformWindowOperations` on the Ceramic app window (`ceramic.Screen`):
- * activate, minimize, maximize / restore, the system window menu and the title bar
- * double click act on the native window (SDL on native targets; they do
- * nothing on the web and in headless builds).
+ * `PlatformWindowOperations` on the OS window a Glaze window is shown in:
+ * its own (`Window.platformWindow`, see `CeramicPlatformWindow`) or, for a
+ * window shown in the Ceramic screen, the app window (`ceramic.Screen`).
+ * Activate, minimize, maximize / restore, the system window menu and the
+ * title bar double click act on that OS window (SDL on native targets; for
+ * the app window they do nothing on the web and in headless builds).
  *
  * Interactive moves and resizes are done by the operating system through
  * hit regions (SDL's window hit test), which a window publishes after each
@@ -36,15 +38,35 @@ class CeramicWindowOperations implements PlatformWindowOperations {
      * otherwise once it gains it (like a native window becoming key).
      */
     public function activate():Void {
+        final platformWindow = window.platformWindow;
+        if (platformWindow != null) {
+            // The window becomes active when the system gives it the focus
+            // (`Window.platformWindowActiveChanged`)
+            platformWindow.activate();
+            return;
+        }
         GlazeInput.activateWindow(window);
         ceramic.App.app.screen.activateWindow();
     }
 
     public function minimize():Void {
+        final platformWindow = window.platformWindow;
+        if (platformWindow != null) {
+            platformWindow.minimize();
+            return;
+        }
         ceramic.App.app.screen.minimizeWindow();
     }
 
     public function zoom():Void {
+        final platformWindow = window.platformWindow;
+        if (platformWindow != null) {
+            if (platformWindow.isMaximized())
+                platformWindow.restore();
+            else
+                platformWindow.maximize();
+            return;
+        }
         final screen = ceramic.App.app.screen;
         if (screen.windowMaximized)
             screen.restoreWindow();
@@ -53,6 +75,9 @@ class CeramicWindowOperations implements PlatformWindowOperations {
     }
 
     public function isMaximized():Bool {
+        final platformWindow = window.platformWindow;
+        if (platformWindow != null)
+            return platformWindow.isMaximized();
         return ceramic.App.app.screen.windowMaximized;
     }
 
@@ -65,7 +90,13 @@ class CeramicWindowOperations implements PlatformWindowOperations {
     }
 
     public function showWindowMenu(position:Point):Void {
+        // (for a window with an OS window of its own, the "screen" is that window)
         window.windowToScreen(position.x, position.y, point);
+        final platformWindow = window.platformWindow;
+        if (platformWindow != null) {
+            platformWindow.showWindowMenu(point.x, point.y);
+            return;
+        }
         ceramic.App.app.screen.showWindowMenu(point.x, point.y);
     }
 
@@ -86,7 +117,8 @@ class CeramicWindowOperations implements PlatformWindowOperations {
     }
 
     /**
-     * The hit regions of `window` in screen coordinates, flat as
+     * The hit regions of `window` in screen coordinates (the coordinates of
+     * its OS window when it has one of its own), flat as
      * `ceramic.Screen.setWindowHitRegions` takes them (the last matching
      * region wins), in this order:
      *

@@ -52,6 +52,17 @@ import ceramic.KeyModifiers;
  *   Ctrl + alt with a character (AltGr, outside macOS) is dispatched with
  *   `preferCharacterInput`.
  *
+ * - A window with an OS window of its own (`Window.platformWindow`, see
+ *   `WindowOptions.nativeWindow`) is not on the Ceramic screen: its mouse
+ *   events come from its platform window, already in its coordinates
+ *   (`windowMouseDown` and the other `windowMouse*` functions), it is hovered
+ *   while the mouse is over its OS window, and it is active while its OS
+ *   window has the keyboard focus of the system (`windowActiveChanged`).
+ *   Keys and text go to the window whose OS window has the focus, or to the
+ *   active window of the screen when the app window has it. The text input
+ *   session of Ceramic belongs to the window that receives the keys
+ *   (`TextInputBridge.keyWindowChanged`).
+ *
  * Windows are bound when created with `bindInput: true` (the default).
  */
 class GlazeInput extends ceramic.Entity {
@@ -73,7 +84,11 @@ class GlazeInput extends ceramic.Entity {
         if (instance == null || instance.destroyed) {
             instance = new GlazeInput();
         }
-        if (instance.activeWindow == null) {
+        if (window.platformWindow != null) {
+            // Not on the screen: it gets the keys while its OS window has the focus
+            if (window.isWindowActive()) instance.setNativeKeyWindow(window);
+        }
+        else if (instance.activeWindow == null) {
             instance.activeWindow = window;
         }
     }
@@ -88,10 +103,101 @@ class GlazeInput extends ceramic.Entity {
             bridge.textInputStateChanged(FocusLost);
         }
         if (instance != null) {
-            if (instance.activeWindow == window) instance.activeWindow = boundWindows.length > 0 ? boundWindows[boundWindows.length - 1] : null;
+            if (instance.activeWindow == window) instance.activeWindow = lastScreenWindow();
             if (instance.hoveredWindow == window) instance.hoveredWindow = null;
             if (instance.pressedWindow == window) instance.pressedWindow = null;
+            if (instance.nativeHoveredWindow == window) instance.nativeHoveredWindow = null;
+            if (instance.nativePressedWindow == window) {
+                instance.nativePressedWindow = null;
+                instance.nativePressedButton = null;
+            }
+            if (instance.lastClickWindow == window) instance.lastClickWindow = null;
+            if (instance.nativeKeyWindow == window) instance.setNativeKeyWindow(null);
         }
+    }
+
+    /** The bound window shown in the Ceramic screen that was bound last. */
+    static function lastScreenWindow():Null<Window> {
+        var i = boundWindows.length - 1;
+        while (i >= 0) {
+            if (boundWindows[i].platformWindow == null)
+                return boundWindows[i];
+            i--;
+        }
+        return null;
+    }
+
+    /**
+     * Whether the keys and the text typed now go to `window`: its OS window
+     * has the keyboard focus, or, for a window shown in the Ceramic screen,
+     * no other OS window of a Glaze window has it.
+     */
+    public static function receivesKeys(window:Window):Bool {
+        final input = instance;
+        if (input == null || input.destroyed)
+            return window.platformWindow == null;
+        return window.platformWindow != null ? input.nativeKeyWindow == window : input.nativeKeyWindow == null;
+    }
+
+    static inline function boundInput(window:Window):Null<GlazeInput> {
+        final input = instance;
+        return (input != null && !input.destroyed && !window.isDestroyed() && boundWindows.indexOf(window) != -1) ? input : null;
+    }
+
+    /**
+     * A mouse button was pressed in the OS window of `window`
+     * (`Window.platformWindow`), at `x`, `y` in Ceramic units from the top
+     * left corner of its content. Called by the platform window.
+     */
+    public static function windowMouseDown(window:Window, buttonId:Int, x:Float, y:Float):Void {
+        final input = boundInput(window);
+        if (input != null) input.handleWindowMouseDown(window, buttonId, x, y);
+    }
+
+    /** A mouse button was released, for the OS window of `window` (see `windowMouseDown`). */
+    public static function windowMouseUp(window:Window, buttonId:Int, x:Float, y:Float):Void {
+        final input = boundInput(window);
+        if (input != null) input.handleWindowMouseUp(window, buttonId, x, y);
+    }
+
+    /** The mouse moved over the OS window of `window`, or while a button pressed in it is held (see `windowMouseDown`). */
+    public static function windowMouseMove(window:Window, x:Float, y:Float):Void {
+        final input = boundInput(window);
+        if (input != null) input.handleWindowMouseMove(window, x, y);
+    }
+
+    /**
+     * Scrolling over the OS window of `window`, the mouse being at `x`, `y`
+     * (see `windowMouseDown`), with the deltas of Ceramic's `mouseScroll`.
+     */
+    public static function windowMouseScroll(window:Window, x:Float, y:Float, deltaX:Float, deltaY:Float, unit:ceramic.ScrollUnit, phase:ceramic.ScrollPhase):Void {
+        final input = boundInput(window);
+        if (input != null) input.handleWindowMouseScroll(window, x, y, deltaX, deltaY, unit, phase);
+    }
+
+    /** The mouse left the OS window of `window`: its hover ends, unless a button pressed in it is held. */
+    public static function windowMouseLeave(window:Window):Void {
+        final input = boundInput(window);
+        if (input != null) input.handleWindowMouseLeave(window);
+    }
+
+    /**
+     * The OS window of `window` got or lost the keyboard focus of the
+     * system: the window becomes active or inactive, and the keys go to it
+     * while it has the focus. Called by `Window.platformWindowActiveChanged`.
+     */
+    public static function windowActiveChanged(window:Window, active:Bool):Void {
+        final input = boundInput(window);
+        if (input != null) {
+            if (active) {
+                input.setNativeKeyWindow(window);
+            }
+            else if (input.nativeKeyWindow == window) {
+                input.heldKeys.clear();
+                input.setNativeKeyWindow(null);
+            }
+        }
+        window.setActive(active);
     }
 
     /**
@@ -148,6 +254,32 @@ class GlazeInput extends ceramic.Entity {
 
     var pressedButton:Null<MouseButton> = null;
 
+    /** The window with an OS window of its own the mouse is over (see `windowMouseMove`) */
+    var nativeHoveredWindow:Null<Window> = null;
+
+    /** Where the mouse was last in `nativeHoveredWindow`, in its OS window */
+    var nativeMouseX:Float = 0;
+
+    var nativeMouseY:Float = 0;
+
+    /** The window with an OS window of its own a button is pressed in: the system sends it the moves and the release */
+    var nativePressedWindow:Null<Window> = null;
+
+    var nativePressedButton:Null<MouseButton> = null;
+
+    /** The mouse left `nativePressedWindow` while the button was held: its hover ends at the release */
+    var nativeLeftWhilePressed:Bool = false;
+
+    /**
+     * The window whose OS window (not the app window) has the keyboard
+     * focus of the system: it receives the keys and the text. Null when the
+     * app window has the focus, or no window of the app.
+     */
+    public var nativeKeyWindow(default, null):Null<Window> = null;
+
+    /** The window of the last press, for the click count (a press in another window starts at one) */
+    var lastClickWindow:Null<Window> = null;
+
     var lastModifiers:Modifiers = Modifiers.none();
 
     var lastCapslock:Bool = false;
@@ -190,11 +322,11 @@ class GlazeInput extends ceramic.Entity {
         app.input.onKeyDown(this, key -> handleKey(key, true));
         app.input.onKeyUp(this, key -> handleKey(key, false));
         app.input.onTextCommit(this, text -> {
-            final bridge = bridgeOf(activeWindow);
+            final bridge = bridgeOf(keyWindow());
             if (bridge != null) bridge.textCommit(text);
         });
         app.input.onTextComposition(this, (text, start, length) -> {
-            final bridge = bridgeOf(activeWindow);
+            final bridge = bridgeOf(keyWindow());
             if (bridge != null) bridge.textComposition(text, start, length);
         });
         // Input events are emitted before the update: end of the batch
@@ -207,6 +339,7 @@ class GlazeInput extends ceramic.Entity {
         app.onBeginEnterBackground(this, () -> {
             heldKeys.clear();
             for (window in boundWindows) window.setActive(false);
+            setNativeKeyWindow(null);
         });
         app.onBeginEnterForeground(this, () -> {
             if (activeWindow != null) activeWindow.setActive(true);
@@ -227,9 +360,122 @@ class GlazeInput extends ceramic.Entity {
             }
             else {
                 heldKeys.clear();
-                for (window in boundWindows) window.setActive(false);
+                // (a window with an OS window of its own follows the focus of that one)
+                for (window in boundWindows) {
+                    if (window.platformWindow == null) window.setActive(false);
+                }
             }
         });
+    }
+
+/// Windows with an OS window of their own
+
+    /**
+     * The window receiving the keys and the text: the one whose OS window
+     * has the keyboard focus, else the active window of the screen. Null
+     * when the focus is in an OS window that shows no Glaze window.
+     */
+    public function keyWindow():Null<Window> {
+        if (nativeKeyWindow != null)
+            return nativeKeyWindow;
+        if (ceramic.Window.everCreated && ceramic.App.app.focusedWindow != null)
+            return glaze.platform.CeramicPlatformWindow.glazeWindowOf(ceramic.App.app.focusedWindow);
+        return activeWindow;
+    }
+
+    function setNativeKeyWindow(window:Null<Window>):Void {
+        if (nativeKeyWindow == window)
+            return;
+        nativeKeyWindow = window;
+        // The text input session of Ceramic goes to the window that gets the
+        // keys now: the others give it up first
+        for (bound in boundWindows) {
+            final bridge = bridgeOf(bound);
+            if (bridge != null && !receivesKeys(bound)) bridge.keyWindowChanged(false);
+        }
+        for (bound in boundWindows) {
+            final bridge = bridgeOf(bound);
+            if (bridge != null && receivesKeys(bound)) bridge.keyWindowChanged(true);
+        }
+    }
+
+    /** The mouse is over the OS window of `window` (null: over none). */
+    function setNativeHovered(window:Null<Window>):Void {
+        final previous = nativeHoveredWindow;
+        if (previous == window)
+            return;
+        nativeHoveredWindow = window;
+        if (previous != null && !previous.isDestroyed()) {
+            previous.hovered = false;
+            previous.dispatchEvent(new MouseExitEvent(toWindow(previous, nativeMouseX, nativeMouseY), nativePressedWindow == previous ? nativePressedButton : null, currentModifiers()));
+        }
+        if (window != null) {
+            // The app window may not have told that the mouse left it
+            if (pressedWindow == null && hoveredWindow != null) updateHovered(null, lastMouseX, lastMouseY);
+            window.hovered = true;
+            window.resetCursorStyle();
+        }
+        else if (hoveredWindow == null) {
+            setCursor(Arrow);
+        }
+    }
+
+    function handleWindowMouseMove(window:Window, x:Float, y:Float):Void {
+        setNativeHovered(window);
+        nativeMouseX = x;
+        nativeMouseY = y;
+        window.dispatchEvent(new MouseMoveEvent(toWindow(window, x, y), nativePressedWindow == window ? nativePressedButton : null, currentModifiers()));
+    }
+
+    function handleWindowMouseDown(window:Window, buttonId:Int, x:Float, y:Float):Void {
+        setNativeHovered(window);
+        nativeMouseX = x;
+        nativeMouseY = y;
+        final button = mouseButton(buttonId);
+        nativePressedWindow = window;
+        nativePressedButton = button;
+        nativeLeftWhilePressed = false;
+        // (the window becomes active when the system gives the focus to its
+        // OS window, see `windowActiveChanged`)
+        final position = toWindow(window, x, y);
+        if (lastClickWindow != window) lastClickTime = -1000;
+        final count = registerClick(position.x, position.y);
+        lastClickWindow = window;
+        window.dispatchEvent(new MouseDownEvent(button, position, currentModifiers(), count, false));
+    }
+
+    function handleWindowMouseUp(window:Window, buttonId:Int, x:Float, y:Float):Void {
+        nativeMouseX = x;
+        nativeMouseY = y;
+        final left = nativePressedWindow == window && nativeLeftWhilePressed;
+        if (nativePressedWindow == window) {
+            nativePressedWindow = null;
+            nativePressedButton = null;
+            nativeLeftWhilePressed = false;
+        }
+        window.dispatchEvent(new MouseUpEvent(mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount));
+        if (left && nativeHoveredWindow == window) setNativeHovered(null);
+    }
+
+    function handleWindowMouseScroll(window:Window, x:Float, y:Float, deltaX:Float, deltaY:Float, unit:ceramic.ScrollUnit, phase:ceramic.ScrollPhase):Void {
+        final position = toWindow(window, x, y);
+        final zoom = window.zoom();
+        if (zoom != 1.0 && unit != ceramic.ScrollUnit.LINES) {
+            deltaX /= zoom;
+            deltaY /= zoom;
+        }
+        window.dispatchEvent(new ScrollEvent(position, scrollDeltaOf(deltaX, deltaY, unit), currentModifiers(), touchPhaseOf(phase)));
+    }
+
+    function handleWindowMouseLeave(window:Window):Void {
+        if (nativeHoveredWindow != window)
+            return;
+        if (nativePressedWindow == window) {
+            // The moves keep coming until the release
+            nativeLeftWhilePressed = true;
+            return;
+        }
+        setNativeHovered(null);
     }
 
 /// Mouse
@@ -239,7 +485,8 @@ class GlazeInput extends ceramic.Entity {
         while (i >= 0) {
             final window = boundWindows[i];
             final renderable = window.renderable;
-            if (!window.isDestroyed() && renderable.computedVisible && renderable.hits(x, y)) {
+            // (a window with an OS window of its own is not on the screen)
+            if (!window.isDestroyed() && window.platformWindow == null && renderable.computedVisible && renderable.hits(x, y)) {
                 return window;
             }
             i--;
@@ -267,10 +514,13 @@ class GlazeInput extends ceramic.Entity {
             previous.dispatchEvent(new MouseExitEvent(toWindow(previous, x, y), pressedButton, currentModifiers()));
         }
         if (window != null) {
+            // The mouse is back over the app window: no OS window of a
+            // Glaze window has it anymore
+            if (nativeHoveredWindow != null && nativePressedWindow == null) setNativeHovered(null);
             window.hovered = true;
             window.resetCursorStyle();
         }
-        else {
+        else if (nativeHoveredWindow == null) {
             setCursor(Arrow);
         }
     }
@@ -329,6 +579,7 @@ class GlazeInput extends ceramic.Entity {
         window.setActive(true);
         final position = toWindow(window, x, y);
         final count = registerClick(position.x, position.y);
+        lastClickWindow = window;
         window.dispatchEvent(new MouseDownEvent(button, position, currentModifiers(), count, false));
     }
 
@@ -458,7 +709,7 @@ class GlazeInput extends ceramic.Entity {
 /// Keyboard
 
     function handleKey(key:Key, down:Bool):Void {
-        final window = activeWindow;
+        final window = keyWindow();
         if (window == null || window.isDestroyed())
             return;
 

@@ -59,8 +59,22 @@ class TextSystem {
 
     final rasterBoundsCache:GlyphCache<Bounds> = new GlyphCache();
 
-    /** Line wrappers by font id, then by exact font size (few sizes per font) */
-    final wrapperPool:haxe.ds.IntMap<Array<LineWrapper>> = new haxe.ds.IntMap();
+    /**
+     * Line wrappers by font id, then by exact font size (few sizes per font),
+     * for the layout scale in use (`useLayoutScaleFactor`): a wrapper keeps
+     * the widths of the characters it measured, which depend on that scale
+     * when the Canvas fallback measures them.
+     */
+    var wrapperPool:haxe.ds.IntMap<Array<LineWrapper>> = new haxe.ds.IntMap();
+
+    /** The layout scale of the Canvas fallback `wrapperPool` was filled at */
+    var wrapperPoolScale:Float = 1.0;
+
+    /** The wrapper pools of the other layout scales, as scale then pool (null until two scales are in use) */
+    var otherWrapperPools:Null<Array<Dynamic>> = null;
+
+    /** The scale factor asked last (`useLayoutScaleFactor`, `setLayoutScaleFactor`) */
+    var usedLayoutScaleFactor:Float = 1.0;
 
     /**
      * Families tried, in order, when a font cannot be resolved.
@@ -155,20 +169,80 @@ class TextSystem {
     }
 
     /**
-     * The scale factor of the windows (device pixels per logical pixel), for
-     * the platform text systems whose line layouts depend on it: the Canvas
-     * fallback of the web measures at the device font size, like the
-     * browser's own text (`CanvasFallbackText.layoutScale`). Windows call it
-     * when they are created and when their scale factor changes. When the
-     * layouts change, the line layout caches and the line wrappers are
-     * invalidated (`fontGeneration`).
+     * Sets one scale factor (device pixels per logical pixel) for every line
+     * layout made from now on, for the platform text systems whose line
+     * layouts depend on it: the Canvas fallback of the web measures at the
+     * device font size, like the browser's own text
+     * (`CanvasFallbackText.layoutScale`). When the layouts change, the line
+     * layout caches and the line wrappers are invalidated (`fontGeneration`).
+     *
+     * Windows do not call it: each one has its own scale factor and line
+     * layout cache, and makes its scale the one in use while it works
+     * (`WindowTextSystem.setLayoutScaleFactor`, `useLayoutScaleFactor`), so
+     * that windows of different scale factors do not invalidate each other.
+     * This is for code that lays out text without a window.
      */
     public function setLayoutScaleFactor(scaleFactor:Float):Void {
+        usedLayoutScaleFactor = scaleFactor;
         final ceramicTextSystem = Std.downcast(platformTextSystem, glaze.platform.CeramicTextSystem);
         if (ceramicTextSystem != null && ceramicTextSystem.setCanvasLayoutScale(scaleFactor)) {
             wrapperPool.clear();
+            wrapperPoolScale = ceramicTextSystem.canvasLayoutScale();
+            otherWrapperPools = null;
             fontGeneration++;
         }
+    }
+
+    /**
+     * Makes `scaleFactor` the scale the line layouts are measured at from
+     * now on (see `setLayoutScaleFactor`), without invalidating anything: a
+     * window calls it before it lays out text, so each window measures at
+     * its own scale factor and keeps its line layout cache
+     * (`WindowTextSystem`). The line wrappers are kept per scale. Nothing
+     * but a comparison when the scale is the one already in use, which is
+     * always the case with one window, or windows of the same scale factor.
+     */
+    public inline function useLayoutScaleFactor(scaleFactor:Float):Void {
+        if (scaleFactor != usedLayoutScaleFactor)
+            switchLayoutScaleFactor(scaleFactor);
+    }
+
+    function switchLayoutScaleFactor(scaleFactor:Float):Void {
+        usedLayoutScaleFactor = scaleFactor;
+        final ceramicTextSystem = Std.downcast(platformTextSystem, glaze.platform.CeramicTextSystem);
+        if (ceramicTextSystem == null || !ceramicTextSystem.setCanvasLayoutScale(scaleFactor))
+            return;
+        // The line wrappers of the previous scale are put aside, those of the new one taken back
+        final scale = ceramicTextSystem.canvasLayoutScale();
+        var pools = otherWrapperPools;
+        if (pools == null) {
+            pools = [];
+            otherWrapperPools = pools;
+        }
+        var found:Null<haxe.ds.IntMap<Array<LineWrapper>>> = null;
+        var i = 0;
+        while (i < pools.length) {
+            if ((pools[i] : Float) == scale) {
+                found = pools[i + 1];
+                pools.splice(i, 2);
+                break;
+            }
+            i += 2;
+        }
+        pools.push(wrapperPoolScale);
+        pools.push(wrapperPool);
+        wrapperPool = found != null ? found : new haxe.ds.IntMap();
+        wrapperPoolScale = scale;
+    }
+
+    /**
+     * Whether line layouts depend on the layout scale factor (a Canvas
+     * fallback is set): a window whose scale factor changes then lays its
+     * text out again.
+     */
+    public function layoutDependsOnScaleFactor():Bool {
+        final ceramicTextSystem = Std.downcast(platformTextSystem, glaze.platform.CeramicTextSystem);
+        return ceramicTextSystem != null && ceramicTextSystem.canvasText != null;
     }
 
     /**

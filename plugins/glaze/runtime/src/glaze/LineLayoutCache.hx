@@ -48,8 +48,24 @@ class LineLayoutCache {
         cachedFontGeneration = fontGeneration();
     }
 
+    /**
+     * Advanced by `invalidate()`: the layouts of this cache alone are stale
+     * (its window changed scale factor), not those of the other windows.
+     */
+    var localGeneration:Int = 0;
+
+    /**
+     * The generation of the layouts: the font generation of the text system
+     * plus the invalidations of this cache (both only grow, so their sum
+     * changes whenever one of them does).
+     */
     inline function fontGeneration():Int {
-        return textSystem != null ? textSystem.fontGeneration : 0;
+        return (textSystem != null ? textSystem.fontGeneration : 0) + localGeneration;
+    }
+
+    /** Makes every layout of this cache stale, like a change of fonts does for every cache. */
+    public function invalidate():Void {
+        localGeneration++;
     }
 
     public function layoutIndex():LineLayoutIndex {

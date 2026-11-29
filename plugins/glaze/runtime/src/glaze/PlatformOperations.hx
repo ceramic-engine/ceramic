@@ -91,6 +91,13 @@ interface PlatformOperations {
     function windowAppearance():WindowAppearance;
 
     /**
+     * The displays of the desktop (`Platform::displays`), the primary one
+     * first where the platform tells. Empty where the platform does not
+     * tell (mobile, a browser, headless).
+     */
+    function displays():Array<PlatformDisplay>;
+
+    /**
      * Whether the user has configured scrollbars to auto-hide at the
      * platform level (`Platform::should_auto_hide_scrollbars`).
      */

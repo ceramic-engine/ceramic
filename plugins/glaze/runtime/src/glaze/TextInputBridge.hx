@@ -50,8 +50,17 @@ class TextInputBridge implements PlatformTextInput {
     /** Whether an IME composition is in progress (keys belong to the IME). */
     public var composing(default, null):Bool = false;
 
-    /** Whether Ceramic text editing was started for this window. */
+    /** Whether a text input of this window is focused: Ceramic text editing runs for it while the window receives the keys. */
     public var editing(default, null):Bool = false;
+
+    /**
+     * Whether Ceramic text editing is started for this window: `editing`,
+     * unless the keys go to another window for now (the OS window that has
+     * the keyboard focus is not the one of this window, see
+     * `GlazeInput.receivesKeys`). Always `editing` while every window is
+     * shown in the Ceramic screen.
+     */
+    public var session(default, null):Bool = false;
 
     /** The character of the last consumed key down, dropped if it is committed next. */
     var suppressedCommit:Null<String> = null;
@@ -249,15 +258,17 @@ class TextInputBridge implements PlatformTextInput {
             case FocusGained:
                 composing = false;
                 compositionEndPending = false;
-                final handler = window.peekInputHandler();
-                final bounds = handler != null ? handler.inputHandler().elementBounds(window, window.app) : null;
-                startEditing(bounds != null ? bounds : new Bounds());
                 editing = true;
-                scheduleImeUpdate();
+                if (GlazeInput.receivesKeys(window)) {
+                    startSession();
+                }
             case FocusLost:
                 if (editing) {
                     editing = false;
-                    stopEditing();
+                    if (session) {
+                        session = false;
+                        stopEditing();
+                    }
                 }
                 composing = false;
                 compositionEndPending = false;
@@ -267,8 +278,39 @@ class TextInputBridge implements PlatformTextInput {
     }
 
     public function updateImePosition(bounds:Bounds):Void {
-        if (editing) {
+        if (editing && session) {
             setEditingArea(bounds);
+        }
+    }
+
+    function startSession():Void {
+        final handler = window.peekInputHandler();
+        final bounds = handler != null ? handler.inputHandler().elementBounds(window, window.app) : null;
+        startEditing(bounds != null ? bounds : new Bounds());
+        session = true;
+        scheduleImeUpdate();
+    }
+
+    /**
+     * The window starts or stops receiving the keys (the keyboard focus of
+     * the system went to another OS window of the app, or came back): the
+     * text editing of Ceramic, which is one for the whole app, stops for a
+     * window that does not receive them anymore and starts again, over its
+     * focused text input, for the one that does. Called by `GlazeInput`,
+     * for the windows that lose the keys first.
+     */
+    public function keyWindowChanged(receivesKeys:Bool):Void {
+        if (receivesKeys) {
+            if (editing && !session && !window.isDestroyed()) startSession();
+        }
+        else if (session) {
+            session = false;
+            // A composition does not follow the focus
+            if (composing || compositionEndPending) {
+                composing = false;
+                endComposition('');
+            }
+            stopEditing();
         }
     }
 
@@ -299,12 +341,12 @@ class TextInputBridge implements PlatformTextInput {
      * Updates the IME area at the end of the frame, once state changes are applied.
      */
     function scheduleImeUpdate():Void {
-        if (imeUpdateScheduled || !editing)
+        if (imeUpdateScheduled || !editing || !session)
             return;
         imeUpdateScheduled = true;
         ceramic.App.app.onceImmediate(() -> {
             imeUpdateScheduled = false;
-            if (!editing || window.isDestroyed())
+            if (!editing || !session || window.isDestroyed())
                 return;
             final handler = window.peekInputHandler();
             if (handler == null)

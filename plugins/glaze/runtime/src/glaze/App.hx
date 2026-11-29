@@ -203,6 +203,97 @@ class App {
     }
 
     /**
+     * The open windows of this app, in the order they were opened (Rust
+     * `windows`): those shown in the Ceramic screen and those with an OS
+     * window of their own alike.
+     */
+    public function windows():Array<Window> {
+        return Window.windowsOf(this);
+    }
+
+    /**
+     * The open windows of this app from the one activated last to the one
+     * activated first (Rust `window_stack`, front to back): a window comes
+     * to the front when it becomes active, which for a window with an OS
+     * window of its own is when the system gives it the keyboard focus.
+     * `activeWindow()` is the first one that is active.
+     */
+    public function windowStack():Array<Window> {
+        return Window.windowStackOf(this);
+    }
+
+    /**
+     * Whether windows can be opened in an OS window of their own
+     * (`WindowOptions.nativeWindow`): on desktop, and on the web inside
+     * Electron. Elsewhere (mobile, a browser, headless) opening such a
+     * window throws. Port addition: every GPUI window is an OS window.
+     */
+    public function supportsNativeWindows():Bool {
+        return glaze.platform.CeramicPlatformWindow.supported();
+    }
+
+    /**
+     * The displays of the desktop (Rust `displays`), empty where the
+     * platform does not tell.
+     */
+    public function displays():Array<PlatformDisplay> {
+        return platformOperations.displays();
+    }
+
+    /** The first display (Rust `primary_display`), null where the platform does not tell. */
+    public function primaryDisplay():Null<PlatformDisplay> {
+        final all = displays();
+        return all.length > 0 ? all[0] : null;
+    }
+
+    final windowClosedObservers:SubscriberSet<(App) -> Bool> = new SubscriberSet();
+
+    final lastWindowClosedObservers:SubscriberSet<(App) -> Bool> = new SubscriberSet();
+
+    /**
+     * Register a callback to be invoked when a window of this app is closed
+     * (Rust `on_window_closed`). The window is no longer in `windows()`.
+     */
+    public function onWindowClosed(onClosed:(App) -> Void):Subscription {
+        final subscriber = windowClosedObservers.insert(0, cx -> {
+            onClosed(cx);
+            return true;
+        });
+        subscriber.activate();
+        return subscriber.subscription;
+    }
+
+    /**
+     * Register a callback to be invoked when the last window of this app is
+     * closed: the app decides whether it quits (`cx.quit()`) or stays (a
+     * tray app, a macOS app that stays in the dock). Port addition: GPUI
+     * apps test `cx.windows().is_empty()` in `on_window_closed`.
+     */
+    public function onLastWindowClosed(onClosed:(App) -> Void):Subscription {
+        final subscriber = lastWindowClosedObservers.insert(0, cx -> {
+            onClosed(cx);
+            return true;
+        });
+        subscriber.activate();
+        return subscriber.subscription;
+    }
+
+    /**
+     * Called by a window of this app that was just closed (Rust: the
+     * `window_closed_observers` run when a window is removed).
+     */
+    @:allow(glaze)
+    function windowClosed(window:Window):Void {
+        if (!windowClosedObservers.hasSubscribers(0) && !lastWindowClosedObservers.hasSubscribers(0))
+            return;
+        update(cx -> {
+            windowClosedObservers.retain(0, callback -> callback(cx));
+            if (lastWindowClosedObservers.hasSubscribers(0) && Window.windowsOf(this).length == 0)
+                lastWindowClosedObservers.retain(0, callback -> callback(cx));
+        });
+    }
+
+    /**
      * The text system of this app (Rust `cx.text_system()`). Add fonts with
      * `cx.textSystem().addFonts([bytes])`.
      */

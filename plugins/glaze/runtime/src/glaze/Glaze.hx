@@ -73,7 +73,10 @@ class Glaze extends ceramic.Visual {
         _height = options.height;
 
         glazeWindow = Window.open(app, options, root);
-        add(glazeWindow.renderable);
+        // (a window opened in an OS window of its own, see
+        // `WindowOptions.nativeWindow`, is shown there: this visual then
+        // only owns it, and closes it when destroyed)
+        if (!glazeWindow.hasPlatformWindow()) add(glazeWindow.renderable);
 
     }
 
@@ -81,7 +84,7 @@ class Glaze extends ceramic.Visual {
 
         if (_width == width) return width;
         super.set_width(width);
-        if (glazeWindow != null) glazeWindow.resize(width, _height);
+        if (glazeWindow != null && !glazeWindow.hasPlatformWindow()) glazeWindow.resize(width, _height);
         return width;
 
     }
@@ -90,7 +93,7 @@ class Glaze extends ceramic.Visual {
 
         if (_height == height) return height;
         super.set_height(height);
-        if (glazeWindow != null) glazeWindow.resize(_width, height);
+        if (glazeWindow != null && !glazeWindow.hasPlatformWindow()) glazeWindow.resize(_width, height);
         return height;
 
     }

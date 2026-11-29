@@ -185,6 +185,11 @@ class SceneRenderable extends Renderable {
             if (renderToTexture) {
                 targetLayoutDirty();
             }
+            else if (externalPresentation && !destroyed) {
+                // Mounted in the fallback before the texture goes
+                syncExternalTarget();
+                destroyTarget();
+            }
             else {
                 destroyTarget();
             }
@@ -283,6 +288,92 @@ class SceneRenderable extends Renderable {
      * the screen mode once the mirror was left out.
      */
     static final MIRROR_TARGET:Bool = #if unity false #else true #end;
+
+    /**
+     * `MIRROR_TARGET` for this renderable: off when the render texture is
+     * shown as it is by something else than `targetQuad`
+     * (`presentExternally`), which expects the rows of any Ceramic render
+     * texture.
+     */
+    var mirrorTarget:Bool = MIRROR_TARGET;
+
+    /**
+     * Whether `targetTexture` is shown by something else than this
+     * renderable (see `presentExternally`).
+     */
+    public var externalPresentation(default, null):Bool = false;
+
+    /** `presentExternally`: where the renderable is mounted when it has no render texture */
+    var externalFallback:Null<ceramic.RenderTarget> = null;
+
+    /** `presentExternally`: told the texture to show (null: the renderable draws into the fallback) */
+    var externalTargetChanged:Null<(texture:Null<ceramic.RenderTexture>) -> Void> = null;
+
+    /**
+     * Lets something else show the scene: an OS window that takes the
+     * render texture as its content (`ceramic.Window.content`), with no copy
+     * in between.
+     *
+     * With `renderToTexture`, the renderable is mounted in its own render
+     * texture (its `renderTarget`): it has no quad showing the texture, and
+     * its children (the hit visuals of `visual()` elements) count as
+     * rendered into that texture, which is how Ceramic gives them the
+     * pointer events of the window that shows it. The scene is drawn with
+     * the rows of a regular Ceramic render texture (no mirror, see
+     * `MIRROR_TARGET`). `targetChanged` is called with the texture now and
+     * each time it is replaced (a new size or scale).
+     *
+     * Without `renderToTexture` (turned off, or a scene larger than a
+     * texture can be), the renderable is mounted in `fallback` and draws
+     * the scene there at every frame; `targetChanged` is called with null.
+     */
+    public function presentExternally(fallback:ceramic.RenderTarget, targetChanged:(texture:Null<ceramic.RenderTexture>) -> Void):Void {
+
+        if (parent != null) parent.remove(this);
+        // A texture made for `targetQuad` holds mirrored rows
+        if (!externalPresentation && targetTexture != null) destroyTarget();
+        externalPresentation = true;
+        externalFallback = fallback;
+        externalTargetChanged = targetChanged;
+        mirrorTarget = false;
+        syncExternalTarget();
+
+    }
+
+    /**
+     * `presentExternally`: creates or resizes the render texture, mounts the
+     * renderable in it (or in the fallback) and tells who shows it.
+     */
+    function syncExternalTarget():Void {
+
+        final previous = targetTexture;
+        if (renderToTexture) {
+            updateTarget();
+        }
+        contentDirty = false;
+        final texture = renderToTexture ? targetTexture : null;
+        final target:ceramic.RenderTarget = texture != null ? texture : externalFallback;
+        final from = renderTarget;
+        if (from != target) {
+            renderTarget = target;
+            if (from != null) {
+                // What was mounted beside the renderable follows it (the
+                // filters of `visual()` elements, see `VisualHost`)
+                final others = [for (visual in from.visuals) visual];
+                for (visual in others) {
+                    if (visual != targetDrawer && visual != verifyDrawer && Std.isOfType(visual, ceramic.Filter)) visual.renderTarget = target;
+                }
+            }
+        }
+        if (externalTargetChanged != null) {
+            externalTargetChanged(texture);
+        }
+        if (previous != null && previous != targetTexture && !previous.destroyed) {
+            // Destroyed once nothing is mounted in it anymore
+            previous.destroy();
+        }
+
+    }
 
     /**
      * Font gamma (see GPUI's `ZED_FONTS_GAMMA`), clamped to 1.0..2.2.
@@ -576,6 +667,10 @@ class SceneRenderable extends Renderable {
      */
     override function computeContent():Void {
 
+        if (externalPresentation) {
+            syncExternalTarget();
+            return;
+        }
         if (renderToTexture) {
             updateTarget();
         }
@@ -618,8 +713,16 @@ class SceneRenderable extends Renderable {
         }
 
         if (targetTexture != null) {
-            targetQuad.texture = null;
-            targetTexture.destroy();
+            if (externalPresentation) {
+                // Still the render target of this renderable and what the
+                // window shows: `syncExternalTarget` destroys it once both
+                // moved to the new one
+                if (targetDrawer != null && targetDrawer.renderTarget == targetTexture) targetDrawer.renderTarget = null;
+            }
+            else {
+                targetQuad.texture = null;
+                targetTexture.destroy();
+            }
             targetTexture = null;
         }
 
@@ -639,6 +742,12 @@ class SceneRenderable extends Renderable {
         }
         targetDrawer.usedTexturesDirty = true;
         texture.add(targetDrawer);
+
+        if (externalPresentation) {
+            // Shown by something else (see `presentExternally`)
+            updateVerifyTarget();
+            return;
+        }
 
         if (targetQuad == null) {
             targetQuad = new ceramic.Quad();
@@ -745,8 +854,10 @@ class SceneRenderable extends Renderable {
 
     inline function layoutTargetQuad():Void {
 
-        targetQuad.size(width, height);
-        targetQuad.pos(0, MIRROR_TARGET ? height : 0);
+        if (targetQuad != null) {
+            targetQuad.size(width, height);
+            targetQuad.pos(0, MIRROR_TARGET ? height : 0);
+        }
 
     }
 
@@ -1925,7 +2036,7 @@ class SceneTargetDrawer extends Renderable {
         }
         else
         #end
-        if (SceneRenderable.MIRROR_TARGET) {
+        if (owner.mirrorTarget) {
             owner.regionClip = false;
             owner.renderScene(draw, matA, -matB, matC, -matD, matTX, height - matTY);
         }
@@ -1981,10 +2092,15 @@ class SceneTargetDrawer extends Renderable {
 
         if (area <= 0) return;
 
+        final mirror = owner.mirrorTarget;
+
         if (damage.full) {
             owner.regionClip = false;
             draw.batcher.clear(0, 0, 0, 0, false);
-            owner.renderScene(draw, matA, -matB, matC, -matD, matTX, height - matTY);
+            if (mirror)
+                owner.renderScene(draw, matA, -matB, matC, -matD, matTX, height - matTY);
+            else
+                owner.renderScene(draw, matA, matB, matC, matD, matTX, matTY);
             return;
         }
 
@@ -1998,14 +2114,18 @@ class SceneTargetDrawer extends Renderable {
             final y0 = damage.rectY0(r);
             final x1 = damage.rectX1(r);
             final y1 = damage.rectY1(r);
-            draw.batcher.enableScissor(x0, pixelHeight - y1, x1 - x0, y1 - y0);
+            // (without the mirror, scene row y is framebuffer row y)
+            draw.batcher.enableScissor(x0, mirror ? pixelHeight - y1 : y0, x1 - x0, y1 - y0);
             draw.batcher.clear(0, 0, 0, 0, false);
             owner.regionClip = true;
             owner.regionX0 = x0;
             owner.regionY0 = y0;
             owner.regionX1 = x1;
             owner.regionY1 = y1;
-            owner.renderScene(draw, matA, -matB, matC, -matD, matTX, height - matTY);
+            if (mirror)
+                owner.renderScene(draw, matA, -matB, matC, -matD, matTX, height - matTY);
+            else
+                owner.renderScene(draw, matA, matB, matC, matD, matTX, matTY);
             owner.regionClip = false;
             draw.flush();
         }
