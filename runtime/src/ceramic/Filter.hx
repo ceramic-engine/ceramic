@@ -765,7 +765,9 @@ class Filter extends Layer implements Observable {
                 _matrix.tx = tx1;
 
                 // Is there another hit visual to look for?
-                if (hv.computedRenderTargetTexture != null) {
+                // (not when the hit visual is rendered into the texture of the window
+                // the event is for: its matrix is in the coordinates of that window)
+                if (hv.computedRenderTargetTexture != null && !Screen.isEventWindowTexture(hv.computedRenderTargetTexture)) {
                     // Probably
                     var didFindParentHitVisual = false;
                     var parent = hv.parent;

@@ -54,6 +54,7 @@ import assets.AllAssets;
 #end
 @:allow(ceramic.Visual)
 @:allow(ceramic.Screen)
+@:allow(ceramic.Window)
 @:allow(ceramic.Entity)
 @:allow(ceramic.Timer)
 #if lua
@@ -946,6 +947,355 @@ class App extends Entity {
 
     }
 
+/// Windows
+
+    /**
+     * The windows opened with `createWindow()` and not closed yet, in the
+     * order they were opened. The main window is not one of them: it is
+     * handled by `screen` and `settings`, as in an app that has no other
+     * window.
+     */
+    public var windows(get, never):ReadOnlyArray<Window>;
+    inline function get_windows():ReadOnlyArray<Window> {
+        return _windows;
+    }
+
+    var _windows:Array<Window> = [];
+
+    /**
+     * Whether backend events of windows are listened to (done when the first
+     * window is created).
+     */
+    var windowEventsBound:Bool = false;
+
+    /**
+     * Whether the app can open more windows than the main one (see
+     * `createWindow()`): `true` on desktop (Windows, Mac, Linux) and on the
+     * web inside Electron, `false` in a browser, on mobile, with the headless
+     * backend and in Unity.
+     */
+    public var supportsMultipleWindows(get, never):Bool;
+    function get_supportsMultipleWindows():Bool {
+        return backend != null && backend.windows.supportsMultipleWindows();
+    }
+
+    /**
+     * The window opened with `createWindow()` that has the keyboard focus of
+     * the system, or `null` when the main window has it, or no window of the
+     * app. Keyboard and text input are global to the app (`app.input`,
+     * `app.textInput`): this tells which window the keys are typed in, and
+     * the text input of the system (IME, composition) follows that window.
+     * Updated at the start of a frame, right before `window.focusChange`.
+     */
+    public var focusedWindow(default, null):Window = null;
+
+    /**
+     * Whether a request of the user to close the main window quits the app
+     * (the default). When `false`, the request is only told with
+     * `screen.onWindowCloseRequest()` and the app decides: hide the main
+     * window (`screen.hideWindow()`), quit (`app.quit()`), or ignore it.
+     *
+     * For apps whose windows are equals. On native desktop builds this only
+     * holds while another window is open: closing the only window of an app
+     * always quits it. On the web, closing the page ends the app whatever
+     * this says.
+     */
+    public var quitOnMainWindowClose(default, set):Bool = true;
+    function set_quitOnMainWindowClose(quitOnMainWindowClose:Bool):Bool {
+        if (this.quitOnMainWindowClose == quitOnMainWindowClose) return quitOnMainWindowClose;
+        this.quitOnMainWindowClose = quitOnMainWindowClose;
+        if (backendIsReady) {
+            backend.windows.setQuitOnMainWindowClose(quitOnMainWindowClose);
+        }
+        return quitOnMainWindowClose;
+    }
+
+    var backendIsReady:Bool = false;
+
+    /**
+     * Opens a window of the system, besides the main one.
+     *
+     * ```haxe
+     * var window = app.createWindow({ title: 'Tools', width: 320, height: 240 });
+     * if (window != null) {
+     *     window.add(someVisual);
+     * }
+     * ```
+     *
+     * @param options How the window is created (see `WindowOptions`)
+     * @return The window, or `null` where windows cannot be opened (see
+     *         `supportsMultipleWindows`) or if the system refused to open it.
+     *         Always `null` before the app is ready.
+     */
+    public function createWindow(options:WindowOptions):Window {
+
+        if (!backendIsReady || !backend.windows.supportsMultipleWindows())
+            return null;
+
+        if (options == null) options = {};
+
+        final id = backend.windows.create(options);
+        if (id == -1)
+            return null;
+
+        bindBackendWindowEvents();
+
+        final window = new Window(id, options);
+        _windows.push(window);
+        requestRender();
+
+        return window;
+
+    }
+
+    /**
+     * Where the pointer is on the desktop, in desktop coordinates (the unit
+     * of `settings.windowX` and of `window.x`), whatever window it is over.
+     *
+     * @param result A point to fill and return (a new one when not given)
+     * @return The position, or `null` where the system does not tell
+     *         (Wayland, web in a browser, mobile, headless)
+     */
+    public function globalMousePosition(?result:Point):Point {
+
+        if (backend.windows.getGlobalMousePosition(_globalMouseValues)) {
+            if (result == null) result = new Point();
+            result.x = _globalMouseValues[0];
+            result.y = _globalMouseValues[1];
+            return result;
+        }
+        return null;
+
+    }
+
+    var _globalMouseValues:Array<Float> = [0, 0];
+
+    /**
+     * Keeps the mouse events coming to the window that has the pointer down
+     * while the pointer is outside of every window of the app (a drag that
+     * leaves its window). Call it with `true` when the drag starts and with
+     * `false` when it ends.
+     *
+     * @return `false` where the system cannot
+     */
+    public function captureMouse(enabled:Bool):Bool {
+
+        return backend.windows.captureMouse(enabled);
+
+    }
+
+    /**
+     * The window of the app that is under a point of the desktop (desktop
+     * coordinates, as `globalMousePosition()`), the one in front when several
+     * are: `screen` for the main window, a `Window` for another one, `null`
+     * when no window of the app is there (or where the system does not tell
+     * where the windows are).
+     *
+     * ```haxe
+     * var target = app.windowAtGlobalPoint(point.x, point.y);
+     * if (target == screen) {
+     *     // The main window
+     * }
+     * else if (target != null) {
+     *     var window:Window = cast target;
+     * }
+     * ```
+     */
+    public function windowAtGlobalPoint(x:Float, y:Float):RenderTarget {
+
+        final id = backend.windows.windowAtGlobalPoint(x, y);
+        if (id == -1) return null;
+        if (id == backend.windows.mainWindowId()) return screen;
+        return windowById(id);
+
+    }
+
+    /**
+     * The displays of the desktop, each with the area an app can use on it
+     * (desktop coordinates) and its scale. Empty where the system does not
+     * tell (web in a browser, mobile, headless).
+     */
+    public function displays():Array<DisplayInfo> {
+
+        final values:Array<Float> = [];
+        final count = backend.windows.getDisplays(values);
+        final result:Array<DisplayInfo> = [];
+        for (i in 0...count) {
+            final n = i * 5;
+            if (n + 4 >= values.length) break;
+            result.push({
+                x: values[n],
+                y: values[n + 1],
+                width: values[n + 2],
+                height: values[n + 3],
+                scale: values[n + 4]
+            });
+        }
+        return result;
+
+    }
+
+    /**
+     * The window with the given backend id, if any.
+     */
+    function windowById(id:Int):Window {
+
+        for (i in 0..._windows.length) {
+            final window = _windows.unsafeGet(i);
+            if (window.windowId == id) return window;
+        }
+        return null;
+
+    }
+
+    /**
+     * Called by a window that is being destroyed.
+     */
+    function windowDestroyed(window:Window):Void {
+
+        _windows.remove(window);
+        if (focusedWindow == window) focusedWindow = null;
+        if (Screen.eventWindow == window) Screen.eventWindow = null;
+        requestRender();
+
+    }
+
+    /**
+     * Listens to the events of the windows from the backend. Size changes
+     * are handled at once, the rest is queued and replayed at the next
+     * update, in order with the input events.
+     */
+    function bindBackendWindowEvents():Void {
+
+        if (windowEventsBound) return;
+        windowEventsBound = true;
+
+        final windows = backend.windows;
+
+        windows.onResize(this, function(windowId) {
+            final window = windowById(windowId);
+            if (window != null) window.syncSize(true);
+        });
+        windows.onMove(this, function(windowId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.syncPosition(true);
+            });
+        });
+        windows.onStateChange(this, function(windowId) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) {
+                    window.syncState(true);
+                    window.syncSize(true);
+                }
+            });
+        });
+        windows.onFocusChange(this, function(windowId, focused) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) {
+                    if (focused) {
+                        focusedWindow = window;
+                    }
+                    else if (focusedWindow == window) {
+                        focusedWindow = null;
+                    }
+                    window.backendFocusChange(focused);
+                }
+            });
+        });
+        windows.onCloseRequest(this, function(windowId) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendCloseRequest();
+            });
+        });
+        windows.onMouseDown(this, function(windowId, buttonId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseDown(buttonId, x, y);
+            });
+        });
+        windows.onMouseUp(this, function(windowId, buttonId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseUp(buttonId, x, y);
+            });
+        });
+        windows.onMouseMove(this, function(windowId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseMove(x, y);
+            });
+        });
+        windows.onMouseWheel(this, function(windowId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseWheel(x, y);
+            });
+        });
+        windows.onMouseScroll(this, function(windowId, deltaX, deltaY, unit, phase) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseScroll(deltaX, deltaY, unit, phase);
+            });
+        });
+        windows.onMouseLeave(this, function(windowId) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                if (window != null) window.backendMouseLeave();
+            });
+        });
+
+    }
+
+    /**
+     * Called at every update while windows are open: follows their size and
+     * density (an event can be missed, and the density changes with no event
+     * on some systems) and the pointer over state of their visuals.
+     */
+    function updateWindows():Void {
+
+        // (an event of a window that threw may have left it set)
+        Screen.eventWindow = null;
+
+        var i = 0;
+        while (i < _windows.length) {
+            final window = _windows.unsafeGet(i);
+            window.syncSize(true);
+            if (!window.destroyed) window.updatePointerOverState();
+            i++;
+        }
+
+    }
+
+    /**
+     * Called after the visuals of a frame were drawn, while windows are
+     * open: each window that is on the desktop gets its texture drawn.
+     */
+    function presentWindows():Void {
+
+        final backendWindows = backend.windows;
+        var presented = false;
+        for (i in 0..._windows.length) {
+            final window = _windows.unsafeGet(i);
+            if (window.presentable()) {
+                var texture:RenderTexture = window.content;
+                if (texture == null || texture.destroyed) {
+                    // Its own texture, if something was rendered into it during this
+                    // frame: a texture no visual is drawn into keeps what it had
+                    texture = window._renderTexture;
+                    if (texture != null && !texture._usedInRendering) texture = null;
+                }
+                backendWindows.present(window.windowId, texture, window.background, window.transparent);
+                presented = true;
+            }
+        }
+        if (presented) backendWindows.endPresent();
+
+    }
+
     /**
      * Quit the application.
      * Works on desktop (windows, mac, linux), unity.
@@ -986,6 +1336,19 @@ class App extends Entity {
 
         // Notify screen
         screen.backendReady();
+
+        // Main window close requests (only told when `quitOnMainWindowClose` is false)
+        backendIsReady = true;
+        if (!quitOnMainWindowClose) {
+            backend.windows.setQuitOnMainWindowClose(false);
+        }
+        backend.windows.onMainCloseRequest(this, function() {
+            // (nothing at all is queued for an app that quits when its main window closes)
+            if (quitOnMainWindowClose) return;
+            beginUpdateCallbacks.push(function() {
+                if (!quitOnMainWindowClose) screen.emitWindowCloseRequest();
+            });
+        });
 
         // Listen to the backend's keyboard and gamepad events from now on: the backend may
         // emit some before the app is ready (a gamepad connected at startup is reported on
@@ -1698,6 +2061,9 @@ class App extends Entity {
         // Screen pointer over/out events detection
         screen.updatePointerOverState(delta);
 
+        // Same for the other windows, if any, with their size
+        if (_windows.length > 0) updateWindows();
+
         inUpdate = true;
 
         // Reset screen deltas
@@ -1828,6 +2194,9 @@ class App extends Entity {
 
         // Draw (clears anything drawn before)
         backend.draw.draw(visuals);
+
+        // Show the other windows what was drawn for them
+        if (_windows.length > 0) presentWindows();
 
         // End draw
         #if ceramic_pending_finish_draw
@@ -2170,6 +2539,9 @@ class App extends Entity {
             computeRootsDepth(screen.rootVisuals);
             for (i in 0...renderTextures.length) {
                 computeRootsDepth(renderTextures.unsafeGet(i).rootVisuals);
+            }
+            for (i in 0..._windows.length) {
+                computeRootsDepth(_windows.unsafeGet(i).rootVisuals);
             }
 
             hierarchyDirty = false;

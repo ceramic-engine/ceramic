@@ -107,6 +107,14 @@ class Backend implements tracker.Events implements spec.Backend {
     #end
     public var screen(default,null) = new backend.Screen();
 
+    #if !no_backend_docs
+    /**
+     * Windows backend service.
+     * This backend cannot open more windows than the main one: the service answers that it is not supported.
+     */
+    #end
+    public var windows(default,null) = new backend.Windows();
+
     #if plugin_star
     public var draw3d(default,null) = new backend.Draw3D();
     #end

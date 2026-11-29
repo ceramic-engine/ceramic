@@ -1,7 +1,8 @@
 package ceramic;
 
 /**
- * A destination a `Visual` can be rendered into: the `screen`, or a `RenderTexture`.
+ * A destination a `Visual` can be rendered into: the `screen`, a `RenderTexture`,
+ * or a `Window` (another window of the system than the main one).
  *
  * A visual without parent is **mounted** (updated, rendered, hit-tested) only when
  * its `renderTarget` is set to one of these. A visual with a parent follows its
@@ -10,6 +11,7 @@ package ceramic;
  * ```haxe
  * screen.add(visual);           // same as: visual.renderTarget = screen
  * renderTexture.add(visual);    // same as: visual.renderTarget = renderTexture
+ * window.add(visual);           // same as: visual.renderTarget = window
  * ```
  */
 interface RenderTarget {

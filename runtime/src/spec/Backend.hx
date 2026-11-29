@@ -85,6 +85,13 @@ interface Backend {
      */
     var screen(default,null):backend.Screen;
 
+    /**
+     * The windows an app opens besides its main one (see `ceramic.Window`).
+     * Backends that cannot open any still provide the service: it then
+     * answers that it is not supported.
+     */
+    var windows(default,null):backend.Windows;
+
     #if plugin_star
     /**
      * 3D rendering backend service (optional plugin).

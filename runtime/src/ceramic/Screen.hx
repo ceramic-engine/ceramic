@@ -47,6 +47,7 @@ using ceramic.Extensions;
  * @see Visual
  */
 @:allow(ceramic.App)
+@:allow(ceramic.Window)
 #if lua
 @dynamicEvents
 @:dce
@@ -406,6 +407,15 @@ class Screen extends Entity implements Observable implements RenderTarget {
      * `Settings.hiddenSleepDelay`.
      */
     @event function windowVisibleChange(visible:Bool);
+
+    /**
+     * The user asked to close the main window while `app.quitOnMainWindowClose`
+     * is `false`: the app decides what happens (`hideWindow()`, `app.quit()`,
+     * nothing at all). Emitted at the start of a frame. On native desktop
+     * builds the request only reaches the app while it has another window
+     * open (see `app.quitOnMainWindowClose`).
+     */
+    @event function windowCloseRequest();
 
     /**
      * The mouse left the app window (where the platform tells it: native
@@ -1638,34 +1648,106 @@ class Screen extends Entity implements Observable implements RenderTarget {
 
     inline function didEmitMouseDown(buttonId:Int, x:Float, y:Float):Void {
 
-        var matched = matchFirstDownListener(x, y, -1, buttonId);
-        if (matched != null) {
-            matched._numPointerDown++;
-            if (matched._numPointerDown == 1 || matched.multiTouch) {
-                screen.focusedVisual = matched;
-                matched.emitPointerDown({
-                    touchIndex: -1,
-                    buttonId: buttonId,
-                    x: x,
-                    y: y,
-                    hits: true
-                });
-            }
-        }
-        var id = 10000 + buttonId;
-        matchedDownListeners.set(id, matched);
+        visualsPointerDown(matchedDownListeners, 10000 + buttonId, x, y, -1, buttonId);
 
     }
 
     inline function didEmitMouseUp(buttonId:Int, x:Float, y:Float):Void {
 
-        var id = 10000 + buttonId;
-        var matched = matchedDownListeners.get(id);
+        visualsPointerUp(matchedDownListeners, 10000 + buttonId, x, y, -1, buttonId);
+
+    }
+
+    inline function updateMouseOver(x:Float, y:Float) {
+
+        visualsPointerOver(matchedOverListeners, 10000, x, y, true);
+
+    }
+
+    inline function didEmitTouchDown(touchIndex:Int, x:Float, y:Float):Void {
+
+        visualsPointerDown(matchedDownListeners, 20000 + touchIndex, x, y, touchIndex, -1);
+
+    }
+
+    inline function didEmitTouchUp(touchIndex:Int, x:Float, y:Float):Void {
+
+        visualsPointerUp(matchedDownListeners, 20000 + touchIndex, x, y, touchIndex, -1);
+
+    }
+
+    inline function updateTouchOver(touchIndex:Int, x:Float, y:Float):Void {
+
+        visualsPointerOver(matchedOverListeners, 20000 + touchIndex, x, y, true);
+
+    }
+
+/// Pointer events of visuals (shared by the screen and by each `Window`)
+
+    /**
+     * The window an event of which is being dispatched, `null` for the main
+     * window (the screen) and outside of any event.
+     *
+     * Hit testing follows it: while it is set, the visuals rendered into the
+     * texture of that window hit by their matrix (in the coordinates of the
+     * window) and the visuals of the screen do not hit; while it is `null`,
+     * the visuals of a window never hit.
+     *
+     * @see Visual#hits
+     */
+    @:noCompletion
+    public static var eventWindow:Window = null;
+
+    /**
+     * Whether `texture` is what the window of the event being dispatched
+     * shows (see `eventWindow`): the texture its visuals are rendered into,
+     * or its `content`. The visuals rendered into it hit by their matrix.
+     */
+    @:noCompletion
+    inline public static function isEventWindowTexture(texture:RenderTexture):Bool {
+
+        var window = eventWindow;
+        return window != null && (texture == window._renderTexture || texture == window.content);
+
+    }
+
+    /**
+     * A pointer went down at `x`, `y`: finds the visual that gets it, among
+     * the visuals of the screen or of `eventWindow`, emits its `pointerDown`
+     * and keeps it in `listeners` under `id` until the matching pointer up.
+     */
+    function visualsPointerDown(listeners:Map<Int,Visual>, id:Int, x:Float, y:Float, touchIndex:Int, buttonId:Int):Void {
+
+        var matched = matchFirstDownListener(x, y, touchIndex, buttonId);
+        if (matched != null) {
+            matched._numPointerDown++;
+            if (matched._numPointerDown == 1 || matched.multiTouch) {
+                screen.focusedVisual = matched;
+                matched.emitPointerDown({
+                    touchIndex: touchIndex,
+                    buttonId: buttonId,
+                    x: x,
+                    y: y,
+                    hits: true
+                });
+            }
+        }
+        listeners.set(id, matched);
+
+    }
+
+    /**
+     * The pointer kept in `listeners` under `id` went up at `x`, `y`: emits
+     * the `pointerUp` of the visual that got its pointer down.
+     */
+    function visualsPointerUp(listeners:Map<Int,Visual>, id:Int, x:Float, y:Float, touchIndex:Int, buttonId:Int):Void {
+
+        var matched = listeners.get(id);
         if (matched != null && !matched.destroyed && matched._numPointerDown > 0) {
             matched._numPointerDown--;
             if (matched._numPointerDown == 0 || matched.multiTouch) {
                 matched.emitPointerUp({
-                    touchIndex: -1,
+                    touchIndex: touchIndex,
                     buttonId: buttonId,
                     x: x,
                     y: y,
@@ -1673,20 +1755,27 @@ class Screen extends Entity implements Observable implements RenderTarget {
                 });
             }
         }
-        matchedDownListeners.remove(id);
+        listeners.remove(id);
 
     }
 
-    inline function updateMouseOver(x:Float, y:Float) {
+    /**
+     * The pointer `id` is at `x`, `y`: emits `pointerOut` on the visual it
+     * was over (kept in `listeners`) and `pointerOver` on the one it is over
+     * now, if that changed. `canMatch` is `false` for a pointer that is over
+     * nothing at all (it left its window).
+     *
+     * @return `true` if the pointer is over a visual
+     */
+    function visualsPointerOver(listeners:Map<Int,Visual>, id:Int, x:Float, y:Float, canMatch:Bool):Bool {
 
-        var id = 10000;
-        var prevMatched = matchedOverListeners.get(id);
-        var matched = matchFirstOverListener(x, y);
+        var prevMatched = listeners.get(id);
+        var matched = canMatch ? matchFirstOverListener(x, y) : null;
         if (matched != prevMatched) {
             if (matched != null) {
-                matchedOverListeners.set(id, matched);
+                listeners.set(id, matched);
             } else {
-                matchedOverListeners.remove(id);
+                listeners.remove(id);
             }
         }
         if (prevMatched != null && prevMatched != matched && !prevMatched.destroyed && prevMatched._numPointerOver > 0) {
@@ -1714,85 +1803,7 @@ class Screen extends Entity implements Observable implements RenderTarget {
             }
         }
 
-    }
-
-    inline function didEmitTouchDown(touchIndex:Int, x:Float, y:Float):Void {
-
-        var matched = matchFirstDownListener(x, y, touchIndex, -1);
-        if (matched != null) {
-            matched._numPointerDown++;
-            if (matched._numPointerDown == 1 || matched.multiTouch) {
-                screen.focusedVisual = matched;
-                matched.emitPointerDown({
-                    touchIndex: touchIndex,
-                    buttonId: -1,
-                    x: x,
-                    y: y,
-                    hits: true
-                });
-            }
-        }
-        var id = 20000 + touchIndex;
-        matchedDownListeners.set(id, matched);
-
-    }
-
-    inline function didEmitTouchUp(touchIndex:Int, x:Float, y:Float):Void {
-
-        var id = 20000 + touchIndex;
-        var matched = matchedDownListeners.get(id);
-        if (matched != null && !matched.destroyed && matched._numPointerDown > 0) {
-            matched._numPointerDown--;
-            if (matched._numPointerDown == 0 || matched.multiTouch) {
-                matched.emitPointerUp({
-                    touchIndex: touchIndex,
-                    buttonId: -1,
-                    x: x,
-                    y: y,
-                    hits: matched.hits(x, y)
-                });
-            }
-        }
-        matchedDownListeners.remove(id);
-
-    }
-
-    inline function updateTouchOver(touchIndex:Int, x:Float, y:Float):Void {
-
-        var id = 20000 + touchIndex;
-        var prevMatched = matchedOverListeners.get(id);
-        var matched = matchFirstOverListener(x, y);
-        if (matched != prevMatched) {
-            if (matched != null) {
-                matchedOverListeners.set(id, matched);
-            } else {
-                matchedOverListeners.remove(id);
-            }
-        }
-        if (prevMatched != null && prevMatched != matched && !prevMatched.destroyed && prevMatched._numPointerOver > 0) {
-            prevMatched._numPointerOver--;
-            if (prevMatched._numPointerOver == 0 || prevMatched.multiTouch) {
-                prevMatched.emitPointerOut({
-                    touchIndex: -1,
-                    buttonId: -1,
-                    x: x,
-                    y: y,
-                    hits: false
-                });
-            }
-        }
-        if (matched != null && prevMatched != matched) {
-            matched._numPointerOver++;
-            if (matched._numPointerOver == 1 || matched.multiTouch) {
-                matched.emitPointerOver({
-                    touchIndex: -1,
-                    buttonId: -1,
-                    x: x,
-                    y: y,
-                    hits: true
-                });
-            }
-        }
+        return matched != null;
 
     }
 
@@ -2430,6 +2441,34 @@ class Screen extends Entity implements Observable implements RenderTarget {
      * frame, right before `windowVisibleChange` is emitted.
      */
     public var windowVisible(default, null):Bool = true;
+
+    /**
+     * Hides the main window: it still exists, and the app keeps running. For
+     * an app that has other windows open (see `ceramic.Window`) and treats
+     * the main one as one among them. Does nothing where the backend cannot
+     * open more windows than the main one (web in a browser, mobile, headless).
+     */
+    public function hideWindow():Void {
+
+        final windows = app.backend.windows;
+        if (windows.supportsMultipleWindows()) {
+            windows.hide(windows.mainWindowId());
+        }
+
+    }
+
+    /**
+     * Shows the main window again after `hideWindow()`.
+     */
+    public function showWindow():Void {
+
+        final windows = app.backend.windows;
+        if (windows.supportsMultipleWindows()) {
+            windows.show(windows.mainWindowId());
+            app.requestRender();
+        }
+
+    }
 
     /**
      * Brings the app window to the front and gives it the keyboard focus,

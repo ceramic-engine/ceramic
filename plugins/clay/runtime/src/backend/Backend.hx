@@ -83,6 +83,12 @@ class Backend implements tracker.Events implements spec.Backend {
      */
     public var screen(default,null) = new backend.Screen();
 
+    /**
+     * Windows backend service.
+     * Handles the windows an app opens besides its main one (desktop, and web inside Electron).
+     */
+    public var windows(default,null) = new backend.Windows();
+
     #if plugin_star
     /**
      * 3D rendering backend service (when the star plugin is enabled).

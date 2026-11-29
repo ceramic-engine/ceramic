@@ -351,6 +351,11 @@ class Input extends Entity {
      *   and enter key events.
      * - Headless: no-op.
      *
+     * The text input of the system runs in the window that has the keyboard
+     * focus: when that is a `ceramic.Window` (`app.focusedWindow`), the area
+     * is in the coordinates of that window, and the session follows the focus
+     * if it goes to another window of the app.
+     *
      * @param x X position of the edited text area, in screen coordinates
      * @param y Y position of the edited text area, in screen coordinates
      * @param w Width of the edited text area
@@ -359,6 +364,12 @@ class Input extends Entity {
     public function startTextEditing(x:Float = 0, y:Float = 0, w:Float = 0, h:Float = 0):Void {
 
         textEditing = true;
+        if (ceramic.App.app.focusedWindow != null) {
+            // The keys go to another window than the main one: the area is in the
+            // logical units of that window, which are its native coordinates
+            ceramic.App.app.backend.textInput.startTextEditing(x, y, w, h);
+            return;
+        }
         final screen = ceramic.App.app.screen;
         final matrix = @:privateAccess screen.matrix;
         final nativeX = matrix.transformX(x, y) / screen.nativeDensity;
@@ -431,6 +442,11 @@ class Input extends Entity {
      */
     public function setTextEditingArea(x:Float, y:Float, w:Float, h:Float, cursor:Float = 0):Void {
 
+        if (ceramic.App.app.focusedWindow != null) {
+            // See `startTextEditing()`
+            ceramic.App.app.backend.textInput.setTextEditingArea(x, y, w, h, cursor);
+            return;
+        }
         final screen = ceramic.App.app.screen;
         final matrix = @:privateAccess screen.matrix;
         final nativeX = matrix.transformX(x, y) / screen.nativeDensity;

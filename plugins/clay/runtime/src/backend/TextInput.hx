@@ -23,6 +23,9 @@ import clay.sdl.SDL;
  * @see spec.TextInput The interface this class implements
  * @see ceramic.TextInput For the high-level text input API
  */
+#if clay_sdl
+@:headerCode('#include "linc_sdl.h"')
+#end
 class TextInput implements spec.TextInput {
 
     /** Whether text input mode is currently active */
@@ -38,6 +41,131 @@ class TextInput implements spec.TextInput {
     var inputRectH = 0;
 
     public function new() {}
+
+/// Window of the text input session
+
+    /**
+     * The window the text input of the system runs in: -1 for the main
+     * window, else the id of a window opened by the app (see
+     * `backend.Windows`). It is the window that has the keyboard focus when
+     * text input starts, and it follows the focus from one window of the app
+     * to another while text input is running (`focusedWindowChanged()`).
+     */
+    var sessionWindowId:Int = -1;
+
+    /**
+     * The window text input should run in now: the window of the app that
+     * has the keyboard focus (-1 for the main window, or when none has it).
+     */
+    inline function targetWindowId():Int {
+
+        return ceramic.App.app.backend.windows.focusedWindowId;
+
+    }
+
+#if clay_sdl
+
+    /**
+     * The SDL window of the text input session (see `sessionWindowId`).
+     */
+    function sessionSdlWindow():SDLWindowPointer {
+
+        #if ((mac || windows || linux) && !(ios || tvos || android))
+        if (sessionWindowId != -1) {
+            final window = clay.Clay.app.runtime.sdlWindowOf(sessionWindowId);
+            if (window != null) return window;
+            // That window is gone
+            sessionWindowId = -1;
+        }
+        #end
+        return clay.Clay.app.runtime.window;
+
+    }
+
+    #if (windows || mac || linux)
+    /**
+     * Ratio from logical native coordinates to SDL window coordinates
+     * (pixels on windows/x11, logical points on mac/wayland), for the
+     * window of the text input session.
+     */
+    function sessionToWindowCoords():Float {
+
+        #if !(ios || tvos || android)
+        if (sessionWindowId != -1) {
+            final runtime = clay.Clay.app.runtime;
+            final pixelDensity:Float = @:privateAccess runtime.pixelDensityOf(sessionWindowId);
+            return pixelDensity > 0 ? runtime.windowDevicePixelRatioOf(sessionWindowId) / pixelDensity : 1.0;
+        }
+        #end
+        return clay.Clay.app.screenDensity / clay.Clay.app.runtime.windowPixelDensity();
+
+    }
+    #end
+
+#end
+
+    /**
+     * Called when the keyboard focus went to another window of the app (the
+     * main one included): text input that is running moves to that window.
+     */
+    function focusedWindowChanged():Void {
+
+        final target = targetWindowId();
+        if (target == sessionWindowId) return;
+
+        // Nothing is running: the window is chosen when text input starts
+        if (!inputActive && !textEditing) return;
+
+#if clay_sdl
+        SDL.stopTextInput(sessionSdlWindow());
+        sessionWindowId = target;
+        SDL.startTextInput(sessionSdlWindow());
+#elseif web
+        // (only text editing has something in a window on the web: its hidden element)
+        if (textEditing) {
+            moveWebTextEditing(target);
+        }
+#end
+
+    }
+
+    /**
+     * Called before a window opened by the app is closed (or once it is
+     * gone): text input that was running in it goes back to the main window.
+     */
+    function windowClosing(windowId:Int):Void {
+
+#if web
+        webTextAreas.remove(windowId);
+#end
+        if (windowId == -1 || sessionWindowId != windowId) return;
+
+#if clay_sdl
+        if (inputActive || textEditing) {
+            SDL.stopTextInput(sessionSdlWindow());
+            sessionWindowId = -1;
+            SDL.startTextInput(sessionSdlWindow());
+        }
+        else {
+            sessionWindowId = -1;
+        }
+#elseif web
+        if (textEditing) {
+            // (the element of the closed window went with its document)
+            webTextArea = null;
+            moveWebTextEditing(-1);
+        }
+        else {
+            sessionWindowId = -1;
+            webTextArea = webTextAreas.get(-1);
+        }
+#else
+        sessionWindowId = -1;
+#end
+
+    }
+
+/// Text input
 
     /**
      * Starts text input mode.
@@ -64,10 +192,17 @@ class TextInput implements spec.TextInput {
 
         if (inputActive) return;
 
+        #if clay_sdl
+        if (!textEditing) {
+            // No session running yet: it runs in the window that has the keyboard
+            sessionWindowId = targetWindowId();
+        }
+        #end
+
         #if (clay_sdl && (windows || mac || linux))
         // Convert from logical native coordinates to SDL window coordinates
         // (pixels on windows/x11, logical points on mac/wayland)
-        final toWindowCoords = clay.Clay.app.screenDensity / clay.Clay.app.runtime.windowPixelDensity();
+        final toWindowCoords = sessionToWindowCoords();
         x *= toWindowCoords;
         y *= toWindowCoords;
         w *= toWindowCoords;
@@ -82,8 +217,8 @@ class TextInput implements spec.TextInput {
         inputRectH = Std.int(Math.max(1, h));
 
 #if clay_sdl
-        // Get the window from SDLRuntime
-        final window = clay.Clay.app.runtime.window;
+        // Get the window of the session
+        final window = sessionSdlWindow();
 
         untyped __cpp__(
             'const SDL_Rect sdlRect_ = { {0}, {1}, {2}, {3} }',
@@ -121,8 +256,8 @@ class TextInput implements spec.TextInput {
         inputRectH = 0;
 
 #if clay_sdl
-        // Get the window from SDLRuntime
-        final window = clay.Clay.app.runtime.window;
+        // Get the window of the session
+        final window = sessionSdlWindow();
 
         if (!textEditing) {
             // Keep system text input running if text editing still needs it
@@ -163,6 +298,10 @@ class TextInput implements spec.TextInput {
         textEditing = true;
 
 #if clay_sdl
+        if (!wasEditing && !inputActive) {
+            // No session running yet: it runs in the window that has the keyboard
+            sessionWindowId = targetWindowId();
+        }
         if (!wasEditing) {
             // Let the app draw the composition itself (inline marked text),
             // where the platform supports it (windows). Mac always does.
@@ -170,7 +309,7 @@ class TextInput implements spec.TextInput {
         }
         setTextEditingArea(x, y, w, h, 0);
         if (!wasEditing && !inputActive) {
-            SDL.startTextInput(clay.Clay.app.runtime.window);
+            SDL.startTextInput(sessionSdlWindow());
         }
 #elseif web
         if (!wasEditing) {
@@ -191,7 +330,7 @@ class TextInput implements spec.TextInput {
 
 #if clay_sdl
         if (!inputActive) {
-            SDL.stopTextInput(clay.Clay.app.runtime.window);
+            SDL.stopTextInput(sessionSdlWindow());
         }
 #elseif web
         stopWebTextEditing();
@@ -216,7 +355,7 @@ class TextInput implements spec.TextInput {
         #if (windows || mac || linux)
         // Convert from logical native coordinates to SDL window coordinates,
         // like start() does (pixels on windows/x11, logical points on mac/wayland)
-        final toWindowCoords = clay.Clay.app.screenDensity / clay.Clay.app.runtime.windowPixelDensity();
+        final toWindowCoords = sessionToWindowCoords();
         x *= toWindowCoords;
         y *= toWindowCoords;
         w *= toWindowCoords;
@@ -229,7 +368,7 @@ class TextInput implements spec.TextInput {
         );
         untyped __cpp__(
             'SDL_SetTextInputArea({0}, &sdlRect_, {1})',
-            clay.Clay.app.runtime.window, Std.int(cursor)
+            sessionSdlWindow(), Std.int(cursor)
         );
 #elseif web
         webAreaX = x;
@@ -289,8 +428,74 @@ class TextInput implements spec.TextInput {
 
 #if web
 
-    /** Hidden element receiving keyboard text and IME composition while text editing */
+    /**
+     * Hidden element receiving keyboard text and IME composition while text editing:
+     * the one of the window of the session (see `sessionWindowId`), as an input
+     * method only works with an element of the document of the window that has
+     * the keyboard.
+     */
     var webTextArea:js.html.TextAreaElement = null;
+
+    /** The hidden element of each window that had one, by window id (-1: the main window). */
+    var webTextAreas:Map<Int, js.html.TextAreaElement> = new Map();
+
+    /** The document of the window of the session. */
+    function sessionDocument():js.html.HTMLDocument {
+
+        if (sessionWindowId != -1) {
+            final document = clay.Clay.app.runtime.windowDocumentOf(sessionWindowId);
+            if (document != null) return document;
+        }
+        return js.Browser.document;
+
+    }
+
+    /** The canvas of the window of the session. */
+    function sessionCanvas():js.html.Element {
+
+        if (sessionWindowId != -1) {
+            final canvas:js.html.Element = cast clay.Clay.app.runtime.windowCanvasOf(sessionWindowId);
+            if (canvas != null) return canvas;
+        }
+        return cast clay.Clay.app.runtime.window;
+
+    }
+
+    /** The element that has the focus in the document of the hidden element. */
+    inline function webActiveElement():js.html.Element {
+
+        return webTextArea != null && webTextArea.ownerDocument != null ? webTextArea.ownerDocument.activeElement : js.Browser.document.activeElement;
+
+    }
+
+    /**
+     * Text editing goes on in another window: the hidden element of the
+     * window it was in loses the focus, the one of `windowId` takes it.
+     */
+    function moveWebTextEditing(windowId:Int):Void {
+
+        final prevTextArea = webTextArea;
+        sessionWindowId = windowId;
+        webTextArea = webTextAreas.get(windowId);
+        if (webTextArea == null) {
+            createWebTextArea();
+        }
+        if (prevTextArea != null && prevTextArea != webTextArea) {
+            prevTextArea.value = '';
+            prevTextArea.blur();
+        }
+        if (webComposing || webCompositionText.length > 0) {
+            // The composition stayed in the window that lost the keyboard
+            webComposing = false;
+            webCompositionText = '';
+            emitWebComposition('', 0, 0);
+        }
+        webTextArea.value = '';
+        applyWebConfiguration();
+        updateWebTextAreaPosition();
+        focusWebTextArea();
+
+    }
 
     /** Whether the browser is in a composition session */
     var webComposing:Bool = false;
@@ -307,6 +512,12 @@ class TextInput implements spec.TextInput {
 
     function startWebTextEditing():Void {
 
+        // In the window that has the keyboard
+        final target = targetWindowId();
+        if (target != sessionWindowId) {
+            sessionWindowId = target;
+            webTextArea = webTextAreas.get(target);
+        }
         if (webTextArea == null) {
             createWebTextArea();
         }
@@ -323,10 +534,10 @@ class TextInput implements spec.TextInput {
 
         webComposing = false;
         webCompositionText = '';
-        if (js.Browser.document.activeElement == webTextArea) {
+        if (webActiveElement() == webTextArea) {
             webTextArea.blur();
             // Give keyboard focus back to the canvas
-            final canvas:js.html.Element = cast clay.Clay.app.runtime.window;
+            final canvas:js.html.Element = sessionCanvas();
             if (canvas != null) canvas.focus();
         }
         webTextArea.value = '';
@@ -340,7 +551,10 @@ class TextInput implements spec.TextInput {
      */
     function createWebTextArea():Void {
 
-        final textArea:js.html.TextAreaElement = cast js.Browser.document.createElement('textarea');
+        // An element of the document of the window of the session. Its listeners
+        // do nothing while the session is in another window.
+        final document = sessionDocument();
+        final textArea:js.html.TextAreaElement = cast document.createElement('textarea');
         textArea.className = 'ceramic-text-editing';
         textArea.setAttribute('aria-hidden', 'true');
         textArea.tabIndex = -1;
@@ -363,10 +577,12 @@ class TextInput implements spec.TextInput {
         style.fontSize = '16px';
 
         textArea.addEventListener('compositionstart', function(_) {
+            if (webTextArea != textArea) return;
             webComposing = true;
         });
 
         textArea.addEventListener('compositionupdate', function(ev:js.html.CompositionEvent) {
+            if (webTextArea != textArea) return;
             webComposing = true;
             final data:String = ev.data != null ? ev.data : '';
             webCompositionText = data;
@@ -375,6 +591,7 @@ class TextInput implements spec.TextInput {
         });
 
         textArea.addEventListener('compositionend', function(ev:js.html.CompositionEvent) {
+            if (webTextArea != textArea) return;
             webComposing = false;
             final data:String = ev.data != null ? ev.data : '';
             if (webCompositionText.length > 0) {
@@ -389,6 +606,7 @@ class TextInput implements spec.TextInput {
         });
 
         textArea.addEventListener('input', function(ev:js.html.InputEvent) {
+            if (webTextArea != textArea) return;
             if (webComposing || untyped ev.isComposing) {
                 // The textarea only holds the composition: use its selection
                 // to get the cursor position inside the composed text
@@ -412,6 +630,7 @@ class TextInput implements spec.TextInput {
         });
 
         textArea.addEventListener('blur', function(_) {
+            if (webTextArea != textArea) return;
             // On a touch device a blur usually means the user dismissed the
             // virtual keyboard: focusing again must not bring it back until
             // the next tap on an editable area
@@ -425,18 +644,19 @@ class TextInput implements spec.TextInput {
 
         // A click gives the focus to the canvas (the runtime grabs it): while text
         // editing it goes back to the textarea, which is where the keys are read
-        final canvas:js.html.Element = cast clay.Clay.app.runtime.window;
+        final canvas:js.html.Element = sessionCanvas();
         if (canvas != null) {
             canvas.addEventListener('focus', function(_) {
-                if (!textEditing) return;
+                if (!textEditing || webTextArea != textArea) return;
                 js.Browser.window.setTimeout(function() {
                     keepWebTextAreaFocused(WEB_REFOCUS_ATTEMPTS);
                 }, 0);
             });
         }
 
-        js.Browser.document.body.appendChild(textArea);
+        document.body.appendChild(textArea);
         webTextArea = textArea;
+        webTextAreas.set(sessionWindowId, textArea);
         applyWebConfiguration();
 
     }
@@ -511,7 +731,7 @@ class TextInput implements spec.TextInput {
 
         if (!textEditing || webTextArea == null) return;
         if (webTextAreaFocused()) return;
-        final active = js.Browser.document.activeElement;
+        final active = webActiveElement();
         if (active != null && active != webTextArea && untyped (active.isContentEditable || active.matches('input, textarea, select'))) {
             return;
         }
@@ -541,7 +761,7 @@ class TextInput implements spec.TextInput {
         // candidate window shows up next to the edited text
         var offsetX:Float = 0;
         var offsetY:Float = 0;
-        final canvas:js.html.Element = cast clay.Clay.app.runtime.window;
+        final canvas:js.html.Element = sessionCanvas();
         if (canvas != null) {
             final rect = canvas.getBoundingClientRect();
             offsetX = rect.left;
@@ -597,7 +817,7 @@ class TextInput implements spec.TextInput {
 
     function webTextAreaFocused():Bool {
 
-        return webTextArea != null && js.Browser.document.activeElement == webTextArea;
+        return webTextArea != null && webActiveElement() == webTextArea;
 
     }
 
@@ -726,7 +946,7 @@ class TextInput implements spec.TextInput {
                 if (textEditing || !webTextAreaFocused()) return;
                 setWebKeyboardEnabled(false);
                 webTextArea.blur();
-                final canvas:js.html.Element = cast clay.Clay.app.runtime.window;
+                final canvas:js.html.Element = sessionCanvas();
                 if (canvas != null) canvas.focus();
             }, 500);
         }
@@ -756,8 +976,8 @@ class TextInput implements spec.TextInput {
             return;
 
 #if clay_sdl
-        // Get the window from SDLRuntime
-        final window = clay.Clay.app.runtime.window;
+        // Get the window of the session
+        final window = sessionSdlWindow();
 
         untyped __cpp__(
             'const SDL_Rect sdlRect_ = { {0}, {1}, {2}, {3} }',

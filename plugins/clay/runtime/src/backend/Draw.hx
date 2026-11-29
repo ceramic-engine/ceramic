@@ -103,6 +103,148 @@ class Draw #if !completion implements spec.Draw #end {
 
     }
 
+/// Other windows
+
+    /**
+     * Draws a texture over the whole of another window than the main one,
+     * on top of a background color (see `spec.Windows.present()`).
+     *
+     * Called after `draw()`: the window is made current, its default
+     * framebuffer gets the background then one quad of the texture (drawn at
+     * `windowDrawOriginYOf()`, which is above the main window where every
+     * window shares one framebuffer), and the runtime presents it at the end
+     * of the frame. `endPresentWindows()` must follow.
+     *
+     * @param windowId The id of the window, as given by the runtime
+     * @param texture The texture to draw, or null to only draw the background
+     * @param background The color drawn behind the texture
+     * @param transparent Whether the window is cleared to nothing at all instead of `background`
+     */
+    public function presentWindow(windowId:Int, texture:ceramic.Texture, background:ceramic.Color, transparent:Bool):Void {
+
+        if (!ceramic.App.app.backend.canRender()) return;
+
+        final runtime = Clay.app.runtime;
+        final pixelWidth = runtime.windowWidthOf(windowId);
+        final pixelHeight = runtime.windowHeightOf(windowId);
+        if (pixelWidth <= 0 || pixelHeight <= 0) return;
+
+        // Leave the render texture that was being drawn, if any (resolves its antialiasing)
+        if (_currentRenderTarget != null) {
+            setRenderTarget(null, true);
+        }
+
+        // What is drawn to the default framebuffer now goes to that window
+        runtime.makeWindowCurrent(windowId);
+        batcher.setRenderTarget(null);
+
+        final originY = runtime.windowDrawOriginYOf(windowId);
+
+        // One unit per pixel of the window, from its top left corner
+        updateProjectionMatrix(pixelWidth, pixelHeight);
+        updateViewMatrix(1, pixelWidth, pixelHeight);
+        _viewportDensity = 1;
+        _viewportWidth = pixelWidth;
+        _viewportHeight = pixelHeight;
+        batcher.setViewport(0, originY, pixelWidth, pixelHeight);
+
+        // Nothing outside of the area of this window may change: where every window
+        // shares one framebuffer, a clear without scissor clears them all
+        batcher.enableScissor(0, originY, pixelWidth, pixelHeight);
+        batcher.disableStencilTest();
+
+        if (transparent) {
+            batcher.clear(0, 0, 0, 0, false);
+        }
+        else {
+            batcher.clear(background.redFloat, background.greenFloat, background.blueFloat, 1, false);
+        }
+
+        if (texture != null && texture.backendItem != null) {
+
+            final shader:backend.Shader = ceramic.App.app.defaultTexturedShader.backendItem;
+            final shadersBackend = ceramic.App.app.backend.shaders;
+
+            // Uses the matrices set above
+            useShader(shader);
+
+            batcher.setPrimitiveType(0);
+            batcher.enableBlending();
+            setBlendFuncSeparate(
+                backend.BlendMode.ONE,
+                backend.BlendMode.ONE_MINUS_SRC_ALPHA,
+                backend.BlendMode.ONE,
+                backend.BlendMode.ONE_MINUS_SRC_ALPHA
+            );
+
+            setActiveTexture(0);
+            bindTexture(texture.backendItem);
+
+            final hasTextureSlot = shadersBackend.canBatchWithMultipleTextures(shader);
+            final floatAttributesSize = shadersBackend.customFloatAttributesSize(shader);
+
+            // The part of the backend texture that holds the image
+            final uvRight:Float = getTextureWidth(texture.backendItem) / getTextureWidthActual(texture.backendItem);
+            final uvBottom:Float = getTextureHeight(texture.backendItem) / getTextureHeightActual(texture.backendItem);
+
+            final numPos = getNumPos();
+
+            // Top left, top right, bottom right, bottom left
+            for (i in 0...4) {
+                final x:Float = (i == 1 || i == 2) ? pixelWidth : 0;
+                final y:Float = (i >= 2) ? pixelHeight : 0;
+                if (hasTextureSlot) {
+                    putPosAndTextureSlot(x, y, 0, 0);
+                }
+                else {
+                    putPos(x, y, 0);
+                }
+                if (floatAttributesSize > 0) {
+                    beginFloatAttributes();
+                    for (l in 0...floatAttributesSize) {
+                        putFloatAttribute(l, 0.0);
+                    }
+                    endFloatAttributes();
+                }
+                putUVs((i == 1 || i == 2) ? uvRight : 0, (i >= 2) ? uvBottom : 0);
+                putColor(1, 1, 1, 1);
+            }
+
+            putIndice(numPos);
+            putIndice(numPos + 1);
+            putIndice(numPos + 2);
+            putIndice(numPos);
+            putIndice(numPos + 2);
+            putIndice(numPos + 3);
+
+            flush();
+
+            bindNoTexture();
+        }
+
+        batcher.disableScissor();
+
+    }
+
+    /**
+     * Called once after the `presentWindow()` calls of a frame: the main
+     * window is current again, and the state kept by this class (render
+     * target, matrices, viewport) is the one of the main window, as it is
+     * after `draw()`.
+     */
+    public function endPresentWindows():Void {
+
+        if (!ceramic.App.app.backend.canRender()) return;
+
+        final runtime = Clay.app.runtime;
+        runtime.makeWindowCurrent(runtime.mainWindowId());
+
+        setRenderTarget(null, true);
+        batcher.enableBlending();
+        useShader(ceramic.App.app.defaultTexturedShader.backendItem);
+
+    }
+
 /// Rendering
 
     static var _activeTextureSlot:Int = 0;

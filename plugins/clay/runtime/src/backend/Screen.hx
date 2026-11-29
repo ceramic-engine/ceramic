@@ -895,6 +895,32 @@ class Screen implements tracker.Events #if !completion implements spec.Screen #e
     #if web
 
     /**
+     * The canvas that holds the image of the main window, to read a
+     * screenshot from: the canvas of the app, unless other windows are open
+     * (see `backend.Windows`). The canvas then also holds what is drawn for
+     * them, above the main window which is its bottom left region: that
+     * region is copied to a canvas of its own.
+     */
+    function mainWindowCanvas():js.html.CanvasElement {
+
+        final runtime = clay.Clay.app.runtime;
+        final canvas:js.html.CanvasElement = cast runtime.window;
+        final width = runtime.windowWidth();
+        final height = runtime.windowHeight();
+        if (width <= 0 || height <= 0 || (canvas.width == width && canvas.height == height)) {
+            return canvas;
+        }
+
+        final copy:js.html.CanvasElement = cast js.Browser.document.createElement('canvas');
+        copy.width = width;
+        copy.height = height;
+        final context:js.html.CanvasRenderingContext2D = copy.getContext('2d');
+        context.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, width, height);
+        return copy;
+
+    }
+
+    /**
      * Captures a screenshot and converts it to a texture (web platform).
      * 
      * Uses the HTML5 Canvas toBlob API to capture the current frame buffer
@@ -904,7 +930,7 @@ class Screen implements tracker.Events #if !completion implements spec.Screen #e
      */
     public function screenshotToTexture(done:(texture:Texture)->Void):Void {
 
-        var window = clay.Clay.app.runtime.window;
+        var window = mainWindowCanvas();
         window.toBlob(function(blob:Dynamic) {
             blob.arrayBuffer().then(function(buffer:js.lib.ArrayBuffer) {
                 var pngBytes = ceramic.UInt8Array.fromBuffer(buffer, 0, buffer.byteLength);
@@ -927,7 +953,7 @@ class Screen implements tracker.Events #if !completion implements spec.Screen #e
 
     public function screenshotToPng(?path:String, done:(?data:Bytes)->Void):Void {
 
-        var window = clay.Clay.app.runtime.window;
+        var window = mainWindowCanvas();
         window.toBlob(function(blob:Dynamic) {
             blob.arrayBuffer().then(function(buffer:js.lib.ArrayBuffer) {
                 var pngBytes = ceramic.UInt8Array.fromBuffer(buffer, 0, buffer.byteLength).toBytes();
@@ -945,7 +971,7 @@ class Screen implements tracker.Events #if !completion implements spec.Screen #e
 
     public function screenshotToPixels(done:(pixels:ceramic.UInt8Array, width:Int, height:Int)->Void):Void {
 
-        var window = clay.Clay.app.runtime.window;
+        var window = mainWindowCanvas();
         window.toBlob(function(blob:Dynamic) {
             blob.arrayBuffer().then(function(buffer:js.lib.ArrayBuffer) {
                 var pngBytes = ceramic.UInt8Array.fromBuffer(buffer, 0, buffer.byteLength);

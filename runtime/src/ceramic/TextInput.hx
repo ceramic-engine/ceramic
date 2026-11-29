@@ -130,13 +130,20 @@ class TextInput implements Events {
         this.selectionStart = selectionStart;
         this.selectionEnd = selectionEnd;
 
-        final matrix = @:privateAccess screen.matrix;
-        final nativeX = matrix.transformX(x, y) / screen.nativeDensity;
-        final nativeY = matrix.transformY(x, y) / screen.nativeDensity;
-        final nativeW = matrix.transformX(x + w, y + h) / screen.nativeDensity - nativeX;
-        final nativeH = matrix.transformY(x + w, y + h) / screen.nativeDensity - nativeY;
+        if (app.focusedWindow != null) {
+            // The keys go to another window than the main one: the area is in the
+            // logical units of that window, which are its native coordinates
+            app.backend.textInput.start(text, x, y, w, h);
+        }
+        else {
+            final matrix = @:privateAccess screen.matrix;
+            final nativeX = matrix.transformX(x, y) / screen.nativeDensity;
+            final nativeY = matrix.transformY(x, y) / screen.nativeDensity;
+            final nativeW = matrix.transformX(x + w, y + h) / screen.nativeDensity - nativeX;
+            final nativeH = matrix.transformY(x + w, y + h) / screen.nativeDensity - nativeY;
 
-        app.backend.textInput.start(text, nativeX, nativeY, nativeW, nativeH);
+            app.backend.textInput.start(text, nativeX, nativeY, nativeW, nativeH);
+        }
         emitUpdate(text);
         emitSelection(selectionStart, selectionEnd);
 

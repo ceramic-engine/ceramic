@@ -81,6 +81,14 @@ class RenderTexture extends Texture implements RenderTarget {
     var rootVisuals:Array<Visual> = [];
 
     /**
+     * The window this texture is the `renderTexture` of (the texture the
+     * visuals mounted in that window are rendered into), `null` for any
+     * other render texture.
+     */
+    @:allow(ceramic.Visual) @:allow(ceramic.Window)
+    var window:Window = null;
+
+    /**
      * Add a visual to this render texture so that it gets mounted and rendered into it
      * (same as `visual.renderTarget = renderTexture`). If the visual has a parent, it is removed from it first.
      */

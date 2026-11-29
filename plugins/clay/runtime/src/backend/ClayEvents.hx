@@ -44,6 +44,7 @@ import clay.sdl.SDL;
 @:access(backend.Screen)
 @:access(backend.Input)
 @:access(backend.TextInput)
+@:access(backend.Windows)
 @:access(ceramic.App)
 class ClayEvents extends clay.Events {
 
@@ -393,9 +394,18 @@ class ClayEvents extends clay.Events {
      * @param y Physical Y coordinate in pixels
      * @param button Mouse button ID (0=left, 1=middle, 2=right)
      * @param timestamp Event timestamp in seconds
-     * @param windowId ID of the window that received the event
+     * @param windowId ID of the window that received the event: an event of another
+     *                 window than the main one goes to `backend.windows`, in the
+     *                 logical coordinates of that window, and leaves the state kept
+     *                 here for the main window alone (same for the other mouse events)
      */
     override function mouseDown(x:Int, y:Int, button:Int, timestamp:Float, windowId:Int) {
+
+        if (backend.windows.isOtherWindow(windowId)) {
+            // Another window than the main one (see `ceramic.Window`)
+            backend.windows.handleMouseDown(windowId, x, y, button);
+            return;
+        }
 
         if (mouseDownButtons.exists(button)) {
             mouseUp(x, y, button, timestamp, windowId);
@@ -423,6 +433,11 @@ class ClayEvents extends clay.Events {
      * @param windowId ID of the window that received the event
      */
     override function mouseUp(x:Int, y:Int, button:Int, timestamp:Float, windowId:Int) {
+
+        if (backend.windows.isOtherWindow(windowId)) {
+            backend.windows.handleMouseUp(windowId, x, y, button);
+            return;
+        }
 
         if (!mouseDownButtons.exists(button)) {
             return;
@@ -452,6 +467,11 @@ class ClayEvents extends clay.Events {
      */
     override function mouseMove(x:Int, y:Int, xrel:Int, yrel:Int, timestamp:Float, windowId:Int) {
 
+        if (backend.windows.isOtherWindow(windowId)) {
+            backend.windows.handleMouseMove(windowId, x, y);
+            return;
+        }
+
         mouseX = x / Clay.app.screenDensity;
         mouseY = y / Clay.app.screenDensity;
 
@@ -472,6 +492,11 @@ class ClayEvents extends clay.Events {
      */
     override function mouseWheel(x:Float, y:Float, timestamp:Float, windowId:Int) {
 
+        if (backend.windows.isOtherWindow(windowId)) {
+            backend.windows.handleMouseWheel(windowId, x, y);
+            return;
+        }
+
         backend.screen.emitMouseWheel(x, y);
 
     }
@@ -481,6 +506,11 @@ class ClayEvents extends clay.Events {
      * (see `ceramic.Screen.mouseScroll`).
      */
     override function mouseScroll(deltaX:Float, deltaY:Float, unit:Int, timestamp:Float, windowId:Int) {
+
+        if (backend.windows.isOtherWindow(windowId)) {
+            backend.windows.handleMouseScroll(windowId, deltaX, deltaY, unit);
+            return;
+        }
 
         // The phase of the gesture (macOS native builds), read by
         // ceramic.Screen through getMouseScrollPhase() while the event is emitted
@@ -1220,6 +1250,15 @@ class ClayEvents extends clay.Events {
 
     }
 
+    /** The main window is hidden (tracked from its own events). */
+    var mainWindowHidden:Bool = false;
+
+    /** The main window is minimized (tracked from its own events). */
+    var mainWindowMinimized:Bool = false;
+
+    /** The main window is fully covered or on another space (tracked from its own events). */
+    var mainWindowOccluded:Bool = false;
+
     override function windowEvent(type:WindowEventType, timestamp:Float, windowId:Int, x:Int, y:Int) {
 
         // Every window event requests a render (render on demand): shown, exposed,
@@ -1228,6 +1267,32 @@ class ClayEvents extends clay.Events {
         if (ceramic.App.app != null) {
             ceramic.App.app.requestRender();
         }
+
+        if (backend.windows.isOtherWindow(windowId)) {
+            // Another window than the main one (see `ceramic.Window`): nothing of the
+            // state of the main window (focus, size, fullscreen setting) is touched
+            switch type {
+                case RESIZED | SIZE_CHANGED | MAXIMIZED | RESTORED | EXPOSED | ENTER_FULLSCREEN | EXIT_FULLSCREEN:
+                    // The frames after a size change, as for the main window below
+                    framesAfterResize = 2;
+                    final until = haxe.Timer.stamp() + 0.25;
+                    if (until > renderAfterResizeUntil) renderAfterResizeUntil = until;
+                case _:
+            }
+            backend.windows.handleWindowEvent(type, windowId, x, y);
+            return;
+        }
+
+        switch type {
+            case HIDDEN: mainWindowHidden = true;
+            case SHOWN: mainWindowHidden = false;
+            case MINIMIZED: mainWindowMinimized = true;
+            case RESTORED: mainWindowMinimized = false;
+            case OCCLUDED: mainWindowOccluded = true;
+            case EXPOSED | FOCUS_GAINED: mainWindowOccluded = false;
+            case _:
+        }
+
         switch type {
             case RESIZED | SIZE_CHANGED | MAXIMIZED | RESTORED | EXPOSED | ENTER_FULLSCREEN | EXIT_FULLSCREEN:
                 framesAfterResize = 2;
@@ -1243,8 +1308,14 @@ class ClayEvents extends clay.Events {
             case _:
         }
 
-        // Visible or not (hidden, minimized, occluded), as tracked by clay
-        backend.screen.emitWindowVisibleChangeIfNeeded(Clay.app.windowVisible);
+        // Visible or not (hidden, minimized, occluded), as tracked by clay. Once the app
+        // opened other windows, clay tells whether any window of the app is visible:
+        // the main window is then followed from its own events
+        backend.screen.emitWindowVisibleChangeIfNeeded(
+            backend.windows.used
+                ? (!mainWindowHidden && !mainWindowMinimized && !mainWindowOccluded)
+                : Clay.app.windowVisible
+        );
 
         switch type {
             case UNKNOWN:
@@ -1266,10 +1337,13 @@ class ClayEvents extends clay.Events {
             case LEAVE:
                 backend.screen.emitWindowMouseLeave();
             case FOCUS_GAINED:
+                if (backend.windows.used) backend.windows.handleMainFocusGained();
                 backend.screen.emitWindowFocusChange(true);
             case FOCUS_LOST:
                 backend.screen.emitWindowFocusChange(false);
             case CLOSE:
+                // Whether the app quits is decided by the runtime (see `Windows.setQuitOnMainWindowClose`)
+                backend.windows.emitMainCloseRequest();
             case ENTER_FULLSCREEN:
                 ceramic.App.app.settings.fullscreen = true;
             case EXIT_FULLSCREEN:

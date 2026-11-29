@@ -1266,7 +1266,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     }
 
     /**
-     * Where this visual is rendered: the `screen`, or a `RenderTexture`.
+     * Where this visual is rendered: the `screen`, a `RenderTexture` or a `Window`.
      * When `null`, the visual inherits its parent's render target.
      */
     public var renderTarget(default,set):RenderTarget = null;
@@ -1276,16 +1276,32 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
         // Compat: a visual without parent is displayed on screen by default
         if (target == null && parent == null && !destroyed) target = ceramic.App.app.screen;
         #end
+        // Only an app that opened a window can have one as a target
+        var targetIsWindow = false;
+        if (Window.everCreated && target != null && target != ceramic.App.app.screen && Std.isOfType(target, Window)) {
+            var window:Window = cast target;
+            if (window.destroyed) {
+                // A window that was closed is no target anymore
+                target = null;
+            }
+            else {
+                targetIsWindow = true;
+            }
+        }
         var prevTarget = this.renderTarget;
         if (prevTarget == target) return target;
+        var prevTargetIsWindow = flags & FLAG_RENDER_TARGET_WINDOW == FLAG_RENDER_TARGET_WINDOW;
+        if (targetIsWindow != prevTargetIsWindow) {
+            flags = targetIsWindow ? flags | FLAG_RENDER_TARGET_WINDOW : flags & ~FLAG_RENDER_TARGET_WINDOW;
+        }
         this.renderTarget = target;
         matrixDirty = true;
         renderTargetDirty = true;
         if (parent == null) {
             // A visual without parent is mounted iff it has a render target:
             // keep the targets' lists of directly added visuals in sync, then update mounting
-            if (prevTarget != null) rootVisualsOf(prevTarget).remove(this);
-            if (target != null) rootVisualsOf(target).push(this);
+            if (prevTarget != null) rootVisualsOf(prevTarget, prevTargetIsWindow).remove(this);
+            if (target != null) rootVisualsOf(target, targetIsWindow).push(this);
             setMounted(target != null);
         }
         return target;
@@ -1294,16 +1310,29 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The list of visuals directly added to the given render target.
      * Pointer comparison + unchecked cast: no dynamic access through the interface.
+     * `isWindow` tells that the target is a `Window` (the `FLAG_RENDER_TARGET_WINDOW`
+     * flag of the visual that has this target).
      */
-    inline static function rootVisualsOf(target:RenderTarget):Array<Visual> {
+    inline static function rootVisualsOf(target:RenderTarget, isWindow:Bool):Array<Visual> {
         var screen = ceramic.App.app.screen;
         if (target == screen) {
             return screen.rootVisuals;
+        }
+        else if (isWindow) {
+            var window:Window = cast target;
+            return window.rootVisuals;
         }
         else {
             var renderTexture:RenderTexture = cast target;
             return renderTexture.rootVisuals;
         }
+    }
+
+    /**
+     * Whether `renderTarget` is a `Window` (kept as a flag by the setter).
+     */
+    inline function renderTargetIsWindow():Bool {
+        return flags & FLAG_RENDER_TARGET_WINDOW == FLAG_RENDER_TARGET_WINDOW;
     }
 
     /**
@@ -1698,7 +1727,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     // `flags` bit allocation: bits 0..15 belong to ceramic (internal), bits 16..31 to
     // user code through `flag(index)`. Within the internal half, bits are shared with
     // subclasses: Quad uses 1 << 4 (FLAG_TRANSPARENT) and 1 << 5 (FLAG_ROTATE_FRAME).
-    // Check every subclass before claiming a bit here; 1 << 11 .. 1 << 15 are free.
+    // Check every subclass before claiming a bit here; 1 << 12 .. 1 << 15 are free.
     private inline static final FLAG_NOT_ACTIVE:Int = 1; // 1 << 0
     private inline static final FLAG_VISIBLE_WHEN_ACTIVE:Int = 2; // 1 << 1
     private inline static final FLAG_TOUCHABLE_WHEN_ACTIVE:Int = 4; // 1 << 2
@@ -1707,6 +1736,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     private inline static final FLAG_MOUNTED:Int = 256; // 1 << 8
     private inline static final FLAG_IN_VISUALS_LIST:Int = 512; // 1 << 9
     private inline static final FLAG_CLIP_INVERTED:Int = 1024; // 1 << 10
+    private inline static final FLAG_RENDER_TARGET_WINDOW:Int = 2048; // 1 << 11
 
     #if plugin_arcade
     private inline static final FLAG_ARCADE_BODY_ENABLE:Int = 64; // 1 << 6
@@ -1719,8 +1749,8 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * Whether this visual is mounted, that is updated, rendered and hit-tested by the app.
      *
-     * A visual without parent is mounted when its `renderTarget` is set (`screen` or a
-     * `RenderTexture`, see `screen.add()` / `renderTexture.add()`); a visual with a parent
+     * A visual without parent is mounted when its `renderTarget` is set (`screen`, a
+     * `RenderTexture` or a `Window`, see `screen.add()` / `renderTexture.add()` / `window.add()`); a visual with a parent
      * is mounted when its parent is. A visual that is not mounted has no impact at all
      * on the app: it can be created ahead of time, kept aside or pooled for free.
      */
@@ -1730,19 +1760,46 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     }
 
     /**
-     * Where this visual is rendered: the `screen`, a `RenderTexture`, or `null` if it
-     * is not mounted. Resolved from this visual's `renderTarget` and its parents'.
+     * Where this visual is rendered: the `screen`, a `RenderTexture`, a `Window`, or `null`
+     * if it is not mounted. Resolved from this visual's `renderTarget` and its parents'.
      */
     public var root(get, never):RenderTarget;
     function get_root():RenderTarget {
         if (!mounted) return null;
         if (renderTargetDirty) computeRenderTarget();
-        if (computedRenderTargetTexture != null) return computedRenderTargetTexture;
+        if (computedRenderTargetTexture != null) {
+            // The texture of a window stands for that window
+            var window = computedRenderTargetTexture.window;
+            return window != null ? window : computedRenderTargetTexture;
+        }
         return ceramic.App.app.screen;
     }
 
     /**
-     * `true` if this visual is mounted and rendered onto the screen (rather than into a `RenderTexture`).
+     * The `Window` this visual is mounted in, directly or through its parents (a visual
+     * rendered by a `Filter` that is in a window is in that window too). `null` for a
+     * visual of the screen (the main window), of a plain `RenderTexture`, or not mounted.
+     */
+    public var window(get, never):Window;
+    function get_window():Window {
+        if (!Window.everCreated || !mounted) return null;
+        var visual:Visual = this;
+        while (visual != null) {
+            var target = visual.renderTarget;
+            if (target != null) {
+                if (visual.renderTargetIsWindow()) return cast target;
+                if (target == ceramic.App.app.screen) return null;
+                // A render texture: the window is the one of whatever displays that
+                // texture, which is the parent for the content of a filter
+            }
+            visual = visual.parent;
+        }
+        return null;
+    }
+
+    /**
+     * `true` if this visual is mounted and rendered onto the screen (rather than into a
+     * `RenderTexture` or a `Window`).
      */
     public var mountedOnScreen(get, never):Bool;
     function get_mountedOnScreen():Bool {
@@ -2159,7 +2216,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
         }
 
         // Leave the render target's list if this was a mounted root, then unmount the whole subtree
-        if (parent == null && renderTarget != null) rootVisualsOf(renderTarget).remove(this);
+        if (parent == null && renderTarget != null) rootVisualsOf(renderTarget, renderTargetIsWindow()).remove(this);
         setMounted(false);
         ceramic.App.app.destroyVisual(this);
 
@@ -2387,7 +2444,12 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
 /// Hit test
 
     /**
-     * Returns true if screen (x, y) screen coordinates hit/intersect this visual visible bounds
+     * Returns true if screen (x, y) screen coordinates hit/intersect this visual visible bounds.
+     *
+     * A visual mounted in a `Window` only hits while an event of that window is being
+     * dispatched (its mouse and pointer events, and the pointer events of its visuals):
+     * the coordinates are then those of that window, and the visuals of the screen do
+     * not hit.
      * @param x Screen **x** coordinate
      * @param y Screen **y** coordinate
      * @return `true` if it hits
@@ -2416,21 +2478,35 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
             // unless the render texture is managed by a `Filter` instance, re-routing touch
             if (renderTargetDirty) computeRenderTarget();
             if (computedRenderTargetTexture != null) {
-                var parent = this.parent;
-                if (parent != null) {
-                    do {
-                        if (parent.asQuad != null && Std.isOfType(parent, Filter)) {
-                            var filter:Filter = cast parent;
-                            if (filter.renderTexture == computedRenderTargetTexture) {
-                                if (Screen.matchedHitVisual == null || filter.hitVisual == Screen.matchedHitVisual) {
-                                    return filter.visualInContentHits(this, x, y);
+                if (Screen.isEventWindowTexture(computedRenderTargetTexture)) {
+                    // An event of a window is being dispatched, and this visual is
+                    // rendered into the texture that window shows: it hits by its
+                    // matrix, in the coordinates of the window
+                    if (Screen.matchedHitVisual != null && Screen.matchedHitVisual != this) {
+                        return false;
+                    }
+                }
+                else {
+                    var parent = this.parent;
+                    if (parent != null) {
+                        do {
+                            if (parent.asQuad != null && Std.isOfType(parent, Filter)) {
+                                var filter:Filter = cast parent;
+                                if (filter.renderTexture == computedRenderTargetTexture) {
+                                    if (Screen.matchedHitVisual == null || filter.hitVisual == Screen.matchedHitVisual) {
+                                        return filter.visualInContentHits(this, x, y);
+                                    }
                                 }
                             }
+                            parent = parent.parent;
                         }
-                        parent = parent.parent;
+                        while (parent != null);
                     }
-                    while (parent != null);
+                    return false;
                 }
+            }
+            else if (Screen.eventWindow != null) {
+                // An event of another window than the main one: no visual of the screen hits
                 return false;
             }
             else if (Screen.matchedHitVisual != null && Screen.matchedHitVisual != this) {
@@ -2744,6 +2820,11 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
         else if (renderTarget == ceramic.App.app.screen) {
             // Explicitly targeting the screen: the backends express it as a null render texture
             computedRenderTargetTexture = null;
+        }
+        else if (renderTargetIsWindow()) {
+            // Explicitly targeting a window: its visuals are rendered into its texture
+            var window:Window = cast renderTarget;
+            computedRenderTargetTexture = window.renderTexture;
         }
         else {
             // Explicitly targeting a render texture
@@ -3151,9 +3232,9 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * directly added to) so that it can become a child of this visual, without touching its
      * mounted state (the caller sets it right after).
      *
-     * A root's `renderTarget == screen` only meant "displayed": as a child, the visual must
-     * inherit its parent's target instead, so it is cleared. An explicit `RenderTexture` is
-     * kept, as it is today: the child is then rasterized into it.
+     * A root's `renderTarget == screen` (or a `Window`) only meant "displayed": as a child,
+     * the visual must inherit its parent's target instead, so it is cleared. An explicit
+     * `RenderTexture` is kept, as it is today: the child is then rasterized into it.
      */
     function detachFromCurrentPlace(visual:Visual):Void {
 
@@ -3161,9 +3242,14 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
             visual.parent.detachChild(visual);
         }
         else if (visual.renderTarget != null) {
-            rootVisualsOf(visual.renderTarget).remove(visual);
+            rootVisualsOf(visual.renderTarget, visual.renderTargetIsWindow()).remove(visual);
             if (visual.renderTarget == ceramic.App.app.screen) {
                 @:bypassAccessor visual.renderTarget = null;
+            }
+            else if (visual.renderTargetIsWindow()) {
+                // Same for a window: the child is displayed where its parent is
+                @:bypassAccessor visual.renderTarget = null;
+                visual.flags = visual.flags & ~FLAG_RENDER_TARGET_WINDOW;
             }
         }
 
@@ -3328,7 +3414,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
             }
             #end
             if (visual.renderTarget != null) {
-                rootVisualsOf(visual.renderTarget).push(visual);
+                rootVisualsOf(visual.renderTarget, visual.renderTargetIsWindow()).push(visual);
                 visual.setMounted(true);
             }
             else {
