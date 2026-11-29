@@ -284,10 +284,18 @@ function createWindow() {
     // Open the DevTools.
     //mainWindow.webContents.openDevTools()
 
-    // Open links in the OS default browser
-    mainWindow.webContents.setWindowOpenHandler(( { url }) => {
+    // Open links in the OS default browser, unless the page opens a window
+    // of its own (see prepareChildWindow)
+    mainWindow.webContents.setWindowOpenHandler(( { url, frameName }) => {
+        var childOptions = pendingChildWindow(url, frameName);
+        if (childOptions != null) {
+            return { action: 'allow', overrideBrowserWindowOptions: childBrowserWindowOptions(childOptions) };
+        }
 	electron.shell.openExternal(url);
 	return { action : 'deny' };
+    });
+    mainWindow.webContents.on('did-create-window', function(childWindow, details) {
+        registerChildWindow(details.frameName, childWindow);
     });
 
     // Emitted when the window is closed.
@@ -299,6 +307,8 @@ function createWindow() {
             mainWindow = null;
             exports.mainWindow = null;
         }
+        // The windows its page opened are drawn by that page: they go with it
+        destroyChildWindows();
     });
 }
 
@@ -644,6 +654,359 @@ exports.setTrafficLightPosition = function(x, y) {
 // when the window is created)
 exports.setCreationOptions = function(options) {
     if (keepWindowOptions) writeWindowOptions(options);
+};
+
+// More windows than the main one
+//
+// The page opens a window of its own with window.open('about:blank', name):
+// the window is in the same process as the page, which draws in it. The
+// features of window.open cannot say everything a window needs (frame, title
+// bar, parent...), so the page gives the options of the window it is about
+// to open first (prepareChildWindow), under the name it opens it with. Only
+// a name that was given that way is allowed to open a window: anything else
+// is a link, opened in the browser of the system as before.
+//
+// The functions below take the name of a window: the one given to
+// prepareChildWindow, or 'main' for the main window.
+
+// The options given by the page for the windows it is about to open, by name
+let pendingChildWindows = {};
+
+// The windows opened by the page, by name: { window, options }
+let childWindows = {};
+
+// The names of the windows of the app, the one in front first. Electron does
+// not tell the order of the windows on the desktop: this is the order in
+// which they last got the focus (a window that is shown comes first too)
+let windowOrder = ['main'];
+
+function pendingChildWindow(url, frameName) {
+    if (url != 'about:blank' || frameName == null || frameName === '') return null;
+    var options = pendingChildWindows[frameName];
+    if (options == null) return null;
+    return options;
+}
+
+function raiseInWindowOrder(name) {
+    var index = windowOrder.indexOf(name);
+    if (index != -1) windowOrder.splice(index, 1);
+    windowOrder.unshift(name);
+}
+
+app.on('browser-window-focus', function(event, focusedWindow) {
+    if (focusedWindow === mainWindow) {
+        raiseInWindowOrder('main');
+        return;
+    }
+    for (var name in childWindows) {
+        if (childWindows[name].window === focusedWindow) {
+            raiseInWindowOrder(name);
+            return;
+        }
+    }
+});
+
+// The options of a new BrowserWindow from the options given by the page
+function childBrowserWindowOptions(options) {
+    var resizable = options.resizable !== false;
+    var windowOptions = {
+        width: Math.max(1, options.width|0),
+        height: Math.max(1, options.height|0),
+        useContentSize: true,
+        show: !options.hidden && !keepHidden,
+        resizable: resizable,
+        fullscreenable: resizable,
+        movable: true,
+        title: options.title != null ? String(options.title) : appName,
+        backgroundColor: options.transparent ? '#00000000' : '#000000',
+        icon: path.join(__dirname, 'resources/AppIcon.png')
+    };
+    if (options.hasPosition) {
+        windowOptions.x = options.x|0;
+        windowOptions.y = options.y|0;
+    }
+    if (options.minWidth > 0 || options.minHeight > 0) {
+        windowOptions.minWidth = Math.max(1, options.minWidth|0);
+        windowOptions.minHeight = Math.max(1, options.minHeight|0);
+    }
+    // Title bar and frame, as for the main window
+    applyCreationOptions(windowOptions, options);
+    if (options.borderless && process.platform == 'win32') {
+        // The shadow of the system (and the rounded corners of Windows 11)
+        // only when asked: Windows only, as on native builds
+        windowOptions.hasShadow = !!options.shadow;
+        windowOptions.roundedCorners = !!options.shadow;
+    }
+    if (options.alwaysOnTop) windowOptions.alwaysOnTop = true;
+    if (options.focusable === false) windowOptions.focusable = false;
+    if (options.transparent) windowOptions.transparent = true;
+    if (options.utility) windowOptions.skipTaskbar = true;
+    if (options.parent != null) {
+        var parent = windowNamed(options.parent);
+        if (parent != null) windowOptions.parent = parent;
+    }
+    if (keepHidden) {
+        // As the main window of a hidden run: never shown, still painted
+        windowOptions.paintWhenInitiallyHidden = true;
+    }
+    return windowOptions;
+}
+
+function registerChildWindow(name, childWindow) {
+    var options = pendingChildWindows[name];
+    if (options == null) return;
+    delete pendingChildWindows[name];
+    childWindows[name] = { window: childWindow, options: options };
+    if (!options.hidden) raiseInWindowOrder(name);
+    else windowOrder.push(name);
+
+    if (process.platform == 'win32' || process.platform == 'linux') {
+        childWindow.removeMenu();
+    }
+
+    if (options.hasPosition) {
+        // The position asked is the one of the content, as everywhere else:
+        // a window with a frame was placed by its frame
+        var content = childWindow.getContentBounds();
+        if (content.x != (options.x|0) || content.y != (options.y|0)) {
+            exports.setChildWindowPosition(name, options.x|0, options.y|0);
+        }
+    }
+
+    // A window of the app opens no window itself: links go to the browser
+    childWindow.webContents.setWindowOpenHandler(function(details) {
+        electron.shell.openExternal(details.url);
+        return { action: 'deny' };
+    });
+
+    childWindow.on('show', function() { raiseInWindowOrder(name); });
+    childWindow.on('closed', function() {
+        if (childWindows[name] != null && childWindows[name].window === childWindow) {
+            delete childWindows[name];
+            var index = windowOrder.indexOf(name);
+            if (index != -1) windowOrder.splice(index, 1);
+        }
+    });
+}
+
+function destroyChildWindows() {
+    for (var name in childWindows) {
+        var childWindow = childWindows[name].window;
+        if (!childWindow.isDestroyed()) childWindow.destroy();
+    }
+}
+
+function windowNamed(name) {
+    if (name == 'main') return mainWindow;
+    var entry = childWindows[name];
+    if (entry == null || entry.window.isDestroyed()) return null;
+    return entry.window;
+}
+
+// Whether the windows this app opens are never shown (`--hidden`)
+exports.childWindowsKeptHidden = keepHidden;
+
+// Gives the options of the window the page opens next under `name` with
+// window.open('about:blank', name): width, height, hasPosition, x, y, title,
+// resizable, minWidth, minHeight, hidden, borderless, shadow, overlay,
+// buttonsX, buttonsY, alwaysOnTop, focusable, transparent, utility, parent
+// (the name of another window). Sizes are those of the content.
+exports.prepareChildWindow = function(name, options) {
+    // A copy: the object given is a proxy of an object of the page
+    var copy = {};
+    var keys = ['width', 'height', 'hasPosition', 'x', 'y', 'title', 'resizable', 'minWidth', 'minHeight', 'hidden',
+        'borderless', 'shadow', 'overlay', 'buttonsX', 'buttonsY', 'alwaysOnTop', 'focusable', 'transparent', 'utility', 'parent'];
+    for (var i = 0; i < keys.length; i++) {
+        var value = options[keys[i]];
+        if (value !== undefined) copy[keys[i]] = value;
+    }
+    pendingChildWindows[String(name)] = copy;
+};
+
+// Forgets options given for a window that could not be opened
+exports.cancelChildWindow = function(name) {
+    delete pendingChildWindows[name];
+};
+
+exports.childWindowExists = function(name) {
+    return windowNamed(name) != null;
+};
+
+// Called with the name of what happened to a window opened by the page, of
+// what its page cannot see by itself: 'move' (with the position of its
+// content), 'minimize', 'restore', 'maximize', 'unmaximize',
+// 'enter-full-screen', 'leave-full-screen'
+exports.listenChildWindow = function(name, callback) {
+    var target = name != 'main' ? windowNamed(name) : null;
+    if (target == null) return;
+    var names = ['minimize', 'restore', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'];
+    names.forEach(function(eventName) {
+        target.on(eventName, function() { callback(eventName, 0, 0); });
+    });
+    target.on('move', function() {
+        if (target.isDestroyed()) return;
+        var bounds = target.getContentBounds();
+        callback('move', bounds.x, bounds.y);
+    });
+};
+
+// x, y, width and height of the content of a window on the desktop, then 1
+// or 0 for: visible, minimized, maximized, focused, fullscreen
+exports.getChildWindowState = function(name) {
+    var target = windowNamed(name);
+    if (target == null) return null;
+    var bounds = target.getContentBounds();
+    return [
+        bounds.x, bounds.y, bounds.width, bounds.height,
+        target.isVisible() ? 1 : 0, target.isMinimized() ? 1 : 0, target.isMaximized() ? 1 : 0,
+        target.isFocused() ? 1 : 0, target.isFullScreen() ? 1 : 0
+    ];
+};
+
+// Moves a window so that its content is at x, y on the desktop. Not kept
+// inside the work area: a window that follows the pointer goes anywhere
+exports.setChildWindowPosition = function(name, x, y) {
+    var target = windowNamed(name);
+    if (target == null) return false;
+    var bounds = target.getBounds();
+    var content = target.getContentBounds();
+    target.setPosition(Math.round(x - (content.x - bounds.x)), Math.round(y - (content.y - bounds.y)), false);
+    return true;
+};
+
+exports.setChildWindowSize = function(name, width, height) {
+    var target = windowNamed(name);
+    if (target == null || !(width > 0) || !(height > 0)) return false;
+    if (target.isFullScreen()) return false;
+    if (target.isMaximized()) target.unmaximize();
+    target.setContentSize(Math.round(width), Math.round(height), false);
+    return true;
+};
+
+exports.setChildWindowMinimumSize = function(name, width, height) {
+    var target = windowNamed(name);
+    if (target != null) target.setMinimumSize(Math.max(1, width|0), Math.max(1, height|0));
+};
+
+exports.setChildWindowTitle = function(name, title) {
+    var target = windowNamed(name);
+    if (target != null) target.setTitle(String(title));
+};
+
+exports.showChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target == null || keepHidden) return;
+    if (target.isMinimized()) target.restore();
+    var entry = childWindows[name];
+    // A window that never takes the keyboard is shown without taking it
+    if (entry != null && entry.options.focusable === false) target.showInactive();
+    else target.show();
+};
+
+exports.hideChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target != null) target.hide();
+};
+
+exports.minimizeChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target != null) target.minimize();
+};
+
+exports.maximizeChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target != null) target.maximize();
+};
+
+exports.restoreChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target == null) return;
+    if (target.isMinimized()) target.restore();
+    else if (target.isMaximized()) target.unmaximize();
+};
+
+exports.focusChildWindow = function(name) {
+    var target = windowNamed(name);
+    if (target == null || keepHidden) return;
+    var entry = childWindows[name];
+    if (entry != null && entry.options.focusable === false) return;
+    if (target.isMinimized()) target.restore();
+    target.show();
+    target.focus();
+};
+
+exports.setChildWindowFullscreen = function(name, fullscreen) {
+    var target = windowNamed(name);
+    if (target == null) return false;
+    if (name == 'main') {
+        exports.setFullscreen(fullscreen);
+        return true;
+    }
+    if (fullscreen) target.setFullScreenable(true);
+    target.setFullScreen(!!fullscreen);
+    return true;
+};
+
+// Moves the traffic lights of an overlay title bar (macOS)
+exports.setChildWindowButtonPosition = function(name, x, y) {
+    var target = windowNamed(name);
+    if (target != null && process.platform == 'darwin' && target.setWindowButtonPosition != null && x >= 0 && y >= 0) {
+        target.setWindowButtonPosition({ x: Math.round(x), y: Math.round(y) });
+    }
+};
+
+// Closes a window opened by the page, without asking its page (the page
+// asked for it). The main window is not closed this way
+exports.closeChildWindow = function(name) {
+    if (name == 'main') return;
+    var target = windowNamed(name);
+    if (target != null) target.destroy();
+};
+
+// The work area of the display a window is on: x, y, width, height
+exports.getChildWindowWorkArea = function(name) {
+    var target = windowNamed(name);
+    if (target == null) return null;
+    var area = electron.screen.getDisplayMatching(target.getBounds()).workArea;
+    return [area.x, area.y, area.width, area.height];
+};
+
+// Where the pointer is on the desktop
+exports.getCursorScreenPoint = function() {
+    var point = electron.screen.getCursorScreenPoint();
+    return [point.x, point.y];
+};
+
+// For each display: x, y, width, height of its work area, then its scale
+exports.getDisplays = function() {
+    var result = [];
+    var displays = electron.screen.getAllDisplays();
+    for (var i = 0; i < displays.length; i++) {
+        var area = displays[i].workArea;
+        result.push(area.x, area.y, area.width, area.height, displays[i].scaleFactor);
+    }
+    return result;
+};
+
+// The name of the window of the app under a point of the desktop, the one in
+// front when several are (see windowOrder; a window that stays above the
+// others is in front of those that do not), or null. A window that never
+// takes the keyboard is never answered: it is what follows the pointer, and
+// the question is what is under it.
+exports.childWindowAtPoint = function(x, y) {
+    for (var pass = 0; pass < 2; pass++) {
+        for (var i = 0; i < windowOrder.length; i++) {
+            var name = windowOrder[i];
+            var target = windowNamed(name);
+            if (target == null || !target.isVisible() || target.isMinimized()) continue;
+            var entry = childWindows[name];
+            if (entry != null && entry.options.focusable === false) continue;
+            if (target.isAlwaysOnTop() != (pass == 0)) continue;
+            var bounds = target.getBounds();
+            if (x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.width && y < bounds.y + bounds.height) return name;
+        }
+    }
+    return null;
 };
 
 // Native menu bar (macOS)
