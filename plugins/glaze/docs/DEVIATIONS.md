@@ -1025,6 +1025,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `TextViewLayoutTest.testTheLastColumnOfATableTakesTheSpareWidth`.
 - **Upstream.** Not proposed.
 
+### KIT-061: Dock, a menu on the tabs and the middle button to close them
+
+- **Component.** `glaze.kit.dock.DockSkin`, `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** A tab has no menu of its own (a panel adds entries to the menu of its bar), and a click of the middle button on it does nothing.
+- **Addition.** `DockSkin.setTabMenu(provider, cx)` gives each tab the menu `provider` answers for its panel, opened by a right click (none when it answers null). `DockSkin.setCloseOnMiddleClick(true, cx)` lets the middle button close the panel of a tab, when the panel can be closed.
+- **Default.** No menu, and the middle button does nothing, as before.
+- **Scope.** None.
+- **Tests.** `KitDockAdditionsTest.testAMiddleClickClosesATabAndARightClickOpensItsMenu`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

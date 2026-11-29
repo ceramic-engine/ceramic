@@ -257,6 +257,31 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Gives the tabs a menu on a right click (port addition, KIT-061).
+     * `provider` is asked for each tab that is drawn, with the id of its
+     * panel: it answers the builder of the menu of that tab, or null for a
+     * tab that has none. gpui-kit has no menu on a tab: a panel only adds
+     * entries to the menu of its bar. An application whose tabs are
+     * documents gives them the menu documents have everywhere (Close, Close
+     * Others, Close to the Right). `null`, the default: no menu.
+     */
+    public function setTabMenu(provider:Null<(panel:glaze.kit.base.dock.PanelId, cx:App) -> Null<glaze.kit.menu.ContextMenu.MenuBuilder>>, cx:App):Void {
+        shared.tabMenu = provider;
+        shared.notify(cx);
+    }
+
+    /**
+     * Lets a click of the middle button on a tab close its panel, when the
+     * panel can be closed (port addition, KIT-061): the same as a click on
+     * its cross, cross shown or not. Off by default, as in gpui-kit.
+     */
+    public function setCloseOnMiddleClick(closes:Bool, cx:App):Void {
+        if (shared.closeOnMiddleClick == closes) return;
+        shared.closeOnMiddleClick = closes;
+        shared.notify(cx);
+    }
+
+    /**
      * What an empty centre shows, when the area lets its centre be emptied
      * (`DockArea.setCenterEmptiable`, port addition, KIT-051). `null`, the
      * default, shows nothing.

@@ -427,6 +427,19 @@ class TabGroupSkin extends TabGroupRendererBase {
             tab.withIx(ix).tabBarPrefix(hasLeading).firstKeepsLeftBorder(firstKeepsLeft);
             final tabName = handle != null ? handle.tabName(cx) : null;
             tab.child(tabName != null ? (tabName : IntoElement) : DragPanelPreview.panelTitle(panel, window, cx));
+            // KIT-061: the menu the application gives the tab, and the middle button that closes it
+            final menuOf = shared.tabMenu;
+            if (menuOf != null && !collapsed) {
+                final builder = menuOf(panel.panelId(cx), cx);
+                if (builder != null) tab.contextMenu(builder);
+            }
+            if (shared.closeOnMiddleClick && !collapsed && group.isPanelClosable(panel.panelId(cx), cx)) {
+                final closedId = panel.panelId(cx);
+                tab.onMouseDown(glaze.MouseButton.Middle, (_, window, cx) -> {
+                    cx.stopPropagation();
+                    group.close(closedId, window, cx);
+                });
+            }
             // Per-tab close (X) button. The gate mirrors `TabGroup.closePanel`,
             // plus `!collapsed`, since a collapsed strip is a way back in, not a
             // place to close. Stops propagation so the click closes by id

@@ -435,6 +435,63 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         DockDebugBounds.clear();
         assertEquals(0, toolbarLines(bars(false)));
     }
+
+/// KIT-061
+
+    function testAMiddleClickClosesATabAndARightClickOpensItsMenu() {
+        final asked:Array<Int> = [];
+        var built_menus = 0;
+        function tabs(middle:Bool, menu:Bool):VisualTestContext {
+            DockDebugBounds.clear();
+            return twoGroups((_, skin, _, cx) -> {
+                skin.setCloseOnMiddleClick(middle, cx);
+                skin.setTabMenu(menu ? (panel, _) -> {
+                    asked.push(panel.asU64());
+                    return (menu, _, _) -> {
+                        built_menus++;
+                        return menu.menu('Close Others', new glaze.kit.dock.ClosePanel());
+                    };
+                } : null, cx);
+            });
+        }
+        // The second tab of the first group: beta
+        function betaTab(cx:VisualTestContext):Bounds {
+            final found = DockDebugBounds.all(cx.window, TabGroupSkin.TAB_SELECTOR + '-1');
+            assertEquals(1, found.length);
+            return found[0];
+        }
+
+        // As in the original: the middle button does nothing, and no tab has a menu
+        var cx = tabs(false, false);
+        var area:DockArea = built.area;
+        cx.simulateMouseDown(betaTab(cx).center(), Middle);
+        cx.simulateMouseUp(betaTab(cx).center(), Middle);
+        draw(cx);
+        assertEquals(DockPlacement.Center, area.placementOf(panelId('beta')));
+        cx.simulateMouseDown(betaTab(cx).center(), Right);
+        cx.simulateMouseUp(betaTab(cx).center(), Right);
+        draw(cx);
+        assertEquals(0, built_menus);
+
+        // Turned on: each tab is asked for its menu, a right click builds the one of the tab under it
+        cx = tabs(true, true);
+        area = built.area;
+        for (name in ['alpha', 'beta', 'gamma']) assertTrue(asked.contains(panelId(name).asU64()), name);
+        cx.simulateMouseDown(betaTab(cx).center(), Right);
+        cx.simulateMouseUp(betaTab(cx).center(), Right);
+        draw(cx);
+        assertTrue(built_menus > 0);
+        // Out of the menu, then the middle button on the tab closes its panel and no other
+        cx.simulateKeystrokes('escape');
+        draw(cx);
+        final onBeta = betaTab(cx).center();
+        cx.simulateMouseDown(onBeta, Middle);
+        cx.simulateMouseUp(onBeta, Middle);
+        draw(cx);
+        assertTrue(area.placementOf(panelId('beta')) == null);
+        assertEquals(DockPlacement.Center, area.placementOf(panelId('alpha')));
+        assertEquals(DockPlacement.Center, area.placementOf(panelId('gamma')));
+    }
 }
 
 private class AdditionsPanel extends PanelBase {
