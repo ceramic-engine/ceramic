@@ -282,4 +282,39 @@ class TextViewLayoutTest extends TestCase {
         assertEquals(singleLine, firstColumn(4000., TextViewStyle.defaultValue().withTable(bold))[0], 'the table text refinement is measured');
     }
 
+    /**
+     * KIT-060: with `withTableSpareLast`, the columns before the last are as
+     * wide as their content whatever the width of the frame, and the last
+     * one starts right after them. Without it the spare width is shared, and
+     * the last column starts further as the frame gets wider.
+     */
+    function testTheLastColumnOfATableTakesTheSpareWidth() {
+        final cellBackground = rgb(0x11aa77).toHsla();
+        final source = '| Argument | Description |\n| --- | --- |\n| `handleImmediate` | The callback to execute |';
+        // Where the cells of the second column start
+        function secondColumn(width:Float, style:TextViewStyle):Float {
+            final app = TextTestDraw.wideMonoApp();
+            initApp(app, false);
+            final cell = style.tableCell().clone();
+            cell.background = new glaze.Background(Solid, Srgb, cellBackground);
+            final state = markdown(app, source);
+            final window = open(app, () -> div().w(px(width)).child(TextView.create(state).withStyle(style.withTableCell(cell))));
+            settle(app, window);
+            final starts:Array<Float> = [];
+            for (quad in quadsOf(window, cellBackground)) {
+                final x = quadBounds(quad).origin.x;
+                if (!starts.contains(x)) starts.push(x);
+            }
+            starts.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
+            // The cells of the first column, what is left of it, then the second column
+            return starts[starts.length - 1] > starts[1] && starts.length > 2 ? starts[2] : starts[1];
+        }
+        final shared = TextViewStyle.defaultValue();
+        final last = shared.withTableSpareLast(true);
+        assertTrue(secondColumn(4000., shared) > secondColumn(2000., shared), 'shared: the second column starts further in a wider frame');
+        assertEquals(secondColumn(2000., last), secondColumn(4000., last), 'last: the second column starts at the same place');
+        assertTrue(secondColumn(4000., last) < secondColumn(2000., shared), 'last: right after the first column');
+        assertTrue(shared.equals(shared.clone()) && !shared.equals(last) && last.equals(last.clone()), 'the option is part of the style');
+    }
+
 }

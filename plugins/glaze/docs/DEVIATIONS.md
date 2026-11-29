@@ -1015,6 +1015,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testTheControlsOfABarGoWithoutTheLineOnTheirLeft`.
 - **Upstream.** Not proposed.
 
+### KIT-060: Text view, the spare width of a table for its last column
+
+- **Component.** `glaze.kit.base.text.TextViewStyle`, `glaze.kit.base.text.NodeRender`.
+- **Behaviour of the original.** A table in a frame wider than its content shares the spare width between its columns, in proportion to them. A table of two columns of about the same width is cut in two halves, whatever its first column holds.
+- **Addition.** `TextViewStyle.withTableSpareLast(true)` gives all of the spare width to the last column: each column before it is as wide as its content and no wider. This is the layout of a table of names and what they mean (the arguments of a function in the documentation a code editor shows).
+- **Default.** The spare width is shared, as before.
+- **Scope.** None.
+- **Tests.** `TextViewLayoutTest.testTheLastColumnOfATableTakesTheSpareWidth`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

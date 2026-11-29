@@ -1142,7 +1142,8 @@ class NodeRender {
                     content = renderParagraph(cell.children, fadeKey, nodeCx, window, cx);
                 }
 
-                final grow = f32(f32(SLACK_GROW * column.max) / totalW);
+                // Shared in proportion to the columns, or all for the last one (`withTableSpareLast`)
+                final grow = style.tableSpareLast() ? (isLastCol ? SLACK_GROW : 0.) : f32(f32(SLACK_GROW * column.max) / totalW);
                 final lead = switch align {
                     case None | Left: 0.;
                     case Center: f32(grow / 2.);

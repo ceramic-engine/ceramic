@@ -56,6 +56,12 @@ class TextViewStyle {
      */
     var tableBackground_:Null<Hsla>;
 
+    /**
+     * The spare width of a table goes to its last column instead of being
+     * shared between all of them (KIT-060, a port addition).
+     */
+    var tableSpareLast_:Bool = false;
+
     var isDark_:Bool;
 
     static function emptyHeading(_:Int):StyleRefinement {
@@ -125,6 +131,7 @@ class TextViewStyle {
         style.listStyle_ = listStyle_.clone();
         style.blockquoteStyle_ = blockquoteStyle_.clone();
         style.tableBackground_ = tableBackground_;
+        style.tableSpareLast_ = tableSpareLast_;
         style.isDark_ = isDark_;
         return style;
     }
@@ -152,7 +159,8 @@ class TextViewStyle {
             && border_.equals(other.border_) && headingEquals(other) && codeBlock_.equals(other.codeBlock_) && table_.equals(other.table_)
             && tableHead_.equals(other.tableHead_) && tableCell_.equals(other.tableCell_) && inlineCode_.equals(other.inlineCode_)
             && inlineCodeStyle_.equals(other.inlineCodeStyle_) && listStyle_.equals(other.listStyle_)
-            && blockquoteStyle_.equals(other.blockquoteStyle_) && colorEq(tableBackground_, other.tableBackground_) && isDark_ == other.isDark_;
+            && blockquoteStyle_.equals(other.blockquoteStyle_) && colorEq(tableBackground_, other.tableBackground_)
+            && tableSpareLast_ == other.tableSpareLast_ && isDark_ == other.isDark_;
     }
 
     function headingEquals(other:TextViewStyle):Bool {
@@ -343,6 +351,20 @@ class TextViewStyle {
         return style;
     }
 
+    /**
+     * Sets where the spare width of a table goes when its frame is wider
+     * than its content: shared between the columns in proportion to them
+     * (the default), or all of it to the last column, so that each column
+     * before it is as wide as its content and no wider. The second is what a
+     * table of names and what they mean wants: the meanings start right
+     * after the longest name (KIT-060, a port addition).
+     */
+    public function withTableSpareLast(value:Bool):TextViewStyle {
+        final style = clone();
+        style.tableSpareLast_ = value;
+        return style;
+    }
+
     /** Sets whether content-specific assets should use their dark variant. */
     public function withDark(isDark:Bool):TextViewStyle {
         final style = clone();
@@ -408,6 +430,11 @@ class TextViewStyle {
     /** The style refinement for table cells. */
     public inline function tableCell():StyleRefinement {
         return tableCell_;
+    }
+
+    /** Whether the spare width of a table goes to its last column (see `withTableSpareLast`). */
+    public inline function tableSpareLast():Bool {
+        return tableSpareLast_;
     }
 
     /**
