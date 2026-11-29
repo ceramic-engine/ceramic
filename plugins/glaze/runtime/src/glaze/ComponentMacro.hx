@@ -1159,7 +1159,13 @@ private class PropRenamer {
                 return e;
             case EFunction(kind, f):
                 scopes.push([for (arg in f.args) arg.name]);
-                final args = [for (arg in f.args) {name: arg.name, type: arg.type, opt: arg.opt, value: rename(arg.value), meta: arg.meta}];
+                // A copy of each argument as it is: the compiler keeps where the name is written beside its fields,
+                // and an argument written anew would be one whose definition and uses cannot be told
+                final args = [for (arg in f.args) {
+                    final copy:FunctionArg = Reflect.copy(arg);
+                    copy.value = rename(arg.value);
+                    copy;
+                }];
                 final body = rename(f.expr);
                 scopes.pop();
                 return {expr: EFunction(kind, {args: args, ret: f.ret, expr: body, params: f.params}), pos: e.pos};
@@ -1167,7 +1173,7 @@ private class PropRenamer {
                 final result = [for (v in vars) {
                     final init = rename(v.expr);
                     declare(v.name);
-                    ({name: v.name, type: v.type, expr: init, isFinal: v.isFinal, isStatic: v.isStatic, meta: v.meta} : Var);
+                    ({name: v.name, namePos: v.namePos, type: v.type, expr: init, isFinal: v.isFinal, isStatic: v.isStatic, meta: v.meta} : Var);
                 }];
                 return {expr: EVars(result), pos: e.pos};
             case EBlock(exprs):
