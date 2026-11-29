@@ -117,6 +117,38 @@ class DockWindowsOptions {
      */
     public var supported:Null<(cx:App) -> Bool> = null;
 
+    /**
+     * Whether a tab can be dragged out of its window (port addition,
+     * KIT-066): over another window of the family it is dropped as in its
+     * own, and released over no window of the application it gets a window
+     * of its own at the pointer. Where the platform does not tell where
+     * windows are (Wayland, a browser), tabs stay in their window whatever
+     * this says. Read when an area joins the family.
+     */
+    public var dragOut:Bool = true;
+
+    /**
+     * Whether `panel`, released over no window, gets a window of its own
+     * (KIT-066). By default every panel does. A panel that is refused
+     * stays where it was; it can still be dropped in another window of the
+     * family.
+     */
+    public var canDragOut:Null<(panel:PanelView, cx:App) -> Bool> = null;
+
+    /**
+     * Where the first tab of a new window is drawn in its content, for a
+     * root (`buildRoot`) that draws something above or beside the area: the
+     * window of a tab released over no window is placed so that its tab is
+     * under the pointer (KIT-066). By default the top left corner.
+     */
+    public var dragOutTabOrigin:glaze.Point = new glaze.Point(0, 0);
+
+    /**
+     * The size of the window `panel` gets when it is released over no
+     * window (KIT-066), or null for `defaultWidth` and `defaultHeight`.
+     */
+    public var dragOutSize:Null<(panel:PanelView, cx:App) -> Null<glaze.Size>> = null;
+
     /** The displays windows are kept on when a layout is loaded. By default `App.displays()`. */
     public var displays:Null<(cx:App) -> Array<PlatformDisplay>> = null;
 

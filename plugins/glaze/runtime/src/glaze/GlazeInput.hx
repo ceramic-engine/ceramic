@@ -63,6 +63,11 @@ import ceramic.KeyModifiers;
  *   session of Ceramic belongs to the window that receives the keys
  *   (`TextInputBridge.keyWindowChanged`).
  *
+ * - A drag that may leave its window (`AnyDrag.mayLeaveWindow`, ADD-021):
+ *   the moves and the release the system gives to the window the button
+ *   went down in are handed to `WindowDrag`, which dispatches them to the
+ *   window of the app under the pointer too. Escape stops such a drag.
+ *
  * Windows are bound when created with `bindInput: true` (the default).
  */
 class GlazeInput extends ceramic.Entity {
@@ -424,7 +429,11 @@ class GlazeInput extends ceramic.Entity {
         setNativeHovered(window);
         nativeMouseX = x;
         nativeMouseY = y;
-        window.dispatchEvent(new MouseMoveEvent(toWindow(window, x, y), nativePressedWindow == window ? nativePressedButton : null, currentModifiers()));
+        final button = nativePressedWindow == window ? nativePressedButton : null;
+        // A drag that may leave its window goes to the window under the pointer (ADD-021)
+        if (WindowDrag.isActive(window) && WindowDrag.mouseMove(window, toWindow(window, x, y), button, currentModifiers()))
+            return;
+        window.dispatchEvent(new MouseMoveEvent(toWindow(window, x, y), button, currentModifiers()));
     }
 
     function handleWindowMouseDown(window:Window, buttonId:Int, x:Float, y:Float):Void {
@@ -453,7 +462,8 @@ class GlazeInput extends ceramic.Entity {
             nativePressedButton = null;
             nativeLeftWhilePressed = false;
         }
-        window.dispatchEvent(new MouseUpEvent(mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount));
+        if (!WindowDrag.isActive(window) || !WindowDrag.mouseUp(window, mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount))
+            window.dispatchEvent(new MouseUpEvent(mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount));
         if (left && nativeHoveredWindow == window) setNativeHovered(null);
     }
 
@@ -533,6 +543,8 @@ class GlazeInput extends ceramic.Entity {
         final target = pressedWindow != null ? pressedWindow : under;
         if (target == null)
             return;
+        if (WindowDrag.isActive(target) && WindowDrag.mouseMove(target, toWindow(target, x, y), pressedButton, currentModifiers()))
+            return;
         target.dispatchEvent(new MouseMoveEvent(toWindow(target, x, y), pressedButton, currentModifiers()));
     }
 
@@ -589,7 +601,8 @@ class GlazeInput extends ceramic.Entity {
         pressedButton = null;
         if (window == null || window.isDestroyed())
             return;
-        window.dispatchEvent(new MouseUpEvent(mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount));
+        if (!WindowDrag.isActive(window) || !WindowDrag.mouseUp(window, mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount))
+            window.dispatchEvent(new MouseUpEvent(mouseButton(buttonId), toWindow(window, x, y), currentModifiers(), clickCount));
         updateHovered(windowAt(x, y), x, y);
     }
 
@@ -708,7 +721,30 @@ class GlazeInput extends ceramic.Entity {
 
 /// Keyboard
 
+    /**
+     * Escape while a drag that may leave its window is active stops it
+     * (ADD-021): nothing is dropped, and the key goes no further.
+     */
+    function cancelsWindowDrag(key:Key, down:Bool):Bool {
+        if (key.keyCode != KeyCode.ESCAPE)
+            return false;
+        for (window in boundWindows) {
+            final drag = window.app.activeDrag;
+            if (drag != null && drag.mayLeaveWindow && !window.isDestroyed()) {
+                if (down) {
+                    final source = drag.sourceWindow != null && !drag.sourceWindow.isDestroyed() ? drag.sourceWindow : window;
+                    window.app.update(cx -> cx.stopActiveDrag(source));
+                    ceramic.App.app.input.keyDownHandled = true;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     function handleKey(key:Key, down:Bool):Void {
+        if (cancelsWindowDrag(key, down))
+            return;
         final window = keyWindow();
         if (window == null || window.isDestroyed())
             return;

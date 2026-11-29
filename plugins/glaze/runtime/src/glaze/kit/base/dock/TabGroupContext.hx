@@ -43,6 +43,14 @@ class TabGroupContext {
 
     final onDropItem:(AnyDrag, Null<Placement>, Window, App) -> Void;
 
+    /** The entity id of the area of the group, 0 when not known (KIT-066) */
+    @:allow(glaze.kit.base.dock)
+    var areaKey:Int = 0;
+
+    /** Whether a tab dragged out of the group may leave its window (KIT-066) */
+    @:allow(glaze.kit.base.dock)
+    var dragsLeaveWindow:Bool = false;
+
     @:allow(glaze.kit.base.dock)
     function new(node:NodeId, panels:Array<PanelView>, activePanel:Null<PanelView>, activeIx:Int, zoomed:Bool,
             constraints:TabGroupConstraints, draggable:Bool, droppable:Bool, activePanelClosable:Bool,
@@ -154,7 +162,11 @@ class TabGroupContext {
      * its tabs. `null` when `ix` names no panel.
      */
     public function dragPanel(ix:Int, cx:App):Null<DragPanel> {
-        return ix >= 0 && ix < panelsValue.length ? new DragPanel(panelsValue[ix].panelId(cx), nodeValue) : null;
+        if (ix < 0 || ix >= panelsValue.length) return null;
+        final drag = new DragPanel(panelsValue[ix].panelId(cx), nodeValue);
+        // Where it comes from, and whether it may go to another window (KIT-066)
+        drag.setOrigin(areaKey, dragsLeaveWindow);
+        return drag;
     }
 
     /**

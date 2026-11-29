@@ -68,6 +68,13 @@ class NativeWindowOptions {
     /** Whether the window can take the keyboard focus (GPUI `WindowOptions::focus`, for a window that never takes it) */
     public var focusable:Bool = true;
 
+    /**
+     * The mouse goes through the window to what is under it, where the
+     * platform can (`ceramic.Window.setIgnoresMouse`): the window that shows
+     * a drag under the pointer (port addition, ADD-021)
+     */
+    public var ignoresMouse:Bool = false;
+
     /** The window shows what is behind it where nothing opaque is drawn (GPUI `WindowBackgroundAppearance::Transparent`) */
     public var transparent:Bool = false;
 

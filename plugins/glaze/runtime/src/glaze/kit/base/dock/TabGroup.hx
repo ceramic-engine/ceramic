@@ -97,6 +97,43 @@ class TabGroup extends Model implements Render {
         return this;
     }
 
+    /** The entity id of the area that holds the group, 0 when not told (KIT-066) */
+    var areaKey:Int = 0;
+
+    /** Whether the area takes this panel of another area, and whether its tabs may leave their window (KIT-066) */
+    var takesForeign:Null<(PanelId, App) -> Bool> = null;
+
+    var dragsLeaveWindow:Null<() -> Bool> = null;
+
+    /**
+     * What the container says of itself, for a drag that goes from an area
+     * to another (port addition, KIT-066): its entity id, whether it takes
+     * a panel that another area holds, and whether a tab dragged out of the
+     * group may leave its window.
+     */
+    @:allow(glaze.kit.base.dock, tests)
+    function withArea(areaKey:Int, takesForeign:Null<(PanelId, App) -> Bool>, dragsLeaveWindow:Null<() -> Bool>):TabGroup {
+        this.areaKey = areaKey;
+        this.takesForeign = takesForeign;
+        this.dragsLeaveWindow = dragsLeaveWindow;
+        return this;
+    }
+
+    /** Whether the drag comes from a group of another area (KIT-066). */
+    inline function isForeign(drag:DragPanel):Bool {
+        return areaKey != 0 && drag.sourceArea() != 0 && drag.sourceArea() != areaKey;
+    }
+
+    /**
+     * Whether the dragged panel may land in this group: the container lets
+     * it (KIT-050), and a panel of another area is one this area takes
+     * (KIT-066).
+     */
+    function takes(drag:DragPanel, cx:App):Bool {
+        if (isForeign(drag) && (takesForeign == null || !takesForeign(drag.panel(), cx))) return false;
+        return acceptsPanel(drag.panel(), cx);
+    }
+
     /** Whether `panel` may be dropped here (KIT-050). */
     public function acceptsPanel(panel:PanelId, cx:App):Bool {
         return accepts == null || accepts(panel, cx);
@@ -193,7 +230,7 @@ class TabGroup extends Model implements Render {
      */
     public function context(cx:App):TabGroupContext {
         final group = self;
-        return new TabGroupContext(
+        final context = new TabGroupContext(
             nodeValue,
             panelsValue.copy(),
             activePanel(cx),
@@ -212,6 +249,9 @@ class TabGroup extends Model implements Render {
             (drag, ix, activate, _, cx) -> group.tryUpdate(cx, (group, cx) -> group.onDrop(drag, ix, activate, cx)),
             (item, placement, _, cx) -> group.tryUpdate(cx, (group, cx) -> group.emitDragDrop(item, placement, cx))
         );
+        context.areaKey = areaKey;
+        context.dragsLeaveWindow = dragsLeaveWindow != null && dragsLeaveWindow();
+        return context;
     }
 
 /// What the container pushes into a group, and reads back out of it.
@@ -403,8 +443,9 @@ class TabGroup extends Model implements Render {
         }
 
         final dragged = drag.drag(cx.app);
-        // A panel the container keeps out of this region shows no place to land (KIT-050)
-        if (!acceptsPanel(dragged.panel(), cx.app)) {
+        // A panel the container keeps out of this region shows no place to land (KIT-050),
+        // nor does the panel of an area this one takes nothing from (KIT-066)
+        if (!takes(dragged, cx.app)) {
             clearDropIndicator(cx);
             return;
         }
@@ -467,6 +508,7 @@ class TabGroup extends Model implements Render {
         cx.notify();
     }
 
+    @:allow(glaze.kit.base.dock)
     function clearDropIndicator(cx:Context<TabGroup>):Void {
         if (dropIndicator != null) {
             dropIndicator = null;
@@ -495,6 +537,11 @@ class TabGroup extends Model implements Render {
      */
     @:allow(glaze.kit.base.dock, tests)
     function onDrop(drag:DragPanel, ix:Null<Int>, activate:Bool, cx:Context<TabGroup>):Void {
+        // The panel of an area this one takes nothing from: as if the group were not there (KIT-066)
+        if (isForeign(drag) && (takesForeign == null || !takesForeign(drag.panel(), cx.app))) {
+            clearDropIndicator(cx);
+            return;
+        }
         // The drag ended on a group, whatever the group does with it (KIT-064)
         drag.markDropped();
         final indicator = dropIndicator;
@@ -508,7 +555,8 @@ class TabGroup extends Model implements Render {
         // Dropping a panel back onto its own group is a move only when it
         // splits out of a group holding more than itself, or when it lands on
         // a specific tab slot.
-        if (drag.source() == nodeValue && ix == null && (placement == null || panelsValue.length == 1)) {
+        // (a group of another area may have the same node id, KIT-066)
+        if (drag.source() == nodeValue && !isForeign(drag) && ix == null && (placement == null || panelsValue.length == 1)) {
             cx.notify();
             return;
         }

@@ -626,6 +626,15 @@ class Div extends Element implements Styled implements ParentElement {
     }
 
     /**
+     * The drag this element starts (`onDrag`) may leave its window: see
+     * `Interactivity.dragAcrossWindows` (port addition, ADD-021).
+     */
+    public function dragAcrossWindows(enabled:Bool = true):Div {
+        interactivity.dragAcrossWindows(enabled);
+        return this;
+    }
+
+    /**
      * Bind the given callback on the hover start and end events of this element. Note that the boolean
      * passed to the callback is true when the hover starts and false when it ends.
      */

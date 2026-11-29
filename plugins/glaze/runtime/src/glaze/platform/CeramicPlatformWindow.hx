@@ -89,6 +89,7 @@ class CeramicPlatformWindow implements PlatformWindow {
         final ceramicWindow = ceramic.App.app.createWindow(ceramicOptions);
         if (ceramicWindow == null)
             throw 'Glaze: the OS window could not be opened';
+        if (native.ignoresMouse) ceramicWindow.setIgnoresMouse(true);
         return new CeramicPlatformWindow(ceramicWindow, true);
     }
 

@@ -2272,13 +2272,18 @@ class Window implements WindowInvalidator {
         var tooltipElement:Null<AnyElement> = null;
         final activeDrag = app.activeDrag;
         nextFrame.hadDrag = activeDrag != null;
-        if (activeDrag != null) {
-            app.activeDrag = null;
+        if (activeDrag != null && !activeDrag.paintsIn(this)) {
+            // The drag is shown by the window its pointer is over (port
+            // addition, ADD-021), and no tooltip opens meanwhile
+        }
+        else if (activeDrag != null) {
+            app.swapActiveDrag(null);
             final element = activeDrag.view.intoAnyElement();
             final offset = _mousePosition.sub(activeDrag.cursorOffset);
+            activeDrag.viewSize = element.layoutAsRoot(minSize(), this, app);
             element.prepaintAsRoot(offset, minSize(), this, app);
             activeDragElement = element;
-            app.activeDrag = activeDrag;
+            app.swapActiveDrag(activeDrag);
         }
         else {
             tooltipElement = prepaintTooltip();

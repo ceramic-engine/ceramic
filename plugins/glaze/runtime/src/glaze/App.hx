@@ -1142,7 +1142,92 @@ class App {
     /**
      * The active drag, if something is being dragged (Rust `active_drag`).
      */
-    public var activeDrag:Null<AnyDrag> = null;
+    public var activeDrag(default, set):Null<AnyDrag> = null;
+
+    function set_activeDrag(drag:Null<AnyDrag>):Null<AnyDrag> {
+        final previous = activeDrag;
+        activeDrag = drag;
+        if (previous != drag && !swappingDrag) {
+            if (previous != null) dragEnding(previous);
+            if (drag != null && drag.mayLeaveWindow) WindowDrag.started(drag, this);
+        }
+        return drag;
+    }
+
+    var swappingDrag:Bool = false;
+
+    /**
+     * Sets `activeDrag` for the time of a call that must not see it (GPUI
+     * takes it out while the view of the drag is laid out and while a drop
+     * predicate is asked), or puts it back: the drag neither starts nor ends.
+     */
+    @:allow(glaze)
+    function swapActiveDrag(drag:Null<AnyDrag>):Void {
+        swappingDrag = true;
+        activeDrag = drag;
+        swappingDrag = false;
+    }
+
+    /**
+     * What a drag that may leave its window asks the desktop (port addition,
+     * ADD-021): `glaze.platform.CeramicPlatformDesktop` unless another one is
+     * given (an embedder, a test).
+     */
+    public var platformDesktop(get, set):PlatformDesktop;
+
+    var _platformDesktop:Null<PlatformDesktop> = null;
+
+    function get_platformDesktop():PlatformDesktop {
+        if (_platformDesktop == null) _platformDesktop = new glaze.platform.CeramicPlatformDesktop(this);
+        return _platformDesktop;
+    }
+
+    function set_platformDesktop(desktop:PlatformDesktop):PlatformDesktop {
+        return _platformDesktop = desktop;
+    }
+
+    final dragEndedObservers:SubscriberSet<(AnyDrag, App) -> Bool> = new SubscriberSet();
+
+    final endedDrags:Array<AnyDrag> = [];
+
+    /**
+     * Register a callback to be invoked when a drag is over (port addition,
+     * ADD-021): dropped (`AnyDrag.dropped`), released over nothing that
+     * takes it, or stopped (`AnyDrag.cancelled`). `AnyDrag.endWindow` and
+     * `endPosition` say where the pointer was, `desktopPosition` too for a
+     * drag that may leave its window. Called once the event that ended the
+     * drag was dispatched, so after the drop listeners.
+     */
+    public function onDragEnded(onEnded:(AnyDrag, App) -> Void):Subscription {
+        final subscriber = dragEndedObservers.insert(0, (drag, cx) -> {
+            onEnded(drag, cx);
+            return true;
+        });
+        subscriber.activate();
+        return subscriber.subscription;
+    }
+
+    function dragEnding(drag:AnyDrag):Void {
+        if (drag.ended)
+            return;
+        drag.ended = true;
+        final window = drag.sourceWindow != null ? drag.window : null;
+        drag.endWindow = window;
+        final positionWindow = window != null ? window : drag.sourceWindow;
+        if (positionWindow != null && !positionWindow.isDestroyed()) drag.endPosition = @:privateAccess positionWindow._mousePosition;
+        if (drag.mayLeaveWindow) WindowDrag.ended(drag, this);
+        if (!dragEndedObservers.hasSubscribers(0))
+            return;
+        endedDrags.push(drag);
+        // (once the drop listeners ran: they are called after the drag is cleared)
+        defer(cx -> {
+            while (endedDrags.length > 0) {
+                final ended = endedDrags.shift();
+                dragEndedObservers.retain(0, callback -> callback(ended, cx));
+            }
+        });
+        if (!isUpdating()) update(_ -> null);
+    }
 
     var _reduceMotion:Bool = false;
 
@@ -1264,9 +1349,14 @@ class App {
      * Stops active drag and clears any related effects.
      */
     public function stopActiveDrag(window:Window):Bool {
-        if (activeDrag != null) {
+        final drag = activeDrag;
+        if (drag != null) {
+            drag.cancelled = true;
             activeDrag = null;
             window.refresh();
+            // (the window that paints it is not always the one that stops it)
+            if (drag.window != null && drag.window != window && !drag.window.isDestroyed()) drag.window.refresh();
+            if (drag.sourceWindow != null && drag.sourceWindow != window && !drag.sourceWindow.isDestroyed()) drag.sourceWindow.refresh();
             return true;
         }
         return false;

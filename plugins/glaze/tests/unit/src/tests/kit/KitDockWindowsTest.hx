@@ -42,13 +42,16 @@ import glaze.kit.dock.PanelStyle;
 import glaze.kit.dock.TabGroupSkin;
 import testing.VisualTestContext;
 import tests.PlatformWindowTest.FakePlatformWindow;
+import tests.WindowDragTest.FakeDesktop;
 
 import glaze.Prelude.*;
 
 /**
  * Panels that live in several OS windows: a panel moved between the areas
  * of two windows (KIT-062), the family of windows of an area (KIT-063), the
- * drag that ends over nothing (KIT-064) and the actions (KIT-065).
+ * drag that ends over nothing (KIT-064), the actions (KIT-065), the tabs
+ * dragged from window to window and out of every window (KIT-066) and who
+ * is asked when the user closes a window (KIT-067).
  *
  * The headless backend opens no OS window: the windows of the family get a
  * fake platform window, which reports what a real one would. What needs a
@@ -87,8 +90,19 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
 
     final events:Array<String> = [];
 
+    /** The desktop the windows are on: the main one at 100,100, the others where their bounds say. */
+    var desktop:FakeDesktop;
+
+    var dragOut:Bool = true;
+
+    var canDragOut:Null<(PanelView, App) -> Bool> = null;
+
     override function setup() {
         super.setup();
+        desktop = new FakeDesktop();
+        app.platformDesktop = desktop;
+        dragOut = true;
+        canDragOut = null;
         DockDebugBounds.enabled = true;
         log.resize(0);
         panels.clear();
@@ -172,6 +186,7 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         mainCx = main.cx;
         mainArea = main.area;
         mainSkin = main.skin;
+        desktop.place(mainCx.window, 100, 100);
         family = mainCx.update((window, cx) -> mainSkin.dockWindows(mainArea, window, {
             windowOptions: (request, _) -> {
                 final bounds = request.bounds;
@@ -183,7 +198,13 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
                 fakes.push(fake);
                 return {width: 640, height: 480, autoDraw: false, active: false, bindInput: false, platformWindow: fake};
             },
-            configure: (dockWindow, _) -> labels.set(dockWindow.window.id, 'w${dockWindow.serial}'),
+            configure: (dockWindow, _) -> {
+                labels.set(dockWindow.window.id, 'w${dockWindow.serial}');
+                // (a new window opens in front of the others)
+                desktop.order.unshift(dockWindow.window);
+            },
+            dragOut: dragOut,
+            canDragOut: (panel, cx) -> canDragOut == null || canDragOut(panel, cx),
             userClose: userClose,
             returnTarget: returnTarget,
             supported: _ -> supported,
@@ -607,22 +628,11 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         log.resize(0);
         drainEvents();
 
-        // The handler of the main area keeps one panel: the window stays as it is
-        assertFalse(fakes[0].requestClose());
-        settle();
-        assertEquals('beta w1,gamma w1', asked.join(','));
-        assertEquals('beta [gamma]', centre(window.area));
-        assertEquals(1, windows.windows().length);
-        assertEquals(2, app.windows().length);
-        assertEquals('', drain());
-        assertEquals('', drainEvents());
-
-        // It lets them go: they are back in the main area, not closed
-        refuse = null;
-        asked.resize(0);
+        // Its panels go back to the main area, they are not closed: the
+        // close handler is not asked, even one that would keep a panel (KIT-067)
         assertTrue(fakes[0].requestClose());
         settle();
-        assertEquals('beta w1,gamma w1', asked.join(','));
+        assertEquals('', asked.join(','));
         assertEquals('alpha beta [gamma]', centre(mainArea));
         assertTrue(main.panel(id('beta')) != null && main.panel(id('gamma')) != null);
         assertFalse(log.join(',').indexOf('removed') != -1);
@@ -631,6 +641,7 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         assertEquals(0, windows.windows().length);
         assertEquals(1, app.windows().length);
         assertEquals('closed w1', drainEvents());
+        refuse = null;
 
         // A window that goes away without asking does not take its panels along
         final gone = toNewWindow('beta');
@@ -649,12 +660,18 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         final window = toNewWindow('beta');
         toWindow('gamma', window);
         var refuse:Null<String> = 'gamma';
-        main.setCloseHandler((panel, _, cx) -> panel.panelName(cx) != refuse);
+        final asked:Array<String> = [];
+        main.setCloseHandler((panel, window, cx) -> {
+            asked.push('${panel.panelName(cx)} ${labels.get(window.id)}');
+            return panel.panelName(cx) != refuse;
+        });
         log.resize(0);
 
         // The panel the handler lets go is closed, the other one keeps the window
         assertFalse(fakes[0].requestClose());
         settle();
+        // (panels that are really closing are asked for)
+        assertEquals('beta w1,gamma w1', asked.join(','));
         assertTrue(log.contains('beta removed w1'));
         assertEquals('[gamma]', centre(window.area));
         assertEquals(1, windows.windows().length);
@@ -809,6 +826,379 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         assertTrue(toNewWindow('beta') == null);
         assertFalse(windows.canMoveToNewWindow(id('beta'), app));
         assertEquals(1, app.windows().length);
+    }
+
+/// KIT-066
+
+    /** The bounds of the tab at `ix` of the leftmost group of `window`. */
+    function tabIn(window:Window, ix:Int):Bounds {
+        final found = DockDebugBounds.all(window, '${TabGroupSkin.TAB_SELECTOR}-$ix');
+        found.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        return found[0];
+    }
+
+    function groupOf(area:Entity<DockArea>, name:String):TabGroup {
+        final live:DockArea = area;
+        return live.groups.get(live.groupOf(id(name)).asU64()).entity.read(app);
+    }
+
+    /** A move as the system reports it: to the window the button went down in, wherever the pointer is. */
+    function systemMove(window:Window, position:Point):Void {
+        if (!glaze.WindowDrag.mouseMove(window, position, Left))
+            window.dispatchEvent(new glaze.MouseMoveEvent(position, Left, glaze.Modifiers.none()));
+    }
+
+    function systemUp(window:Window, position:Point):Void {
+        if (!glaze.WindowDrag.mouseUp(window, Left, position))
+            window.dispatchEvent(new glaze.MouseUpEvent(Left, position, glaze.Modifiers.none(), 1));
+    }
+
+    /**
+     * Press at `start` of `from` and drag to `to` of the desktop, in steps.
+     * The button stays down without `release`: `releaseAt` ends the drag.
+     */
+    function dragOnDesktop(from:Window, start:Point, to:Point, release:Bool = true):Void {
+        final origin = desktop.originOf(from);
+        from.dispatchEvent(new glaze.MouseMoveEvent(start, null, glaze.Modifiers.none()));
+        from.dispatchEvent(new glaze.MouseDownEvent(Left, start, glaze.Modifiers.none(), 1, false));
+        final fromX = origin.x + start.x;
+        final fromY = origin.y + start.y;
+        for (step in 1...9) {
+            final fraction = step / 8;
+            systemMove(from, new Point(fromX + (to.x - fromX) * fraction - origin.x, fromY + (to.y - fromY) * fraction - origin.y));
+            settle();
+        }
+        if (release) releaseAt(from, to);
+    }
+
+    function releaseAt(from:Window, to:Point):Void {
+        final origin = desktop.originOf(from);
+        systemUp(from, new Point(to.x - origin.x, to.y - origin.y));
+        settle();
+    }
+
+    /** `position` of `window` on the desktop. */
+    function onDesktop(window:Window, position:Point):Point {
+        final origin = desktop.originOf(window);
+        return new Point(origin.x + position.x, origin.y + position.y);
+    }
+
+    function testATabIsDraggedFromWindowToWindow() {
+        openFamily();
+        final windows = family.read(app);
+        final w1 = toNewWindow('beta', rect(1100, 100, 500, 300));
+        mainCx.window.viewCachingDisabled = true;
+        w1.window.viewCachingDisabled = true;
+        settle();
+        log.resize(0);
+        drainEvents();
+        assertEquals('[alpha] | [gamma]', centre(mainArea));
+        assertEquals('[beta]', centre(w1.area));
+
+        // The tab of gamma, held over the middle of the group of the other window
+        final gammaTab = DockDebugBounds.all(mainCx.window, '${TabGroupSkin.TAB_SELECTOR}-0');
+        gammaTab.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        final from = gammaTab[gammaTab.length - 1].center();
+        final betaGroup = groupOf(w1.area, 'beta');
+        dragOnDesktop(mainCx.window, from, onDesktop(w1.window, betaGroup.contentBounds.center()), false);
+        final drag = app.activeDrag;
+        assertTrue(drag != null && drag.mayLeaveWindow);
+        assertTrue(drag.window == w1.window, 'the other window has the drag');
+        // It shows where the panel would land, and the window the tab left shows nothing
+        assertTrue(groupOf(w1.area, 'beta').dropIndicator != null);
+        assertTrue(groupOf(w1.area, 'beta').dropIndicator.placement() == null);
+        assertTrue(groupOf(mainArea, 'alpha').dropIndicator == null);
+        assertTrue(groupOf(mainArea, 'gamma').dropIndicator == null);
+        // (the pointer crossed the desktop between the two windows: the window that showed the drag there is hidden)
+        assertEquals(1, desktop.dragWindows.length);
+        assertFalse(desktop.dragWindows[0].visible);
+        // Released: the panel is a tab of that group, the same view
+        final view = panels.get('gamma');
+        releaseAt(mainCx.window, onDesktop(w1.window, betaGroup.contentBounds.center()));
+        assertFalse(app.hasActiveDrag());
+        assertEquals('[alpha]', centre(mainArea));
+        assertEquals('beta [gamma]', centre(w1.area));
+        assertTrue(panels.get('gamma') == view);
+        assertTrue(log.contains('gamma added w1'));
+        assertFalse(log.join(',').indexOf('removed') != -1);
+        assertTrue(focusOf('gamma').isFocused(w1.window), 'the dropped panel has the focus of its new window');
+        assertEquals(1, windows.windows().length);
+        assertEquals('title w1 gamma', drainEvents());
+        assertTrue(desktop.dragWindows[0].window.isDestroyed());
+        assertTrue(groupOf(w1.area, 'beta').dropIndicator == null);
+        log.resize(0);
+
+        // Back to the main window, on the left edge of the group of alpha: a split
+        final alphaGroup = groupOf(mainArea, 'alpha');
+        final leftEdge = new Point(alphaGroup.contentBounds.left() + 10, alphaGroup.contentBounds.center().y);
+        dragOnDesktop(w1.window, tabIn(w1.window, 1).center(), onDesktop(mainCx.window, leftEdge), false);
+        assertTrue(app.activeDrag.window == mainCx.window);
+        assertTrue(groupOf(mainArea, 'alpha').dropIndicator != null);
+        assertTrue(groupOf(mainArea, 'alpha').dropIndicator.placement() == Placement.Left);
+        assertTrue(groupOf(w1.area, 'beta').dropIndicator == null);
+        releaseAt(w1.window, onDesktop(mainCx.window, leftEdge));
+        assertEquals('[gamma] | [alpha]', centre(mainArea));
+        assertEquals('[beta]', centre(w1.area));
+        assertTrue(log.contains('gamma added main'));
+        assertFalse(log.join(',').indexOf('removed') != -1);
+        log.resize(0);
+        drainEvents();
+
+        // The last tab of the window, dropped on a tab of the main window: it takes its place, and its window closes
+        final alphaTab = DockDebugBounds.all(mainCx.window, '${TabGroupSkin.TAB_SELECTOR}-0');
+        alphaTab.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        final onAlphaTab = onDesktop(mainCx.window, alphaTab[alphaTab.length - 1].center());
+        dragOnDesktop(w1.window, tabIn(w1.window, 0).center(), onAlphaTab);
+        assertEquals('[gamma] | [beta] alpha', centre(mainArea));
+        assertEquals(0, windows.windows().length);
+        assertEquals('closed w1', drainEvents());
+        assertTrue(log.contains('beta added main'));
+        assertFalse(log.join(',').indexOf('removed') != -1);
+        assertEquals(1, app.windows().length);
+    }
+
+    function testATabReleasedOverNoWindowGetsAWindowAtThePointer() {
+        openFamily();
+        final windows = family.read(app);
+        mainCx.window.viewCachingDisabled = true;
+        settle();
+        final main:DockArea = mainArea;
+        drainEvents();
+        log.resize(0);
+
+        // The tab of beta, held over the desktop: a small window shows it
+        final tabBounds = tab(mainCx, 1);
+        final from = tabBounds.center();
+        dragOnDesktop(mainCx.window, from, new Point(1200, 500), false);
+        final drag = app.activeDrag;
+        assertTrue(drag.window == null);
+        assertEquals(1, desktop.dragWindows.length);
+        assertTrue(desktop.dragWindows[0].visible);
+        final payload:glaze.kit.base.dock.DragPanel = drag.value;
+        final offset = payload.dragOffset();
+        assertEquals('${Math.fround(1200 - offset.x)},${Math.fround(500 - offset.y)}', '${desktop.dragWindows[0].x},${desktop.dragWindows[0].y}');
+        assertEquals(0, windows.windows().length);
+
+        // Released: a window of the family at the pointer, the tab where it was grabbed
+        releaseAt(mainCx.window, new Point(1200, 500));
+        assertFalse(app.hasActiveDrag());
+        assertTrue(desktop.dragWindows[0].window.isDestroyed());
+        assertEquals(1, windows.windows().length);
+        final w1 = windows.windows()[0];
+        assertEquals('${Math.fround(1200 - offset.x)},${Math.fround(500 - offset.y)} 640x480', show(w1.window.bounds()));
+        assertEquals('[beta]', centre(w1.area));
+        assertEquals('[alpha] | [gamma]', centre(mainArea));
+        assertTrue(log.contains('beta added w1'));
+        assertFalse(log.join(',').indexOf('removed') != -1);
+        // The area the tab left reported the end of the drag, in the coordinates of its window
+        assertEquals('drag beta main 1100,400, title w1 beta, opened w1', drainEvents());
+        w1.window.viewCachingDisabled = true;
+        settle();
+
+        // Near the corner of the display: the window is kept whole on it
+        final gammaTabs = DockDebugBounds.all(mainCx.window, '${TabGroupSkin.TAB_SELECTOR}-0');
+        gammaTabs.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        dragOnDesktop(mainCx.window, gammaTabs[gammaTabs.length - 1].center(), new Point(1900, 1000));
+        assertEquals(2, windows.windows().length);
+        final w2 = windows.windows()[1];
+        assertEquals('1280,600 640x480', show(w2.window.bounds()));
+        assertEquals('[gamma]', centre(w2.area));
+        drainEvents();
+
+        // A tab alone in its window, released over nothing: its window goes to the pointer
+        dragOnDesktop(w1.window, tabIn(w1.window, 0).center(), new Point(300, 800), false);
+        final aloneOffset = (app.activeDrag.value : glaze.kit.base.dock.DragPanel).dragOffset();
+        releaseAt(w1.window, new Point(300, 800));
+        assertEquals(2, windows.windows().length);
+        assertEquals('[beta]', centre(w1.area));
+        assertEquals('${Math.fround(300 - aloneOffset.x)},600 640x480', show(w1.window.bounds()));
+    }
+
+    function testTheApplicationRefusesAWindowForATab() {
+        canDragOut = (panel, cx) -> panel.panelName(cx) != 'beta';
+        openFamily();
+        final windows = family.read(app);
+        mainCx.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), new Point(1200, 500));
+        assertFalse(app.hasActiveDrag());
+        assertEquals(0, windows.windows().length);
+        assertEquals('[alpha] beta | [gamma]', centre(mainArea));
+        // (the end of the drag is still told)
+        assertEquals('drag beta main 1100,400', drainEvents());
+        assertEquals(1, app.windows().length);
+
+        // It still goes to another window of the family
+        final w1 = toNewWindow('gamma', rect(1100, 100, 500, 300));
+        w1.window.viewCachingDisabled = true;
+        settle();
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), onDesktop(w1.window, groupOf(w1.area, 'gamma').contentBounds.center()));
+        assertEquals('gamma [beta]', centre(w1.area));
+    }
+
+    function testATabReleasedWhereNothingChangesStaysWhereItWas() {
+        openFamily();
+        final windows = family.read(app);
+        final w1 = toNewWindow('gamma', rect(1100, 100, 500, 300));
+        mainCx.window.viewCachingDisabled = true;
+        w1.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+        log.resize(0);
+
+        // Out of the window and back over its own group
+        final from = tab(mainCx, 1).center();
+        dragOnDesktop(mainCx.window, from, new Point(1200, 700), false);
+        assertTrue(app.activeDrag.window == null);
+        assertTrue(desktop.dragWindows[0].visible);
+        final home = onDesktop(mainCx.window, groupOf(mainArea, 'alpha').contentBounds.center());
+        systemMove(mainCx.window, groupOf(mainArea, 'alpha').contentBounds.center());
+        settle();
+        assertTrue(app.activeDrag.window == mainCx.window);
+        assertFalse(desktop.dragWindows[0].visible, 'the window of the drag is hidden over a window of the app');
+        releaseAt(mainCx.window, home);
+        assertEquals('[alpha] beta', centre(mainArea));
+        assertEquals(1, windows.windows().length);
+        assertEquals('', drainEvents());
+        assertTrue(desktop.dragWindows[0].window.isDestroyed());
+
+        // Over a window of the family, where nothing takes panels (the margin around the dock of the main window)
+        dragOnDesktop(w1.window, tabIn(w1.window, 0).center(), onDesktop(mainCx.window, new Point(450, 15)));
+        assertEquals(1, windows.windows().length);
+        assertEquals('[gamma]', centre(w1.area));
+        assertEquals('[alpha] beta', centre(mainArea));
+        assertEquals('', log.join(','));
+
+        // Over a window of the application that is not of the family: as over none
+        final strangerFake = new FakePlatformWindow(300, 200, 1);
+        strangerFake.x = 200;
+        strangerFake.y = 800;
+        final stranger = Window.open(app, {width: 300, height: 200, autoDraw: false, active: false, bindInput: false, platformWindow: strangerFake},
+            (_, cx:App) -> (cx.newEntity((_:Context<testing.InteractionScript.ScriptView>) -> new testing.InteractionScript.ScriptView((_, _) -> div().sizeFull())) : glaze.AnyView));
+        desktop.order.unshift(stranger);
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), new Point(300, 900));
+        assertEquals(2, windows.windows().length);
+        assertEquals('[beta]', centre(windows.windows()[1].area));
+        stranger.destroy();
+    }
+
+    function testAStoppedTabDragShowsNoPlaceToLand() {
+        openFamily();
+        final windows = family.read(app);
+        final w1 = toNewWindow('gamma', rect(1100, 100, 500, 300));
+        mainCx.window.viewCachingDisabled = true;
+        w1.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+
+        final over = onDesktop(w1.window, groupOf(w1.area, 'gamma').contentBounds.center());
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), over, false);
+        assertTrue(groupOf(w1.area, 'gamma').dropIndicator != null);
+        app.update(cx -> cx.stopActiveDrag(mainCx.window));
+        settle();
+        assertFalse(app.hasActiveDrag());
+        assertTrue(groupOf(w1.area, 'gamma').dropIndicator == null);
+        releaseAt(mainCx.window, over);
+        assertEquals('[gamma]', centre(w1.area));
+        assertEquals('[alpha] beta', centre(mainArea));
+        assertEquals(1, windows.windows().length);
+        assertEquals('', drainEvents());
+
+        // Stopped over no window: the window of the drag is gone, no window is opened
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), new Point(1200, 700), false);
+        final shown = desktop.dragWindows[desktop.dragWindows.length - 1];
+        assertTrue(shown.visible && !shown.window.isDestroyed());
+        app.update(cx -> cx.stopActiveDrag(mainCx.window));
+        settle();
+        releaseAt(mainCx.window, new Point(1200, 700));
+        assertTrue(shown.window.isDestroyed());
+        assertEquals(1, windows.windows().length);
+        assertEquals(2, app.windows().length);
+        assertEquals('', drainEvents());
+    }
+
+    function testTabsStayInTheirWindowWhenTheFamilySaysSo() {
+        dragOut = false;
+        openFamily();
+        final windows = family.read(app);
+        final w1 = toNewWindow('gamma', rect(1100, 100, 500, 300));
+        mainCx.window.viewCachingDisabled = true;
+        w1.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+
+        final over = onDesktop(w1.window, groupOf(w1.area, 'gamma').contentBounds.center());
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), over, false);
+        assertFalse(app.activeDrag.mayLeaveWindow);
+        assertTrue(app.activeDrag.window == mainCx.window);
+        assertTrue(groupOf(w1.area, 'gamma').dropIndicator == null);
+        releaseAt(mainCx.window, over);
+        assertEquals('[gamma]', centre(w1.area));
+        assertEquals('[alpha] beta', centre(mainArea));
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), new Point(1200, 700));
+        assertEquals(0, desktop.dragWindows.length);
+        assertEquals(1, windows.windows().length);
+        assertEquals('[alpha] beta', centre(mainArea));
+    }
+
+    function testWhereTheDesktopTellsNothingATabReleasedOutsideGetsAWindowWhereTheSystemPutsIt() {
+        // (Wayland: neither the pointer nor the windows are placed on the desktop)
+        desktop.supported = false;
+        openFamily();
+        final windows = family.read(app);
+        mainCx.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+
+        // Released inside the window, over nothing that takes panels: reported, and nothing more
+        drag(mainCx, tab(mainCx, 1).center(), new Point(450, 15));
+        assertEquals('drag beta main 450,15', drainEvents());
+        assertEquals(0, windows.windows().length);
+
+        // Released outside of the window: the system still gave the release to it
+        drag(mainCx, tab(mainCx, 1).center(), new Point(450, 700));
+        assertEquals(0, desktop.dragWindows.length, 'no window shows the drag outside');
+        assertEquals(1, windows.windows().length);
+        assertEquals('[beta]', centre(windows.windows()[0].area));
+        // (no bounds: the size the family gives its windows, where the system puts it)
+        assertEquals('0,0 640x480', show(windows.windows()[0].window.bounds()));
+        assertEquals('drag beta main 450,700, title w1 beta, opened w1', drainEvents());
+
+        // A panel the application refuses stays
+        canDragOut = (panel, cx) -> panel.panelName(cx) != 'gamma';
+        final gammaTabs = DockDebugBounds.all(mainCx.window, '${TabGroupSkin.TAB_SELECTOR}-0');
+        gammaTabs.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        drag(mainCx, gammaTabs[gammaTabs.length - 1].center(), new Point(450, 700));
+        assertEquals(1, windows.windows().length);
+    }
+
+    function testAnAreaOutsideTheFamilyTakesNoTabOfIt() {
+        openFamily();
+        mainCx.window.viewCachingDisabled = true;
+        settle();
+        // Another dock of the application, in a window of its own
+        final other = areaWindow('other', (area, _, window, cx) -> area.update(cx, (area, acx) -> {
+            area.setCenter(DockLayout.tabs().panelView(make('delta'), cx), window, acx);
+        }));
+        other.cx.window.viewCachingDisabled = true;
+        desktop.place(other.cx.window, 1100, 100);
+        desktop.order.remove(other.cx.window);
+        desktop.order.unshift(other.cx.window);
+        settle();
+        drainEvents();
+        final windows = family.read(app);
+        final deltaGroup = groupOf(other.area, 'delta');
+        final over = onDesktop(other.cx.window, deltaGroup.contentBounds.center());
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), over, false);
+        assertTrue(app.activeDrag.window == other.cx.window);
+        assertTrue(groupOf(other.area, 'delta').dropIndicator == null, 'no place to land is shown');
+        releaseAt(mainCx.window, over);
+        // As over no window: the tab gets a window of its own
+        assertEquals('[delta]', centre(other.area));
+        assertEquals(1, windows.windows().length);
+        assertEquals('[beta]', centre(windows.windows()[0].area));
     }
 
 /// KIT-064

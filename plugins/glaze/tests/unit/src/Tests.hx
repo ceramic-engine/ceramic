@@ -63,6 +63,7 @@ class Tests {
         runner.add(new tests.WindowScaleFactorTest());
         runner.add(new tests.WindowZoomTest());
         runner.add(new tests.PlatformWindowTest());
+        runner.add(new tests.WindowDragTest());
         runner.add(new tests.PlatformOperationsTest());
         runner.add(new tests.WindowDragRegionsTest());
         runner.add(new tests.ElementTransformTest());

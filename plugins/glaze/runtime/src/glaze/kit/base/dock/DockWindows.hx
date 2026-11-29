@@ -68,6 +68,8 @@ class DockWindows extends Model {
 
     var closedSubscription:Null<Subscription> = null;
 
+    var dragSubscription:Null<Subscription> = null;
+
     /**
      * `main` is the area of the main window of the application,
      * `mainWindow` the window it is drawn in. Create it with
@@ -101,6 +103,9 @@ class DockWindows extends Model {
         focus.activate();
         final focusSubscription = focus.subscription;
         closedSubscription = cx.app.onWindowClosed(cx -> weak.tryUpdate(cx, (windows, cx) -> windows.windowsClosed(cx)));
+        // The tabs of the family go from window to window (KIT-066)
+        join(main, mainWindow);
+        dragSubscription = cx.app.onDragEnded((drag, cx) -> weak.tryUpdate(cx, (windows, cx) -> windows.dragEnded(drag, cx)));
         // The family does not outlive its main area
         cx.observeRelease(main, (windows, _, cx) -> {
             for (member in windows.members.copy()) windows.letGo(member, true, cx);
@@ -109,6 +114,9 @@ class DockWindows extends Model {
             focusSubscription.dispose();
             if (windows.closedSubscription != null) windows.closedSubscription.dispose();
             windows.closedSubscription = null;
+            if (windows.dragSubscription != null) windows.dragSubscription.dispose();
+            windows.dragSubscription = null;
+            if (!(main : DockArea).destroyed) (main : DockArea).setFamily(null, null, false);
             for (member in windows.members.copy()) windows.letGo(member, true, null);
         });
     }
@@ -281,8 +289,8 @@ class DockWindows extends Model {
     /**
      * Close a window of the family as the user would: its panels go back
      * to the main window or are closed, as `DockWindowsOptions.userClose`
-     * says, once the close handler of the main area let each of them go.
-     * Answers whether the window closes.
+     * says. Panels that are closed are asked for through the close handler
+     * of the main area first. Answers whether the window closes.
      */
     public function closeWindow(window:DockWindow, cx:Context<DockWindows>):Bool {
         if (!members.contains(window)) return false;
@@ -428,6 +436,7 @@ class DockWindows extends Model {
         // What closes a panel in the main area closes it here
         final mainArea = mainValue;
         area.read(app).setCloseHandler((view, window, cx) -> mainArea.read(cx).asksToClose(view, window, cx));
+        join(area, window);
         if (options.configure != null) options.configure(opened, app);
 
         final weak = self;
@@ -494,24 +503,26 @@ class DockWindows extends Model {
     }
 
     /**
-     * The user asks the OS window of `member` to close. Each panel is
-     * asked for through the close handler of the main area first.
+     * The user asks the OS window of `member` to close. The panels that
+     * are going to be closed (`ClosePanels`) are asked for through the close
+     * handler of the main area first; panels that go back to the main
+     * window are not closing, and nobody is asked (KIT-067).
      */
     function userCloses(member:DockWindow, cx:Context<DockWindows>):Bool {
         final app = cx.app;
         final ids = member.area.read(app).panelIds();
-        final refused:Array<PanelId> = [];
-        for (id in ids) {
-            final view = member.area.read(app).panel(id);
-            if (view != null && !mainValue.read(app).asksToClose(view, member.window, app)) refused.push(id);
-        }
 
         switch options.userClose {
             case MoveToMain:
-                // One panel that stays keeps the window as it is
-                if (refused.length > 0) return false;
+                // Nothing is closed: nobody is asked (KIT-067)
                 for (id in ids) returnToMain(member, id, cx);
             case ClosePanels:
+                // Each panel is asked for through the close handler of the main area first
+                final refused:Array<PanelId> = [];
+                for (id in ids) {
+                    final view = member.area.read(app).panel(id);
+                    if (view != null && !mainValue.read(app).asksToClose(view, member.window, app)) refused.push(id);
+                }
                 for (id in ids) {
                     if (refused.contains(id)) continue;
                     member.area.update(cx, (area, acx) -> area.closePanel(id, member.window, acx));
@@ -608,6 +619,123 @@ class DockWindows extends Model {
      */
     public function activePanel(cx:App):Null<PanelView> {
         return activeArea().read(cx).activePanel(activeWindow(), cx);
+    }
+
+/// Tabs dragged from window to window, and out of every window (KIT-066)
+
+    /** Make `area`, drawn in `window`, one of the family: its groups take the panels of the others, and its tabs may leave their window. */
+    function join(area:Entity<DockArea>, window:Window):Void {
+        final weak = self;
+        final live:DockArea = area;
+        live.setFamily(
+            (panel, cx) -> {
+                final windows = weak.upgrade();
+                return windows != null ? (windows : DockWindows).panel(panel, cx) : null;
+            },
+            (panel, target, _, cx) -> cx.defer(cx -> weak.tryUpdate(cx, (windows, wcx) -> {
+                // (outside the update of the area that was told of the drop)
+                if (windows.movePanel(panel, area, target, wcx)) {
+                    final view = windows.panel(panel, wcx.app);
+                    final window = windows.windowOfArea(area);
+                    if (view != null && window != null) view.focusHandle(wcx.app).focus(window, wcx.app);
+                    wcx.emit(DockWindowsEvent.LayoutChanged);
+                }
+            })),
+            options.dragOut);
+    }
+
+    /** The area of the family whose entity id is `key`, or null. */
+    function areaOfKey(key:Int):Null<Entity<DockArea>> {
+        for (area in areas()) if (area.entityId() == key) return area;
+        return null;
+    }
+
+    /**
+     * A drag of the application is over (`App.onDragEnded`). For the tab of
+     * an area of the family: the groups stop showing where it would land,
+     * and a tab released over no window of the application, or over one
+     * that takes no panel there and is not of the family, gets a window of
+     * its own at the pointer.
+     */
+    function dragEnded(any:glaze.AnyDrag, cx:Context<DockWindows>):Void {
+        final value:Dynamic = any.value;
+        if (!Std.isOfType(value, DragPanel)) return;
+        final drag:DragPanel = value;
+        final source = areaOfKey(drag.sourceArea());
+        if (source == null) return;
+        final app = cx.app;
+        if (any.cancelled) {
+            for (area in areas()) (area : DockArea).clearDropIndicators(app);
+            return;
+        }
+        // (a group that took it, or a drop target of the application, marked the panel as dropped)
+        if (drag.wasDropped() || !any.mayLeaveWindow) return;
+        final pointer = any.desktopPosition;
+        final sourceWindow = windowOfArea(source);
+        if (sourceWindow == null) return;
+        final panel = drag.panel();
+        final view = (source : DockArea).panel(panel);
+        if (view == null) return;
+        final desktop = app.platformDesktop;
+        final weak = self;
+        if (pointer == null) {
+            // The platform does not tell where the pointer is on the desktop (Wayland): the drag stayed in
+            // its window. Released outside of it, the tab gets a window where the system puts it.
+            final at = any.endPosition;
+            if (desktop.supportsPositions() || any.endWindow != sourceWindow || at == null) return;
+            final size = sourceWindow.viewportSize();
+            if (at.x >= 0 && at.y >= 0 && at.x < size.width && at.y < size.height) return;
+            if (!options.dragOut || !canOpenWindows(app)) return;
+            if (options.canDragOut != null && !options.canDragOut(view, app)) return;
+            app.defer(cx -> weak.tryUpdate(cx, (windows, wcx) -> windows.moveToNewWindow(panel, null, wcx)));
+            return;
+        }
+        final over = any.endWindow;
+        // A window of the family took nothing: the panel stays where it is
+        if (over != null && (over == mainWindowValue || dockWindowOf(over) != null)) return;
+
+        // No window painted the preview, which is what tells the area (`DragEndTracker`)
+        if (!drag.endReported()) {
+            drag.markEndReported();
+            final position = desktop.fromDesktop(sourceWindow, pointer);
+            if (position != null) source.update(cx, (area, acx) -> area.reportDragEnded(drag, position, acx));
+        }
+        if (!options.dragOut || !canOpenWindows(app)) return;
+        if (options.canDragOut != null && !options.canDragOut(view, app)) return;
+
+        final bounds = dragOutBounds(drag, view, pointer, desktop.desktopScale(sourceWindow), app);
+        // (once the event that ended the drag is done with)
+        app.defer(cx -> weak.tryUpdate(cx, (windows, wcx) -> windows.moveToNewWindow(panel, bounds, wcx)));
+    }
+
+    /**
+     * Where the window of a tab released at `pointer` of the desktop goes:
+     * the tab under the pointer as it was grabbed, the window whole on the
+     * display the pointer is on.
+     */
+    function dragOutBounds(drag:DragPanel, view:PanelView, pointer:Point, scale:Float, cx:App):Bounds {
+        final offset = drag.dragOffset();
+        final tab = options.dragOutTabOrigin;
+        final size = options.dragOutSize != null ? options.dragOutSize(view, cx) : null;
+        final width = size != null ? size.width : options.defaultWidth;
+        final height = size != null ? size.height : options.defaultHeight;
+        var x = pointer.x - (offset.x + tab.x) * scale;
+        var y = pointer.y - (offset.y + tab.y) * scale;
+        // The display the pointer is on, the first one when it is on none
+        var display:Null<Bounds> = null;
+        for (candidate in displaysOf(cx)) {
+            if (display == null) display = candidate.bounds;
+            if (candidate.bounds.contains(pointer)) {
+                display = candidate.bounds;
+                break;
+            }
+        }
+        if (display != null) {
+            // (the size of the window is in its own units, the desktop may count in pixels)
+            x = Math.max(display.left(), Math.min(x, display.right() - width * scale));
+            y = Math.max(display.top(), Math.min(y, display.bottom() - height * scale));
+        }
+        return new Bounds(new Point(Math.fround(x), Math.fround(y)), new Size(width, height));
     }
 
 /// Where a drop would land (KIT-064)

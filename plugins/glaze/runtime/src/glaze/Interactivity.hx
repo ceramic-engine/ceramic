@@ -132,6 +132,9 @@ class DragListener {
 
     public final render:(Dynamic, Point, Window, App) -> AnyView;
 
+    /** The drag may leave its window (`Interactivity.dragAcrossWindows`, port addition, ADD-021) */
+    public var mayLeaveWindow:Bool = false;
+
     public function new(value:Dynamic, render:(Dynamic, Point, Window, App) -> AnyView) {
         this.value = value;
         this.render = render;
@@ -786,6 +789,23 @@ class Interactivity {
      */
     public function onDrag<T>(value:T, constructor:(T, Point, Window, App) -> AnyView):Void {
         dragListener = new DragListener(value, (value, offset, window, cx) -> constructor(cast value, offset, window, cx));
+        dragListener.mayLeaveWindow = dragLeavesWindow;
+    }
+
+    /** Whether the drag of `onDrag` may leave its window (`dragAcrossWindows`) */
+    public var dragLeavesWindow:Bool = false;
+
+    /**
+     * The drag this element starts (`onDrag`) may leave its window (port
+     * addition, ADD-021): over another window of the app, that window gets
+     * the moves of the drag and its drop, as if the drag had started in it;
+     * over no window, the view of the drag follows the pointer in a small OS
+     * window. Where the platform does not tell where windows are (Wayland,
+     * a browser, mobile), the drag stays in its window as any other.
+     */
+    public function dragAcrossWindows(enabled:Bool = true):Void {
+        dragLeavesWindow = enabled;
+        if (dragListener != null) dragListener.mayLeaveWindow = enabled;
     }
 
     /**
@@ -1450,6 +1470,7 @@ class Interactivity {
                             }
 
                             if (canDrop) {
+                                drag.dropped = true;
                                 entry.listener(drag.value, window, cx);
                                 window.refresh();
                                 cx.stopPropagation();
@@ -1844,7 +1865,7 @@ class Interactivity {
         if (key & STYLE_HOVER != 0) style.refine(hoverStyle);
 
         if (drag != null) {
-            cx.activeDrag = null;
+            cx.swapActiveDrag(null);
             var canDrop = true;
             if (canDropPredicate != null) {
                 canDrop = canDropPredicate(drag.value, window, cx);
@@ -1872,7 +1893,7 @@ class Interactivity {
             else {
                 style.optionMask &= ~StyleRefinement.MOUSE_CURSOR;
             }
-            cx.activeDrag = drag;
+            cx.swapActiveDrag(drag);
         }
 
         if (key & STYLE_GROUP_ACTIVE != 0) style.refine(groupActiveStyle.style);
@@ -2282,8 +2303,15 @@ private class ClickMouseMoveEntry extends glaze.Window.MouseListenerEntry {
             state.dragListenerLeft = null;
             state.clickedState.reset();
             final cursorOffset = event.position.sub(state.hitbox.origin);
-            final drag = listener.render(listener.value, cursorOffset, window, cx);
-            cx.activeDrag = new AnyDrag(drag, listener.value, cursorOffset, state.dragCursorStyle);
+            final view = listener.render(listener.value, cursorOffset, window, cx);
+            final drag = new AnyDrag(view, listener.value, cursorOffset, state.dragCursorStyle);
+            // (port addition, ADD-021)
+            drag.sourceWindow = window;
+            drag.window = window;
+            final value:Dynamic = listener.value;
+            drag.mayLeaveWindow = listener.mayLeaveWindow
+                || (Std.isOfType(value, WindowLeavingDrag) && (value : WindowLeavingDrag).dragMayLeaveWindow());
+            cx.activeDrag = drag;
             state.pendingMouseDown.value = null;
             window.refresh();
             cx.stopPropagation();

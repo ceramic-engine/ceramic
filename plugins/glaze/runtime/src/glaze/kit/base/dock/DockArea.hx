@@ -225,8 +225,51 @@ class DockArea extends Model implements Render {
     /** Whether `panel` may be moved into `placement` (KIT-050). */
     public function allowsPanel(panel:PanelId, placement:DockPlacement, cx:App):Bool {
         if (dropPolicy == null) return true;
-        final view = this.panel(panel);
+        var view = this.panel(panel);
+        // The panel of another area of the family (KIT-066)
+        if (view == null && familyPanel != null) view = familyPanel(panel, cx);
         return view == null || dropPolicy(view, placement, cx);
+    }
+
+/// Port additions: an area among those of a family of windows (KIT-066).
+
+    /** The view of a panel another area of the family holds, or null */
+    var familyPanel:Null<(PanelId, App) -> Null<PanelView>> = null;
+
+    /** A panel of another area of the family was dropped at `target` of this one, drawn in the given window */
+    var familyDrop:Null<(PanelId, InsertTarget, Window, App) -> Void> = null;
+
+    var tabsLeaveWindow:Bool = false;
+
+    /**
+     * Make the area one of a family (port addition, KIT-066): `panelOf`
+     * finds the view of a panel another area of the family holds, `onDrop`
+     * is told when such a panel is dropped on a group of this area, and
+     * `tabsLeaveWindow` lets the drag of a tab leave the window
+     * (`glaze.AnyDrag.mayLeaveWindow`). `DockWindows` calls it for its
+     * areas; nulls and false take the area out.
+     */
+    @:allow(glaze.kit.base.dock, tests)
+    function setFamily(panelOf:Null<(PanelId, App) -> Null<PanelView>>, onDrop:Null<(PanelId, InsertTarget, Window, App) -> Void>,
+            tabsLeaveWindow:Bool):Void {
+        familyPanel = panelOf;
+        familyDrop = onDrop;
+        this.tabsLeaveWindow = tabsLeaveWindow;
+    }
+
+    /** Whether the drag of a tab of this area may leave its window (KIT-066). */
+    public inline function tabDragsLeaveWindow():Bool {
+        return tabsLeaveWindow;
+    }
+
+    /**
+     * Take away the place a dragged panel would land that a group still
+     * shows (port addition, KIT-066): a drag that is stopped tells no group.
+     */
+    public function clearDropIndicators(cx:App):Void {
+        for (key in [for (key in groups.keys()) key]) {
+            groups.get(key).entity.update(cx, (group, gcx) -> group.clearDropIndicator(gcx));
+        }
     }
 
     /** Whether `panel` may be moved into the group at `node` (KIT-050). */
@@ -1256,7 +1299,22 @@ class DockArea extends Model implements Render {
             final live:DockArea = upgraded;
             return live.acceptsPanelAt(panel, node, app);
         };
-        final entity = cx.newEntity((gcx:Context<TabGroup>) -> new TabGroup(node, window, gcx).withRenderer(tabGroupRenderer).withAcceptance(accepts));
+        // And what it takes from the other areas of a family (KIT-066)
+        final takesForeign = (panel:PanelId, app:App) -> {
+            final upgraded = area.upgrade();
+            if (upgraded == null) return false;
+            final live:DockArea = upgraded;
+            return live.familyPanel != null && live.familyDrop != null && live.familyPanel(panel, app) != null;
+        };
+        final leaves = () -> {
+            final upgraded = area.upgrade();
+            if (upgraded == null) return false;
+            final live:DockArea = upgraded;
+            return live.tabsLeaveWindow;
+        };
+        final areaKey = cx.entityId();
+        final entity = cx.newEntity((gcx:Context<TabGroup>) -> new TabGroup(node, window, gcx).withRenderer(tabGroupRenderer).withAcceptance(accepts)
+            .withArea(areaKey, takesForeign, leaves));
         final subscription = cx.subscribeIn(entity, TabGroupEvent, window, (area, group, event, window, cx) -> area.onTabGroupEvent(group, event, window, cx));
         groups.set(node.asU64(), new CachedGroup(entity, subscription));
         return entity;
@@ -1317,6 +1375,11 @@ class DockArea extends Model implements Render {
     function onTabGroupEvent(group:Entity<TabGroup>, event:TabGroupEvent, window:Window, cx:Context<DockArea>):Void {
         switch event {
             case Drop(panel, _, target):
+                if (this.panel(panel) == null && familyDrop != null) {
+                    // A panel of another area of the family (KIT-066)
+                    familyDrop(panel, target, window, cx.app);
+                    return;
+                }
                 movePanel(panel, target, window, cx);
             case DragDrop(item, target):
                 cx.emit(DockEvent.DragDrop(item.clone(), target));

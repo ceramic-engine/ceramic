@@ -17,7 +17,7 @@ import glaze.Size;
  * (`Rc<Cell<..>>`); `clone()` does the same. Rust also renders the value
  * itself as the drag view; here `DragPanelView` is that view.
  */
-class DragPanel {
+class DragPanel implements glaze.WindowLeavingDrag {
 
     static var NEXT_DRAG_SESSION_ID:Int = 1;
 
@@ -100,6 +100,31 @@ class DragPanel {
         cells.dropped = true;
     }
 
+    /**
+     * The entity id of the dock area the panel was dragged out of, or 0
+     * when it is not known (port addition, KIT-066): a `NodeId` names a
+     * group within one area only, and a drag may go to another area.
+     */
+    public inline function sourceArea():Int {
+        return cells.sourceArea;
+    }
+
+    /**
+     * Whether the drag may leave its window (port addition, KIT-066): the
+     * area the panel is dragged out of is one of a family of windows
+     * (`DockWindows`). `glaze.WindowLeavingDrag`.
+     */
+    public function dragMayLeaveWindow():Bool {
+        return cells.leavesWindow;
+    }
+
+    /** Says where the drag comes from (KIT-066). Called by the group that makes the drag. */
+    @:allow(glaze.kit.base.dock, tests)
+    inline function setOrigin(sourceArea:Int, leavesWindow:Bool):Void {
+        cells.sourceArea = sourceArea;
+        cells.leavesWindow = leavesWindow;
+    }
+
     @:allow(glaze.kit.base.dock)
     inline function endReported():Bool {
         return cells.endReported;
@@ -121,6 +146,10 @@ private class DragPanelCells {
     public var dropped:Bool = false;
 
     public var endReported:Bool = false;
+
+    public var sourceArea:Int = 0;
+
+    public var leavesWindow:Bool = false;
 
     public function new() {}
 
