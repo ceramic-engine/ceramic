@@ -211,6 +211,7 @@ class Tests {
         runner.add(new tests.kit.KitInputAdditionsTest());
         runner.add(new tests.kit.KitTooltipAdditionsTest());
         runner.add(new tests.kit.KitDockAdditionsTest());
+        runner.add(new tests.kit.KitDockWindowsTest());
         runner.add(new tests.kit.NumberExpressionTest());
         runner.add(new tests.kit.KitValueControlsAdditionsTest());
         // gpui-kit (wave 7: resizable panels)

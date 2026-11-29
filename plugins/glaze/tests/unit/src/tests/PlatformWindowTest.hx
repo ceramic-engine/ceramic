@@ -52,6 +52,7 @@ class PlatformWindowTest extends TestCase {
     }
 
     override function teardown() {
+        Window.setScope(null, null);
         for (window in windows) {
             if (!window.isDestroyed()) window.destroy();
         }
@@ -83,6 +84,85 @@ class PlatformWindowTest extends TestCase {
     }
 
 /// Opening
+
+    /**
+     * Port addition (ADD-020): an app is told which window the code that
+     * runs belongs to, around what each window draws, dispatches, defers
+     * and is destroyed with, and the calls nest.
+     */
+    function testTheScopeOfAWindowIsEnteredAroundWhatItRuns() {
+        final entered:Array<Window> = [];
+        var current:Null<Window> = null;
+        Window.setScope(window -> {
+            final previous = current;
+            current = window;
+            entered.push(window);
+            return previous;
+        }, (window, previous) -> {
+            current = previous;
+        });
+        final seen:Array<Null<Window>> = [];
+        final a = open((window, _) -> {
+            seen.push(current);
+            return div().size(px(20));
+        });
+        final b = open((window, _) -> {
+            seen.push(current);
+            return div().size(px(20)).onMouseDown(glaze.MouseButton.Left, (_, _, _) -> seen.push(current));
+        });
+        assertTrue(seen[0] == a, 'a window is the scope while it draws');
+        assertTrue(seen[1] == b);
+        assertNull(current, 'no scope once the draw is over');
+        assertTrue(entered.length >= 2);
+
+        // Nested: another window draws while this one runs a callback, and this one is the scope again afterwards
+        seen.resize(0);
+        app.update(cx -> a.defer(cx, (_, _) -> {
+            seen.push(current);
+            b.refresh();
+            b.draw();
+            seen.push(current);
+        }));
+        assertEquals(3, seen.length);
+        assertTrue(seen[0] == a);
+        assertTrue(seen[1] == b);
+        assertTrue(seen[2] == a, 'the scope that was replaced is restored');
+        assertNull(current);
+
+        // An event, and what a window defers
+        seen.resize(0);
+        b.dispatchEvent(new glaze.MouseDownEvent(glaze.MouseButton.Left, new Point(5, 5), glaze.Modifiers.none(), 1, false), app);
+        assertEquals(1, seen.length);
+        assertTrue(seen[0] == b);
+        app.update(cx -> a.defer(cx, (_, _) -> seen.push(current)));
+        assertTrue(seen[1] == a);
+        a.onNextFrame((_, _) -> seen.push(current));
+        a.runNextFrameCallbacks();
+        assertTrue(seen[2] == a);
+        assertTrue(a.inScope(() -> current) == a);
+        assertNull(current);
+
+        // What throws leaves the scope too
+        var raised = false;
+        try {
+            a.inScope(() -> {
+                if (!raised) throw 'failed';
+                return null;
+            });
+        }
+        catch (e:Dynamic) {
+            raised = true;
+        }
+        assertTrue(raised);
+        assertNull(current);
+
+        // Nothing is called without a scope
+        Window.setScope(null, null);
+        final count = entered.length;
+        a.refresh();
+        app.update(_ -> a.draw());
+        assertEquals(count, entered.length);
+    }
 
     function testAnOsWindowCannotBeOpenedHere() {
         // The headless backend opens no window: the app can tell before asking

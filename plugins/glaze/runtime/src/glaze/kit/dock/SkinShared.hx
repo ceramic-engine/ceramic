@@ -71,6 +71,48 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** A click of the middle button on the tab of a panel that can be closed closes it (KIT-061). */
     @observe var closeOnMiddleClick:Bool = false;
 
+    /**
+     * The shared states that take the settings of this one: those of the
+     * areas of the other windows of the family (KIT-063).
+     */
+    final followers:Array<SkinShared> = [];
+
+    /** The family of windows the area belongs to, or null (KIT-063). */
+    var windows:Null<WeakEntity<glaze.kit.base.dock.DockWindows>> = null;
+
+    /**
+     * Take the settings of `other`: everything an application sets through
+     * `DockSkin`, and nothing of what belongs to one area (which group has
+     * the focus, which dock is being resized). A setting added to the skin
+     * is added here.
+     */
+    function takeSettings(other:SkinShared):Void {
+        panelStyleValue = other.panelStyleValue;
+        toggleButtonVisible = other.toggleButtonVisible;
+        closeButtonVisible = other.closeButtonVisible;
+        activeTabAccent = other.activeTabAccent;
+        activeTabAccentWidth = other.activeTabAccentWidth;
+        closeButtonOnHover = other.closeButtonOnHover;
+        centerTabsAlways = other.centerTabsAlways;
+        unfocusedTabForeground = other.unfocusedTabForeground;
+        dividerTopInset = other.dividerTopInset;
+        closeButtonOnLoneTab = other.closeButtonOnLoneTab;
+        toolbarSeparator = other.toolbarSeparator;
+        tabMenu = other.tabMenu;
+        closeOnMiddleClick = other.closeOnMiddleClick;
+        emptyCenter = other.emptyCenter;
+        windows = other.windows;
+    }
+
+    /** The live family of windows, or null. */
+    function liveWindows():Null<glaze.kit.base.dock.DockWindows> {
+        if (windows == null) return null;
+        final upgraded = windows.upgrade();
+        if (upgraded == null) return null;
+        final live:glaze.kit.base.dock.DockWindows = upgraded;
+        return live;
+    }
+
     /** The region the group at `node` is in, or null. */
     function placementOfNode(node:glaze.kit.base.dock.NodeId):Null<DockPlacement> {
         final area = liveArea();
@@ -150,6 +192,17 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
      */
     function notify(cx:App):Void {
         areaValue.tryUpdate(cx, (_, cx) -> cx.notify());
+        // The areas of the other windows of the family draw as this one (KIT-063)
+        var ix = followers.length - 1;
+        while (ix >= 0) {
+            final follower = followers[ix];
+            if (follower.areaValue.upgrade() == null) followers.splice(ix, 1);
+            else {
+                follower.takeSettings(this);
+                follower.notify(cx);
+            }
+            ix--;
+        }
     }
 
 }

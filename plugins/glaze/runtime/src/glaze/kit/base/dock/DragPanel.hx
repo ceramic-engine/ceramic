@@ -83,6 +83,33 @@ class DragPanel {
         return dragSessionIdValue;
     }
 
+    /**
+     * Whether something that takes panels got this one when the button was
+     * released (port addition, KIT-064). A tab group marks it, whether or
+     * not the drop moved the panel. Shared by the clones, like the offset.
+     */
+    public inline function wasDropped():Bool {
+        return cells.dropped;
+    }
+
+    /**
+     * Say the drag ended on something that takes panels (KIT-064). For a
+     * drop target of the application's own, outside the dock.
+     */
+    public inline function markDropped():Void {
+        cells.dropped = true;
+    }
+
+    @:allow(glaze.kit.base.dock)
+    inline function endReported():Bool {
+        return cells.endReported;
+    }
+
+    @:allow(glaze.kit.base.dock)
+    inline function markEndReported():Void {
+        cells.endReported = true;
+    }
+
 }
 
 private class DragPanelCells {
@@ -90,6 +117,10 @@ private class DragPanelCells {
     public var dragOffset:Point = new Point(0, 0);
 
     public var previewSize:Size = new Size(0, 0);
+
+    public var dropped:Bool = false;
+
+    public var endReported:Bool = false;
 
     public function new() {}
 

@@ -280,12 +280,12 @@ class TabGroupSkin extends TabGroupRendererBase {
      * The drag listener of a tab or of the one-panel title: the styled
      * preview, and the offset and size base reads for the placeholder.
      */
-    static function dragPreview(panel:glaze.kit.base.dock.PanelView):(DragPanel, Point, Window, App) -> AnyView {
+    static function dragPreview(panel:glaze.kit.base.dock.PanelView, ?area:glaze.WeakEntity<glaze.kit.base.dock.DockArea>):(DragPanel, Point, Window, App) -> AnyView {
         return (drag, offset, _, cx) -> {
             cx.stopPropagation();
             drag.setDragOffset(offset);
             drag.setPreviewSize(DRAG_PREVIEW_SIZE);
-            return (cx.newEntity((_:Context<DragPanelPreview>) -> new DragPanelPreview(panel)) : AnyView);
+            return (cx.newEntity((_:Context<DragPanelPreview>) -> new DragPanelPreview(panel, drag, area)) : AnyView);
         };
     }
 
@@ -328,7 +328,7 @@ class TabGroupSkin extends TabGroupRendererBase {
             .textEllipsis()
             .whitespaceNowrap()
             .child(DragPanelPreview.panelTitle(panel, window, cx));
-        if (drag != null) title.onDrag(drag, dragPreview(panel));
+        if (drag != null) title.onDrag(drag, dragPreview(panel, shared.area()));
         bar.child(title);
         final suffix = handle != null ? handle.titleSuffix(window, cx) : null;
         if (suffix != null) bar.child(suffix);
@@ -507,7 +507,7 @@ class TabGroupSkin extends TabGroupRendererBase {
             // A collapsed group is a strip of tabs with no content, so there is
             // nothing to rearrange in it.
             if (!collapsed) {
-                if (drag != null) tab.onDrag(drag, dragPreview(panel));
+                if (drag != null) tab.onDrag(drag, dragPreview(panel, shared.area()));
                 if (droppable) {
                     tab.dragOver(DragPanel, (style, _, _, cx) -> style
                         .roundedLNone()
@@ -594,8 +594,16 @@ class TabGroupSkin extends TabGroupRendererBase {
             }
         }
 
+        // The actions that move the displayed panel between the windows of a family (KIT-065),
+        // answered only where they would do something
+        final windows = shared.windows;
+        final family = shared.liveWindows();
+        final shownId = shown != null ? shown.panelId(cx) : null;
+        final toNewWindow = family != null && shownId != null && !group.isCollapsed() && group.isDraggable() && family.canMoveToNewWindow(shownId, cx);
+        final toMainWindow = family != null && shownId != null && family.canMoveToMainWindow(shownId, cx);
+
         // The column, the fill and the clip are base's, applied around this.
-        // What is left is the background and the two actions.
+        // What is left is the background and the actions.
         return div()
             .id('tab-panel')
             .bg(Theme.global(cx).tokens.background.background)
@@ -615,7 +623,14 @@ class TabGroupSkin extends TabGroupRendererBase {
                     final panel = group.activePanel();
                     if (panel == null) return;
                     group.close(panel.panelId(cx), window, cx);
-                }));
+                }))
+            // Once the action is dispatched: the move opens or closes a window
+            .when(toNewWindow, el -> el.onAction(MoveToNewWindow, (_, window, cx) -> {
+                window.defer(cx, (_, cx) -> windows.tryUpdate(cx, (windows, wcx) -> windows.moveToNewWindow(shownId, null, wcx)));
+            }))
+            .when(toMainWindow, el -> el.onAction(MoveToMainWindow, (_, window, cx) -> {
+                window.defer(cx, (_, cx) -> windows.tryUpdate(cx, (windows, wcx) -> windows.moveToMainWindow(shownId, wcx)));
+            }));
     }
 
     override public function contentFrame(group:TabGroupContext, window:Window, cx:App):Div {

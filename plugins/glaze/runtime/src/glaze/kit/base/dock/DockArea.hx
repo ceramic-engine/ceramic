@@ -300,6 +300,262 @@ class DockArea extends Model implements Render {
         return tree != null ? tree.findPanelNode(panel) : null;
     }
 
+/// Port additions: a panel that goes to another area (KIT-062).
+
+    /**
+     * Whether `view`, a panel this area may not hold yet, may be moved into
+     * `placement` (port addition, KIT-062): what the drop policy answers,
+     * true without one.
+     */
+    public function allowsPanelView(view:PanelView, placement:DockPlacement, cx:App):Bool {
+        return dropPolicy == null || dropPolicy(view, placement, cx);
+    }
+
+    /**
+     * What the close handler answers for `view` (KIT-052), true without
+     * one. For whoever closes panels on behalf of the area: the windows of a
+     * family ask it before a window the user closes takes its panels along
+     * (port addition, KIT-063).
+     */
+    public function asksToClose(view:PanelView, window:Window, cx:App):Bool {
+        return closeHandler == null || closeHandler(view, window, cx);
+    }
+
+    /** Every panel of the area: those of the centre, then of each dock, in layout order (port addition, KIT-062). */
+    public function panelIds():Array<PanelId> {
+        final ids = center.panels();
+        for (region in docks) for (panel in region.tree.panels()) ids.push(panel);
+        return ids;
+    }
+
+    /**
+     * Move a panel of another area into this one (port addition, KIT-062).
+     * The areas are those of two windows of one application: `source` is
+     * drawn in `sourceWindow`, this one in `window`.
+     *
+     * The panel is taken out of `source` as a closed one is (its group
+     * shows its next tab, a group left empty goes away, the focus it held
+     * there goes to a neighbour), but it is not told it was removed: it does
+     * not leave the dock, it changes windows. It is told `onAddedTo` with
+     * its new group and `window`, and what it hears of `setActive` from now
+     * on comes with `window`. It keeps the focus if it had it. The same
+     * `PanelView` shows in the other window: nothing is built again.
+     *
+     * The drop policy of this area is asked (KIT-050). Both areas emit
+     * `DockEvent.LayoutChanged`. Answers false, with nothing changed, when
+     * `source` does not hold the panel, when the policy refuses or when
+     * `target` names nothing of this area. With `source` this area, it is
+     * `movePanel`.
+     */
+    public function takePanelFrom(source:Entity<DockArea>, sourceWindow:Window, panel:PanelId, target:InsertTarget, window:Window,
+            cx:Context<DockArea>):Bool {
+        final from:DockArea = source;
+        if (from == this) {
+            if (this.panel(panel) == null) return false;
+            movePanel(panel, target, window, cx);
+            return true;
+        }
+
+        final view = from.panel(panel);
+        if (view == null || this.panel(panel) != null) return false;
+        final destination = placementOfNode(targetNode(target));
+        if (destination == null) return false;
+        if (!allowsPanelView(view, destination, cx.app)) return false;
+
+        switch target {
+            case Split(_, _, _): adoptMeasuredSizes(destination, cx.app);
+            case _:
+        }
+
+        // The tree takes the panel first: a target that takes nothing leaves
+        // the other area as it was.
+        final tree = layout(destination);
+        if (tree == null || !tree.insertPanel(panel, target).changed()) return false;
+
+        var released:Null<ReleasedPanel> = null;
+        source.update(cx, (from, fcx) -> released = from.releasePanel(panel, sourceWindow, fcx));
+        if (released == null) {
+            tree.removePanel(panel);
+            return false;
+        }
+
+        panels.set(panel.asU64(), view);
+        reconcile(window, cx);
+        cx.emit(DockEvent.LayoutChanged);
+
+        // What the panel last heard of being active, as for a move inside one
+        // area: displayed there and displayed here is not a new activation.
+        final wasActive = released.wasActive;
+        final node = tree.findPanelNode(panel);
+        final cached = node != null ? groups.get(node.asU64()) : null;
+        if (cached != null && wasActive != null) {
+            final active:Bool = wasActive;
+            cached.entity.update(cx, (group, _) -> group.seedActive(panel, active));
+        }
+        // It filled the other area: it does not here
+        if (released.wasZoomed) view.setZoomed(false, window, cx.app);
+        if (released.hadFocus) view.focusHandle(cx.app).focus(window, cx.app);
+        return true;
+    }
+
+    /**
+     * `takePanelFrom` into a region rather than at a target: the panel joins
+     * the first tab group of `placement`, or starts one when the region is
+     * empty, as `addPanel` does (port addition, KIT-062). A dock that does
+     * not exist is created, `size` wide.
+     */
+    public function takePanelFromInto(source:Entity<DockArea>, sourceWindow:Window, panel:PanelId, placement:DockPlacement, size:Null<Pixels>,
+            window:Window, cx:Context<DockArea>):Bool {
+        final from:DockArea = source;
+        final view = from.panel(panel);
+        if (view == null) return false;
+        if (!allowsPanelView(view, placement, cx.app)) return false;
+
+        var created:Null<DockRegion> = null;
+        if (placement != DockPlacement.Center && dock(placement) == null) {
+            created = new DockRegion(placement, new PaneTree(RootKind.Any), new Dock(size != null ? size : Resizable.PANEL_MIN_SIZE * 2.));
+            insertDock(placement, created);
+        }
+        final tree = layout(placement);
+        if (tree == null) return false;
+        final first = firstTabGroup(tree.root());
+        final target = first != null ? InsertTarget.Tabs(first, null, true) : InsertTarget.Split(tree.root().id(), Placement.Right, size);
+        final taken = takePanelFrom(source, sourceWindow, panel, target, window, cx);
+        if (!taken && created != null) docks.remove(created);
+        return taken;
+    }
+
+    /**
+     * Take a panel out for another area: everything a close does, except
+     * that the panel is not told (KIT-062). Answers what the other area
+     * needs to know of it, or null when this area does not hold it.
+     */
+    @:allow(glaze.kit.base.dock, tests)
+    function releasePanel(panel:PanelId, window:Window, cx:Context<DockArea>):Null<ReleasedPanel> {
+        final region = placementOfPanel(panel);
+        final view = this.panel(panel);
+        if (region == null || view == null) return null;
+        final tree = layout(region);
+        final node = tree != null ? tree.findPanelNode(panel) : null;
+        final cached = node != null ? groups.get(node.asU64()) : null;
+        var wasActive:Null<Bool> = null;
+        var wasZoomed = false;
+        if (cached != null) {
+            final group = cached.entity.read(cx.app);
+            wasActive = group.lastNotifiedActive(panel);
+            wasZoomed = group.isZoomed() && group.activePanel(cx.app) == view;
+        }
+        final hadFocus = view.focusHandle(cx.app).containsFocused(window, cx.app);
+        removePanelId(panel, window, cx, true);
+        return new ReleasedPanel(view, wasActive, wasZoomed, hadFocus);
+    }
+
+/// Port additions: what a family of areas needs of each of them (KIT-063).
+
+    /** The group whose panel last held the focus, by the key of its node, or -1 (KIT-063). */
+    var lastFocusedGroup:Int = -1;
+
+    /**
+     * The panel of this area that has the focus in `window`, the window the
+     * area is drawn in: the one displayed by the group the focus is in, or
+     * was in last when it is elsewhere, or by the first group before any
+     * had it. Null for an area that displays nothing (port addition,
+     * KIT-063).
+     */
+    public function activePanel(window:Window, cx:App):Null<PanelView> {
+        final keys = [for (key in groups.keys()) key];
+        keys.sort((a, b) -> a - b);
+        for (key in keys) {
+            final group = groups.get(key).entity.read(cx);
+            if (group.isCollapsed()) continue;
+            final shown = group.activePanel(cx);
+            if (shown != null && shown.focusHandle(cx).containsFocused(window, cx)) {
+                lastFocusedGroup = key;
+                return shown;
+            }
+        }
+        final last = groups.get(lastFocusedGroup);
+        if (last != null) {
+            final shown = last.entity.read(cx).activePanel(cx);
+            if (shown != null) return shown;
+        }
+        for (placement in [DockPlacement.Center, DockPlacement.Left, DockPlacement.Right, DockPlacement.Bottom]) {
+            for (node in groupNodes(placement)) {
+                final shown = activePanelOf(node, cx);
+                if (shown != null) return shown;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Build the panels of a persisted layout and add each to a region of
+     * this area, as `addPanel` would: the layout itself is not kept (port
+     * addition, KIT-063). For the panels of a window that cannot be opened
+     * again. `placementOf` says where the panel at `index`, in the order of
+     * the layout, goes. Answers the panels added.
+     */
+    public function addPanelsFromState(state:PanelState, placementOf:(index:Int, panel:PanelView) -> DockPlacement, window:Window,
+            cx:Context<DockArea>):Array<PanelId> {
+        final built:Array<{id:PanelId, view:PanelView}> = [];
+        final builder = new RegistryPanelBuilder(self, renderer, built, window, cx);
+        final tree = PaneTree.fromState(state, RootKind.Any, builder);
+        final added:Array<PanelId> = [];
+        final ids = tree.panels();
+        for (index in 0...ids.length) {
+            var view:Null<PanelView> = null;
+            for (entry in built) if (entry.id == ids[index]) view = entry.view;
+            if (view == null) continue;
+            addPanelInner(ids[index], view, placementOf(index, view), null, window, cx);
+            if (panel(ids[index]) != null) added.push(ids[index]);
+        }
+        return added;
+    }
+
+    /**
+     * Let go of the containers, for an area nothing draws any more: the
+     * area of a window that closed (KIT-063).
+     */
+    @:allow(glaze.kit.base.dock)
+    function discard():Void {
+        zoomed = null;
+        for (key in [for (key in groups.keys()) key]) dropGroup(key);
+        for (key in [for (key in splits.keys()) key]) dropSplit(key);
+    }
+
+/// Port additions: where a drop would land, and a drag that lands nowhere (KIT-064).
+
+    /**
+     * Where a panel released at `position` would land in this area, or null
+     * when nothing there takes panels (port addition, KIT-064). `position`
+     * is in the coordinates of the window the area is drawn in. An area with
+     * nothing in its centre answers with the centre itself. The drop policy
+     * is not asked: `takePanelFrom` and `movePanel` ask it.
+     */
+    public function insertTargetAt(position:Point, cx:App):Null<InsertTarget> {
+        if (locked || !boundsValue.contains(position)) return null;
+        final keys = [for (key in groups.keys()) key];
+        keys.sort((a, b) -> a - b);
+        for (key in keys) {
+            if (zoomed != null && zoomed.asU64() != key) continue;
+            final target = groups.get(key).entity.read(cx).insertTargetAt(position);
+            if (target != null) return target;
+        }
+        if (zoomed == null && firstTabGroup(center.root()) == null) {
+            return InsertTarget.Split(center.root().id(), Placement.Right, null);
+        }
+        return null;
+    }
+
+    /**
+     * Say that the drag of one of this area's panels ended over nothing
+     * that takes panels: emits `PanelDragEnded` (port addition, KIT-064).
+     * `DragEndTracker` calls it for a skin that puts it in its drag preview.
+     */
+    public function reportDragEnded(drag:DragPanel, position:Point, cx:Context<DockArea>):Void {
+        cx.emit(new PanelDragEnded(drag.panel(), drag.source(), position));
+    }
+
 /// Installing layouts: the center region and the three docks.
 
     /**
@@ -606,7 +862,7 @@ class DockArea extends Model implements Render {
     }
 
     @:allow(tests)
-    function removePanelId(panel:PanelId, window:Window, cx:Context<DockArea>):Void {
+    function removePanelId(panel:PanelId, window:Window, cx:Context<DockArea>, released:Bool = false):Void {
         final region = placementOfPanel(panel);
         if (region == null) return;
         final focused = window.focused(cx.app);
@@ -633,6 +889,9 @@ class DockArea extends Model implements Render {
         final tree = layout(region);
         if (tree == null) return;
         final result = tree.removePanel(panel);
+        // A panel that goes to another area is not one that left the dock:
+        // out of the view map before the reconcile, it is not told (KIT-062)
+        if (released && result.changed()) panels.remove(panel.asU64());
         commit(result, window, cx);
 
         // `onRemoved` may deliberately focus another control (or clear focus).
@@ -1518,6 +1777,31 @@ class DockArea extends Model implements Render {
             throw 'the split\'s panel list must end up mirroring its children exactly; a reordering edit would need its own case here';
         }
         #end
+    }
+
+}
+
+/**
+ * What an area knows of a panel it let go to another one (KIT-062).
+ */
+@:allow(glaze.kit.base.dock, tests)
+private class ReleasedPanel {
+
+    public final view:PanelView;
+
+    /** What its group last told it of being active, or null when it told nothing. */
+    public final wasActive:Null<Bool>;
+
+    /** Its group filled the area and displayed it. */
+    public final wasZoomed:Bool;
+
+    public final hadFocus:Bool;
+
+    public function new(view:PanelView, wasActive:Null<Bool>, wasZoomed:Bool, hadFocus:Bool) {
+        this.view = view;
+        this.wasActive = wasActive;
+        this.wasZoomed = wasZoomed;
+        this.hadFocus = hadFocus;
     }
 
 }

@@ -88,6 +88,55 @@ class DockSkin extends DockAreaRendererBase {
         return {area: area, skin: skin};
     }
 
+/// Port additions: the areas of the other windows of a family (KIT-063)
+
+    /**
+     * Build a `DockArea` that draws as the one of this skin does, now and
+     * after each setting changed on this skin: close buttons, the menu of
+     * the tabs, the middle button, the accent and the rest (port addition,
+     * KIT-063). For the area of another window of the same application.
+     * What belongs to one area stays its own: which group has the focus.
+     */
+    public function linkedArea(id:String, version:Null<Int>, window:Window, cx:App):{area:Entity<DockArea>, skin:DockSkin} {
+        final created = dockArea(id, version, window, cx);
+        created.skin.shared.takeSettings(shared);
+        shared.followers.push(created.skin.shared);
+        return created;
+    }
+
+    /**
+     * Give the area of this skin a family of windows its panels can go to
+     * (port addition, KIT-063, see `glaze.kit.base.dock.DockWindows`):
+     * `area` is the area this skin draws, `window` the window it is in.
+     * The areas of the windows draw as this one (`linkedArea`), a window is
+     * titled after its active panel (`Panel.tabName`, else its name), and
+     * the groups answer the actions `MoveToNewWindow` and
+     * `MoveToMainWindow` (KIT-065). `options` gives the rest: the options
+     * of the OS windows and what is drawn around their area.
+     */
+    public function dockWindows(area:Entity<DockArea>, window:Window, ?options:glaze.kit.base.dock.DockWindowsOptions, cx:App):Entity<glaze.kit.base.dock.DockWindows> {
+        final options:glaze.kit.base.dock.DockWindowsOptions = options != null ? options : {};
+        if (options.buildArea == null) {
+            options.buildArea = (id, version, window, cx) -> linkedArea(id, version, window, cx).area;
+        }
+        if (options.title == null) {
+            options.title = (panel, cx) -> {
+                final handle = PanelHandle.of(panel);
+                final name = handle != null ? handle.tabName(cx) : null;
+                return name != null ? name : (panel != null ? panel.panelName(cx) : '');
+            };
+        }
+        final windows = glaze.kit.base.dock.DockWindows.create(area, window, options, cx);
+        shared.windows = windows.downgrade();
+        shared.notify(cx);
+        return windows;
+    }
+
+    /** The family of windows of the area of this skin, or null when it has none (KIT-063). */
+    public function windows():Null<Entity<glaze.kit.base.dock.DockWindows>> {
+        return shared.windows != null ? shared.windows.upgrade() : null;
+    }
+
     /**
      * Rust `dock::init`, run by `glaze.kit.Kit.init`.
      *

@@ -25,10 +25,17 @@ class DragPanelPreview extends Model implements Render {
 
     final panel:glaze.kit.base.dock.PanelView;
 
+    /** The drag this preview follows and the area it started in, when the preview reports its end (KIT-064). */
+    final drag:Null<glaze.kit.base.dock.DragPanel>;
+
+    final area:Null<glaze.WeakEntity<glaze.kit.base.dock.DockArea>>;
+
     @:allow(glaze.kit.dock)
-    function new(panel:glaze.kit.base.dock.PanelView) {
+    function new(panel:glaze.kit.base.dock.PanelView, ?drag:glaze.kit.base.dock.DragPanel, ?area:glaze.WeakEntity<glaze.kit.base.dock.DockArea>) {
         super();
         this.panel = panel;
+        this.drag = drag;
+        this.area = area;
     }
 
     public function render(window:Window, cx:Context<Dynamic>):IntoElement {
@@ -47,7 +54,9 @@ class DragPanelPreview extends Model implements Render {
             .textColor(theme.tabForeground)
             .bg(theme.tokens.tabActive.background)
             .opacity(0.75)
-            .child(panelTitle(panel, window, cx.app));
+            .child(panelTitle(panel, window, cx.app))
+            // Paints nothing: tells the area when the drag ends over no group (KIT-064)
+            .when(drag != null && area != null, el -> el.child(new glaze.kit.base.dock.DragEndTracker(drag, area)));
     }
 
     /**

@@ -136,7 +136,10 @@ class ComponentDockTest extends TestCase {
         // `register_panel` (`PanelRegistry.registerPanel`) is a typedef of
         // the component package, and the two renamed ones are `BasePanel`
         // and `BasePanelView`.
-        final haxe = ComponentDockExports.haxeReexports();
+        // The port additions of base that have no gpui-kit origin (KIT-063, KIT-064) are
+        // re-exported too, and are not names the original could list.
+        final additions = ['DockWindow', 'DockWindows', 'DockWindowsEvent', 'DockWindowsOptions', 'DockWindowsState', 'PanelDragEnded'];
+        final haxe = [for (name in ComponentDockExports.haxeReexports()) if (!additions.contains(name)) name];
         final expected = [for (name in reachable) if (~/^[A-Za-z_]+$/.match(name) && name != 'register_panel') switch name {
             case 'Panel': 'BasePanel';
             case 'PanelView': 'BasePanelView';

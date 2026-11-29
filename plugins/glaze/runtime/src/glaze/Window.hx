@@ -999,6 +999,57 @@ class Window implements WindowInvalidator {
     @:allow(glaze)
     static var accessRecorder:Null<Window> = null;
 
+/// Scope of a window (port addition, not in GPUI, see ADD-020)
+
+    static var scopeEnter:Null<(window:Window) -> Any> = null;
+
+    static var scopeLeave:Null<(window:Window, token:Any) -> Void> = null;
+
+    /**
+     * Lets an app know which window the code that runs belongs to (port
+     * addition, not in GPUI, see ADD-020): `enter` is called before a
+     * window draws, dispatches an event or an action, runs its next frame
+     * and deferred callbacks, gets text from the system, reacts to its OS
+     * window (resized, moved, focus, close request) or is destroyed, and
+     * `leave` afterwards, with what `enter` returned, also when the code in
+     * between throws. The calls nest (a window may draw while another one
+     * dispatches an event): `leave` restores what `enter` replaced.
+     *
+     * One pair for the app; `null` removes it. Nothing is called without one.
+     */
+    public static function setScope(enter:Null<(window:Window) -> Any>, leave:Null<(window:Window, token:Any) -> Void>):Void {
+        scopeEnter = enter;
+        scopeLeave = leave;
+    }
+
+    /**
+     * Runs `f` in the scope of this window (see `setScope`), like the
+     * window does for its own callbacks: for code of the window that is
+     * started from outside of it (a timer, a callback of the system).
+     */
+    public function inScope<R>(f:() -> R):R {
+        final enter = scopeEnter;
+        if (enter == null)
+            return f();
+        final token = enter(this);
+        var result:R;
+        try {
+            result = f();
+        }
+        catch (e:haxe.Exception) {
+            leaveCurrentScope(token);
+            throw glaze.util.Exceptions.rethrow(e);
+        }
+        leaveCurrentScope(token);
+        return result;
+    }
+
+    inline function leaveCurrentScope(token:Any):Void {
+        final leave = scopeLeave;
+        if (leave != null)
+            leave(this, token);
+    }
+
     /** Where accesses are recorded: the accessed set of the view drawing, or `frameAccessed` */
     @:allow(glaze)
     var currentAccessed:AccessedEntities;
@@ -1316,6 +1367,14 @@ class Window implements WindowInvalidator {
     public function destroy():Void {
         if (destroyed)
             return;
+        // (in the scope of the window, see `setScope`: its views are destroyed here)
+        inScope(() -> {
+            destroyInScope();
+            return null;
+        });
+    }
+
+    function destroyInScope():Void {
         destroyed = true;
         windows.remove(this);
         activationStack.remove(this);
@@ -1730,7 +1789,11 @@ class Window implements WindowInvalidator {
         windowContentMask = new ContentMask(new Bounds(new Point(0, 0), _viewportSize));
         renderable.size(outerWidth, outerHeight);
         refresh();
-        boundsObservers.retain(0, callback -> callback(this, app));
+        // (in the scope of the window, see `setScope`)
+        inScope(() -> {
+            boundsObservers.retain(0, callback -> callback(this, app));
+            return null;
+        });
     }
 
     /**
@@ -1835,6 +1898,24 @@ class Window implements WindowInvalidator {
     public function draw():Void {
         if (drawing || destroyed)
             return;
+        final enter = scopeEnter;
+        if (enter == null) {
+            drawInScope();
+            return;
+        }
+        // (see `setScope`)
+        final token = enter(this);
+        try {
+            drawInScope();
+        }
+        catch (e:haxe.Exception) {
+            leaveCurrentScope(token);
+            throw glaze.util.Exceptions.rethrow(e);
+        }
+        leaveCurrentScope(token);
+    }
+
+    function drawInScope():Void {
         reactToInvalidatedTrackers();
         if (accessRecorder == null) {
             // Left unbalanced by a draw that threw
@@ -7862,7 +7943,11 @@ class Window implements WindowInvalidator {
     public function platformWindowMoved():Void {
         if (destroyed)
             return;
-        boundsObservers.retain(0, callback -> callback(this, app));
+        // (in the scope of the window, see `setScope`)
+        inScope(() -> {
+            boundsObservers.retain(0, callback -> callback(this, app));
+            return null;
+        });
     }
 
     /**
@@ -7873,7 +7958,11 @@ class Window implements WindowInvalidator {
     public function platformWindowActiveChanged(active:Bool):Void {
         if (destroyed)
             return;
-        GlazeInput.windowActiveChanged(this, active);
+        // (in the scope of the window, see `setScope`)
+        inScope(() -> {
+            GlazeInput.windowActiveChanged(this, active);
+            return null;
+        });
     }
 
     /**
@@ -7885,11 +7974,12 @@ class Window implements WindowInvalidator {
     public function platformWindowCloseRequested():Bool {
         if (destroyed)
             return true;
-        return app.update(cx -> {
+        // (in the scope of the window, see `setScope`)
+        return inScope(() -> app.update(cx -> {
             final allowed = shouldClose(cx);
             if (allowed) removeWindow();
             return allowed;
-        });
+        }));
     }
 
     /**
@@ -8848,6 +8938,24 @@ class Window implements WindowInvalidator {
      */
     public function dispatchEvent(event:PlatformInput, ?cx:App):DispatchEventResult {
         if (cx == null) cx = app;
+        final enter = scopeEnter;
+        if (enter == null)
+            return dispatchEventInScope(event, cx);
+        // (see `setScope`)
+        final token = enter(this);
+        var result:DispatchEventResult;
+        try {
+            result = dispatchEventInScope(event, cx);
+        }
+        catch (e:haxe.Exception) {
+            leaveCurrentScope(token);
+            throw glaze.util.Exceptions.rethrow(e);
+        }
+        leaveCurrentScope(token);
+        return result;
+    }
+
+    function dispatchEventInScope(event:PlatformInput, cx:App):DispatchEventResult {
         // (a handler may measure text, see `draw`)
         windowTextSystem.useLayoutScaleFactor();
         cx.startUpdate();
@@ -9661,8 +9769,12 @@ class Window implements WindowInvalidator {
         cx.defer(cx -> {
             if (destroyed)
                 return;
-            final nodeId = focusNodeIdInRenderedFrame(focusId);
-            dispatchActionOnNode(nodeId, action, cx);
+            // (in the scope of the window, see `setScope`)
+            inScope(() -> {
+                final nodeId = focusNodeIdInRenderedFrame(focusId);
+                dispatchActionOnNode(nodeId, action, cx);
+                return null;
+            });
         });
     }
 
@@ -9845,7 +9957,14 @@ class Window implements WindowInvalidator {
      */
     public function defer(cx:App, f:(Window, App) -> Void):Void {
         cx.defer(cx -> {
-            if (!destroyed) f(this, cx);
+            // (in the scope of the window, see `setScope`)
+            if (!destroyed) {
+                if (scopeEnter == null) f(this, cx);
+                else inScope(() -> {
+                    f(this, cx);
+                    return null;
+                });
+            }
         });
     }
 
@@ -9900,11 +10019,13 @@ class Window implements WindowInvalidator {
             return 0;
         final callbacks = nextFrameCallbacks;
         nextFrameCallbacks = [];
-        app.update(cx -> {
+        // (in the scope of the window, see `setScope`)
+        inScope(() -> app.update(cx -> {
             for (callback in callbacks) {
                 callback(this, cx);
             }
-        });
+            return null;
+        }));
         return callbacks.length;
     }
 
@@ -9922,7 +10043,11 @@ class Window implements WindowInvalidator {
      */
     public function observe<T:Model>(observed:Entity<T>, cx:App, onNotify:(Entity<T>, Window, App) -> Void):Subscription {
         return cx.observe(observed, (entity, cx) -> {
-            if (!destroyed) onNotify(entity, this, cx);
+            // (in the scope of the window, see `setScope`)
+            if (!destroyed) inScope(() -> {
+                onNotify(entity, this, cx);
+                return null;
+            });
         });
     }
 
@@ -9931,7 +10056,11 @@ class Window implements WindowInvalidator {
      */
     public function subscribe<T:Model, E>(entity:Entity<T>, eventType:EventType<E>, cx:App, onEvent:(Entity<T>, E, Window, App) -> Void):Subscription {
         return cx.subscribe(entity, eventType, (entity, event, cx) -> {
-            if (!destroyed) onEvent(entity, event, this, cx);
+            // (in the scope of the window, see `setScope`)
+            if (!destroyed) inScope(() -> {
+                onEvent(entity, event, this, cx);
+                return null;
+            });
         });
     }
 

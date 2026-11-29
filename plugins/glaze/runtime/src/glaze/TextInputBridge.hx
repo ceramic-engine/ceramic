@@ -112,18 +112,22 @@ class TextInputBridge implements PlatformTextInput {
         if (handler == null) {
             return;
         }
-        if (endingComposition) {
-            // Web `compositionend`: only commit when a marked range still exists.
-            // When a caret move ended the composition, the editor has already
-            // unmarked, and inserting would duplicate the text.
-            if (handler.markedTextRange() != null) {
+        // (what the text changes runs in the scope of the window, see `Window.setScope`)
+        window.inScope(() -> {
+            if (endingComposition) {
+                // Web `compositionend`: only commit when a marked range still exists.
+                // When a caret move ended the composition, the editor has already
+                // unmarked, and inserting would duplicate the text.
+                if (handler.markedTextRange() != null) {
+                    handler.replaceTextInRange(null, text);
+                }
+                handler.unmarkText();
+            }
+            else {
                 handler.replaceTextInRange(null, text);
             }
-            handler.unmarkText();
-        }
-        else {
-            handler.replaceTextInRange(null, text);
-        }
+            return null;
+        });
         scheduleImeUpdate();
     }
 
@@ -150,7 +154,10 @@ class TextInputBridge implements PlatformTextInput {
         }
         final selectionStart = codePointsToUtf16(text, start);
         final selectionEnd = codePointsToUtf16(text, start + length);
-        handler.replaceAndMarkTextInRange(null, text, new Range(selectionStart, selectionEnd));
+        window.inScope(() -> {
+            handler.replaceAndMarkTextInRange(null, text, new Range(selectionStart, selectionEnd));
+            return null;
+        });
         scheduleImeUpdate();
     }
 
@@ -171,10 +178,13 @@ class TextInputBridge implements PlatformTextInput {
         if (handler == null) {
             return;
         }
-        if (handler.markedTextRange() != null) {
-            handler.replaceTextInRange(null, text);
-        }
-        handler.unmarkText();
+        window.inScope(() -> {
+            if (handler.markedTextRange() != null) {
+                handler.replaceTextInRange(null, text);
+            }
+            handler.unmarkText();
+            return null;
+        });
         scheduleImeUpdate();
     }
 

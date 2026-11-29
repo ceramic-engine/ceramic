@@ -71,6 +71,8 @@ interface Panel extends Render {
      * Delivered before any `setActive`, so a panel can hold the handle and
      * act on the first activation. A panel moved between groups is told
      * again, with the new group; it is not told it was removed in between.
+     * That holds for a panel moved to the area of another window (port
+     * addition, KIT-062): `window` is then the window it is in from now on.
      */
     function onAddedTo(group:WeakEntity<TabGroup>, window:Window, cx:Context<Dynamic>):Void;
 

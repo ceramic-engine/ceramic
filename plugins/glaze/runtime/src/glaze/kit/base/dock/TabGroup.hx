@@ -19,6 +19,7 @@ import glaze.kit.base.Geometry.Placement;
 
 import glaze.Prelude.*;
 
+using glaze.kit.base.ElementExt;
 using glaze.kit.base.Observe;
 
 /**
@@ -494,6 +495,8 @@ class TabGroup extends Model implements Render {
      */
     @:allow(glaze.kit.base.dock, tests)
     function onDrop(drag:DragPanel, ix:Null<Int>, activate:Bool, cx:Context<TabGroup>):Void {
+        // The drag ended on a group, whatever the group does with it (KIT-064)
+        drag.markDropped();
         final indicator = dropIndicator;
         dropIndicator = null;
         if (!acceptsPanel(drag.panel(), cx.app)) {
@@ -527,6 +530,31 @@ class TabGroup extends Model implements Render {
         return panel != null ? panel.focusHandle(cx) : ownFocusHandle;
     }
 
+    /** Where the group was drawn last, in its window, or null before it was (KIT-064). */
+    var frameBounds:Null<Bounds> = null;
+
+    /** Where the part of the group under its tab bar was drawn last (KIT-064). */
+    var contentBounds:Null<Bounds> = null;
+
+    /**
+     * Where a panel released at `position` would land in this group, or
+     * null when the position is outside it or the group takes no panel
+     * (port addition, KIT-064). What a drag over the group resolves, from a
+     * position alone: the edges of the content split the group, its middle
+     * and its tab bar add a tab. `position` is in the coordinates of the
+     * window the group is drawn in.
+     */
+    public function insertTargetAt(position:Point):Null<InsertTarget> {
+        if (!droppable() || constraints.isCollapsed()) return null;
+        final content = contentBounds;
+        if (content != null && content.contains(position)) {
+            final placement = Drag.splitPlacementAt(content, position);
+            return placement != null ? InsertTarget.Split(nodeValue, placement, null) : InsertTarget.Tabs(nodeValue, null, true);
+        }
+        final frame = frameBounds;
+        return frame != null && frame.contains(position) ? InsertTarget.Tabs(nodeValue, null, true) : null;
+    }
+
     /** A drop was taken by the layer over the panel since the group was last drawn (KIT-056). */
     var dropTaken:Bool = false;
 
@@ -553,7 +581,9 @@ class TabGroup extends Model implements Render {
             .sizeFull()
             .overflowHidden()
             .trackFocus(focusHandle)
-            .tabGroup();
+            .tabGroup()
+            // Where the group is, for a drop resolved from a position (KIT-064)
+            .onPrepaint((bounds, _, _) -> frameBounds = bounds);
         frame.child(renderer.renderTabBar(context, window, cx.app));
 
         final content = renderer.contentFrame(context, window, cx.app)
@@ -568,6 +598,7 @@ class TabGroup extends Model implements Render {
             // the region win over the height its content wants.
             .minH(px(0.))
             .overflowHidden()
+            .onPrepaint((bounds, _, _) -> contentBounds = bounds)
             // Both drag kinds hang off `droppable` alone.
             .when(droppable, el -> el
                 .onDragMove(DragPanel, groupCx.listener((group:TabGroup, drag:DragMoveEvent<DragPanel>, window, cx) -> group.onPanelDragMove(drag, window, cx)))
