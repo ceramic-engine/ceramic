@@ -166,3 +166,7 @@
 [submodule "git/hxcs"]
 	path = git/hxcs
 	url = https://github.com/jeremyfa/hxcs.git
+[submodule "git/haxe-language-server"]
+	path = git/haxe-language-server
+	url = https://github.com/jeremyfa/haxe-language-server.git
+	branch = next
