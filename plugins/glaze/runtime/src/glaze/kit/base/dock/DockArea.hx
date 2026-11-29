@@ -270,6 +270,79 @@ class DockArea extends Model implements Render {
         for (key in [for (key in groups.keys()) key]) {
             groups.get(key).entity.update(cx, (group, gcx) -> group.clearDropIndicator(gcx));
         }
+        if (emptyCenterIndicator != null) {
+            emptyCenterIndicator = null;
+            final area:Entity<DockArea> = this;
+            area.update(cx, (_, acx) -> acx.notify());
+        }
+    }
+
+/// Port additions: a centre with nothing in it takes a dragged panel (KIT-066).
+
+    /** Where a panel dragged over the empty centre would land: the whole of it. */
+    var emptyCenterIndicator:Null<DropIndicator> = null;
+
+    /** The drag the empty centre last took the drop of: its two listeners hear the same release. */
+    var emptyCenterDropSession:Int = -1;
+
+    /**
+     * Whether a dragged panel may land in the centre while nothing is in
+     * it: one of this area, or of another area of its family, that the drop
+     * policy lets into the centre.
+     */
+    function emptyCenterTakes(drag:DragPanel, cx:App):Bool {
+        if (locked) return false;
+        final panel = drag.panel();
+        if (this.panel(panel) == null && (familyPanel == null || familyDrop == null || familyPanel(panel, cx) == null)) return false;
+        return allowsPanel(panel, DockPlacement.Center, cx);
+    }
+
+    @:allow(glaze.kit.base.dock, tests)
+    function onEmptyCenterDragMove(event:glaze.DragMoveEvent<DragPanel>, cx:Context<DockArea>):Void {
+        final bounds = event.bounds;
+        final dragged = event.drag(cx.app);
+        if (!bounds.contains(event.event.position) || !emptyCenterTakes(dragged, cx.app)) {
+            if (emptyCenterIndicator != null) {
+                emptyCenterIndicator = null;
+                cx.notify();
+            }
+            return;
+        }
+        final to = DropPlaceholderBounds.forPlacement(bounds, null);
+        final shown = emptyCenterIndicator;
+        if (shown != null && shown.dragSessionId() == dragged.dragSessionId() && shown.to().equals(to)) return;
+        // The placeholder flies in from wherever the preview is, as over a group
+        final position = event.event.position;
+        final offset = dragged.dragOffset();
+        final from = shown != null && shown.dragSessionId() == dragged.dragSessionId() ? shown.from() : new DropPlaceholderBounds(
+            new Point(SpringMath.f32(SpringMath.f32(position.x - offset.x) - bounds.origin.x),
+                SpringMath.f32(SpringMath.f32(position.y - offset.y) - bounds.origin.y)),
+            dragged.previewSize());
+        emptyCenterIndicator = new DropIndicator(bounds, null, from, to, dragged.dragSessionId(), 0);
+        cx.notify();
+    }
+
+    @:allow(glaze.kit.base.dock, tests)
+    function onEmptyCenterDrop(drag:DragPanel, window:Window, cx:Context<DockArea>):Void {
+        if (emptyCenterDropSession == drag.dragSessionId()) return;
+        if (emptyCenterIndicator != null) {
+            emptyCenterIndicator = null;
+            cx.notify();
+        }
+        if (locked) return;
+        final panel = drag.panel();
+        final own = this.panel(panel) != null;
+        // The panel of an area this one takes nothing from: as if nothing were there
+        if (!own && (familyPanel == null || familyDrop == null || familyPanel(panel, cx.app) == null)) return;
+        emptyCenterDropSession = drag.dragSessionId();
+        // The drag ended on something that takes panels, whatever becomes of it (KIT-064)
+        drag.markDropped();
+        if (!allowsPanel(panel, DockPlacement.Center, cx.app)) return;
+        // (as `takePanelFromInto`: the first group when one is there with nothing to show, a group of its own otherwise)
+        final first = firstTabGroup(center.root());
+        final target = first != null ? InsertTarget.Tabs(first, null, true) : InsertTarget.Split(center.root().id(), Placement.Right, null);
+        if (own) movePanel(panel, target, window, cx);
+        else if (familyDrop != null) familyDrop(panel, target, window, cx.app);
     }
 
     /** Whether `panel` may be moved into the group at `node` (KIT-050). */
@@ -1705,8 +1778,34 @@ class DockArea extends Model implements Render {
                 .overflowHidden();
             // A centre with nothing to show is the renderer's to fill (KIT-051)
             final emptyCenter = isEmpty(DockPlacement.Center, app) ? renderer.renderEmptyCenter(window, app) : null;
-            if (emptyCenter != null) {
-                centerColumn.child(div().flex().flexCol().flex1().minH(px(0.)).overflowHidden().child(emptyCenter));
+            // (also a centre without any group that the renderer leaves bare: nothing else is there to take a panel)
+            if (emptyCenter != null || (isEmpty(DockPlacement.Center, app) && firstTabGroup(center.root()) == null)) {
+                final holder = div().testSupport().relative().flex().flexCol().flex1().minH(px(0.)).overflowHidden()
+                    .child(emptyCenter != null ? emptyCenter : renderNode(center.root(), window, app));
+                // A panel dragged over it lands in the centre (KIT-066): what fills an empty centre
+                // is not a group, and no group is there to take the panel
+                if (!locked) {
+                    holder
+                        .onDragMove(DragPanel, (event:glaze.DragMoveEvent<DragPanel>, _, cx) -> area.update(cx, (area, acx) -> area.onEmptyCenterDragMove(event, acx)))
+                        .onDrop(DragPanel, (drag:DragPanel, window, cx) -> area.update(cx, (area, acx) -> area.onEmptyCenterDrop(drag, window, acx)));
+                    final indicator = app.hasActiveDrag() ? emptyCenterIndicator : null;
+                    if (indicator != null) {
+                        final drawn = renderer.tabGroupRenderer().renderDropIndicator(indicator, window, app);
+                        if (drawn != null) holder.child(drawn);
+                        // A layer over what fills the centre takes the release, as over a panel (KIT-056)
+                        holder.child(div()
+                            .testSupport()
+                            .absolute()
+                            .top0()
+                            .left0()
+                            .sizeFull()
+                            .onDrop(DragPanel, (drag:DragPanel, window, cx) -> {
+                                cx.stopPropagation();
+                                area.update(cx, (area, acx) -> area.onEmptyCenterDrop(drag, window, acx));
+                            }));
+                    }
+                }
+                centerColumn.child(holder);
             }
             else {
                 centerColumn.child(renderNode(center.root(), window, app));

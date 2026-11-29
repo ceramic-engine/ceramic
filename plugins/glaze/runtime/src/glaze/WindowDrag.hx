@@ -205,12 +205,37 @@ class WindowDrag {
     function dragWindowBounds(point:Point):Bounds {
         final source = drag.sourceWindow;
         final scale = source != null && !source.isDestroyed() ? desktop.desktopScale(source) : 1.0;
+        // The view is laid out in the units of a zoomed window (the window of the drag has the zoom of
+        // the window the drag started in), its OS window is counted without the zoom
+        final zoom = sourceZoom();
         final size = drag.viewSize;
-        final width = size != null ? Math.fceil(size.width) : DEFAULT_WIDTH;
-        final height = size != null ? Math.fceil(size.height) : DEFAULT_HEIGHT;
+        final width = size != null ? Math.fceil(size.width * zoom) : DEFAULT_WIDTH;
+        final height = size != null ? Math.fceil(size.height * zoom) : DEFAULT_HEIGHT;
         return new Bounds(
-            new Point(Math.fround(point.x - drag.cursorOffset.x * scale), Math.fround(point.y - drag.cursorOffset.y * scale)),
+            new Point(Math.fround(point.x - drag.cursorOffset.x * zoom * scale), Math.fround(point.y - drag.cursorOffset.y * zoom * scale)),
             new Size(Math.max(1, width), Math.max(1, height)));
+    }
+
+    /** The zoom of the window the drag started in (`Window.setZoom`), 1 once that window is gone. */
+    function sourceZoom():Float {
+        final source = drag.sourceWindow;
+        return source != null && !source.isDestroyed() ? source.zoom() : 1.0;
+    }
+
+    /**
+     * Runs `f` in the scope of the window the drag started in
+     * (`Window.setScope`): the view of the drag was made there, and the
+     * OS window that shows it is a window of nobody.
+     */
+    function inSourceScope(f:() -> Void):Void {
+        final source = drag.sourceWindow;
+        if (source != null && !source.isDestroyed()) {
+            source.inScope(() -> {
+                f();
+                return true;
+            });
+        }
+        else f();
     }
 
     function showDragWindow(point:Point):Void {
@@ -228,6 +253,9 @@ class WindowDrag {
                 dragWindowRefused = true;
                 return;
             }
+            // What the view shows is as large as in the window it comes from
+            final zoom = sourceZoom();
+            if (zoom != 1.0) options.zoom = zoom;
             final session = this;
             try {
                 window = Window.open(app, options, (window:Window, cx:App) -> {
@@ -350,15 +378,18 @@ private class DragWindowElement extends Element {
             return;
         final drag = @:privateAccess session.drag;
         final space = new SizeOf<AvailableSpace>(AvailableSpace.MinContent, AvailableSpace.MinContent);
-        final element = drag.view.intoAnyElement();
-        final size = element.layoutAsRoot(space, window, cx);
-        element.prepaintAsRoot(new Point(0, 0), space, window, cx);
-        this.element = element;
-        @:privateAccess session.dragWindowMeasured(size);
+        @:privateAccess session.inSourceScope(() -> {
+            final element = drag.view.intoAnyElement();
+            final size = element.layoutAsRoot(space, window, cx);
+            element.prepaintAsRoot(new Point(0, 0), space, window, cx);
+            this.element = element;
+            @:privateAccess session.dragWindowMeasured(size);
+        });
     }
 
     public function paint(id:Null<GlobalElementId>, bounds:Bounds, window:Window, cx:App):Void {
-        if (element != null) element.paint(window, cx);
+        final element = this.element;
+        if (element != null) @:privateAccess session.inSourceScope(() -> element.paint(window, cx));
     }
 
 }

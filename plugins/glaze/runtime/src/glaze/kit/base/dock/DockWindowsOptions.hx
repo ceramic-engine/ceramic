@@ -139,7 +139,9 @@ class DockWindowsOptions {
      * Where the first tab of a new window is drawn in its content, for a
      * root (`buildRoot`) that draws something above or beside the area: the
      * window of a tab released over no window is placed so that its tab is
-     * under the pointer (KIT-066). By default the top left corner.
+     * under the pointer (KIT-066). By default the top left corner. In
+     * units of the interface: the new window is taken to have the zoom
+     * (`WindowOptions.zoom`) of the window the tab comes from.
      */
     public var dragOutTabOrigin:glaze.Point = new glaze.Point(0, 0);
 

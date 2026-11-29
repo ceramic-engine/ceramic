@@ -1014,6 +1014,30 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         assertEquals('${Math.fround(300 - aloneOffset.x)},600 640x480', show(w1.window.bounds()));
     }
 
+    function testATabOfAZoomedWindowReleasedOverNoWindowIsUnderThePointer() {
+        openFamily();
+        final windows = family.read(app);
+        mainCx.window.setZoom(1.25);
+        mainCx.window.viewCachingDisabled = true;
+        settle();
+        drainEvents();
+
+        // Where the tab was grabbed is in the units of its window: a quarter more on the desktop
+        dragOnDesktop(mainCx.window, tab(mainCx, 1).center(), new Point(1200, 700), false);
+        final drag = app.activeDrag;
+        assertTrue(drag != null && drag.window == null);
+        final offset = (drag.value : glaze.kit.base.dock.DragPanel).dragOffset();
+        assertTrue(offset.x > 0 && offset.y > 0);
+        assertEquals(1, desktop.dragWindows.length);
+        assertEquals(1.25, desktop.dragWindows[0].window.zoom());
+        final cursor = drag.cursorOffset;
+        assertEquals('${Math.fround(1200 - cursor.x * 1.25)},${Math.fround(700 - cursor.y * 1.25)}', '${desktop.dragWindows[0].x},${desktop.dragWindows[0].y}');
+        releaseAt(mainCx.window, new Point(1200, 700));
+        assertEquals(1, windows.windows().length);
+        final w1 = windows.windows()[0];
+        assertEquals('${Math.fround(1200 - offset.x * 1.25)},${Math.fround(700 - offset.y * 1.25)} 640x480', show(w1.window.bounds()));
+    }
+
     function testTheApplicationRefusesAWindowForATab() {
         canDragOut = (panel, cx) -> panel.panelName(cx) != 'beta';
         openFamily();
@@ -1117,6 +1141,87 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         assertEquals(1, windows.windows().length);
         assertEquals(2, app.windows().length);
         assertEquals('', drainEvents());
+    }
+
+    /**
+     * Every panel of the centre of the main window is in another window:
+     * a tab dragged back over the empty centre lands there.
+     */
+    function emptyCentreTakesATab(placeholder:Bool):Void {
+        openFamily();
+        final windows = family.read(app);
+        final live:DockArea = mainArea;
+        mainCx.update((window, cx) -> {
+            if (placeholder) mainSkin.setEmptyCenter((_, _) -> div().sizeFull(), cx);
+            mainArea.update(cx, (area, acx) -> area.setCenterEmptiable(true, window, acx));
+        });
+        final w1 = toNewWindow('alpha', rect(1100, 100, 500, 300));
+        assertTrue(toWindow('beta', w1));
+        assertTrue(toWindow('gamma', w1));
+        mainCx.window.viewCachingDisabled = true;
+        w1.window.viewCachingDisabled = true;
+        settle();
+        log.resize(0);
+        drainEvents();
+        assertTrue(live.isEmpty(DockPlacement.Center, app));
+        assertEquals('', centre(mainArea));
+        assertEquals(3, groupOf(w1.area, 'alpha').panels().length);
+
+        // The middle of what the side dock leaves of the main window
+        final bounds = live.boundsValue;
+        final middle = new Point(bounds.right() - 150, bounds.center().y);
+        final over = onDesktop(mainCx.window, middle);
+
+        // A drag that is stopped there leaves nothing behind
+        dragOnDesktop(w1.window, tabIn(w1.window, 2).center(), over, false);
+        assertTrue(app.activeDrag != null && app.activeDrag.window == mainCx.window, 'the main window has the drag');
+        assertTrue(live.emptyCenterIndicator != null, 'the empty centre shows where the panel would land');
+        assertTrue(live.emptyCenterIndicator.placement() == null);
+        app.update(cx -> cx.stopActiveDrag(w1.window));
+        settle();
+        assertTrue(live.emptyCenterIndicator == null);
+        releaseAt(w1.window, over);
+        assertEquals('', centre(mainArea));
+        assertEquals('', drainEvents());
+
+        // The panel of the side dock is refused there by the policy, and stays where it is
+        live.setDropPolicy((panel, placement, cx) -> (panel.panelName(cx) == 'side') == (placement != DockPlacement.Center));
+        final sideTab = DockDebugBounds.all(mainCx.window, '${TabGroupSkin.TAB_SELECTOR}-0');
+        sideTab.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        if (sideTab.length > 0) {
+            dragOnDesktop(mainCx.window, sideTab[0].center(), over, false);
+            assertTrue(live.emptyCenterIndicator == null, 'no place to land for a panel the policy keeps out of the centre');
+            releaseAt(mainCx.window, over);
+            assertEquals('', centre(mainArea));
+            assertTrue(live.isEmpty(DockPlacement.Center, app));
+            assertEquals(1, windows.windows().length);
+        }
+        drainEvents();
+        log.resize(0);
+
+        // Released: the panel is in the centre of the main window, the same view, with the focus
+        final view = panels.get('gamma');
+        dragOnDesktop(w1.window, tabIn(w1.window, 2).center(), over, false);
+        assertTrue(live.emptyCenterIndicator != null);
+        releaseAt(w1.window, over);
+        assertFalse(app.hasActiveDrag());
+        assertEquals('[gamma]', centre(mainArea));
+        assertFalse(live.isEmpty(DockPlacement.Center, app));
+        assertTrue(panels.get('gamma') == view);
+        assertTrue(log.contains('gamma added main'));
+        assertFalse(log.join(',').indexOf('removed') != -1);
+        assertTrue(live.emptyCenterIndicator == null);
+        assertEquals(2, groupOf(w1.area, 'alpha').panels().length);
+        assertEquals(1, windows.windows().length);
+        assertTrue(focusOf('gamma').isFocused(mainCx.window), 'the dropped panel has the focus of the main window');
+    }
+
+    function testAnEmptyCentreTakesATabOfAnotherWindow() {
+        emptyCentreTakesATab(true);
+    }
+
+    function testACentreLeftBareTakesATabOfAnotherWindow() {
+        emptyCentreTakesATab(false);
     }
 
     function testTabsStayInTheirWindowWhenTheFamilySaysSo() {

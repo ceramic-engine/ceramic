@@ -51,6 +51,9 @@ class WindowDragTest extends TestCase {
     /** The value dragged. */
     var payload:Any = null;
 
+    /** Called each time the view of a drag is rendered. */
+    var previewRendered:Null<() -> Void> = null;
+
     override function setup() {
         dispatcher = new TestDispatcher();
         app = new App(dispatcher);
@@ -61,10 +64,12 @@ class WindowDragTest extends TestCase {
         log.resize(0);
         across = true;
         payload = new Card(7);
+        previewRendered = null;
         ceramic.App.app.flushImmediate();
     }
 
     override function teardown() {
+        Window.setScope(null, null);
         for (window in app.windows()) {
             if (!window.isDestroyed()) window.destroy();
         }
@@ -86,7 +91,10 @@ class WindowDragTest extends TestCase {
             if (Std.isOfType(payload, Card)) {
                 source.onDrag((payload : Card), (value:Card, offset:Point, _, cx:App) -> {
                     log.push('$name drag ${value.value}');
-                    return cx.newEntity(_ -> new ScriptView((_, _) -> div().w(px(40)).h(px(20)).bg(hsla(0.1, 1, 0.5, 1))));
+                    return cx.newEntity(_ -> new ScriptView((_, _) -> {
+                        if (previewRendered != null) previewRendered();
+                        return div().w(px(40)).h(px(20)).bg(hsla(0.1, 1, 0.5, 1));
+                    }));
                 });
             }
             else {
@@ -339,6 +347,60 @@ class WindowDragTest extends TestCase {
         assertEquals('420,350', '${drag.desktopPosition.x},${drag.desktopPosition.y}');
         // (in the coordinates of the window it started in)
         assertEquals('320,250', '${drag.endPosition.x},${drag.endPosition.y}');
+    }
+
+    function testTheWindowOfADragHasTheZoomOfTheWindowItStartedIn() {
+        final a = open('a', 100, 100);
+        a.setZoom(2);
+        frame();
+        startDrag(a);
+        final drag = app.activeDrag;
+        assertTrue(drag != null);
+        assertEquals('40,20', '${drag.viewSize.width},${drag.viewSize.height}');
+        final offset = drag.cursorOffset;
+        assertTrue(offset.x > 0 || offset.y > 0);
+
+        // Far below the window: over no window
+        GlazeInput.windowMouseMove(a, 320, 900);
+        frame();
+        assertTrue(drag.window == null);
+        assertEquals(1, desktop.dragWindows.length);
+        final fake = desktop.dragWindows[0];
+        // The view is as large as the window it comes from shows it: twice its units, and the pointer
+        // is as far from its corner as in that window
+        assertEquals(2.0, fake.window.zoom());
+        final pointer = drag.desktopPosition;
+        final x = Math.fround(pointer.x - offset.x * 2);
+        final y = Math.fround(pointer.y - offset.y * 2);
+        assertEquals('$x,$y 80x40', show(fake.bounds()));
+        assertEquals('40,20', '${drag.viewSize.width},${drag.viewSize.height}', 'the view is laid out in the same units');
+        assertEquals('0,0', previewAt(fake.window));
+        GlazeInput.windowMouseUp(a, 0, 320, 900);
+        frame();
+    }
+
+    function testTheWindowOfADragDrawsItsViewInTheScopeOfTheWindowItStartedIn() {
+        final a = open('a', 100, 100);
+        var scope:Null<Window> = null;
+        Window.setScope(window -> {
+            final previous = scope;
+            scope = window;
+            return previous;
+        }, (_, token) -> scope = token);
+        final scopes:Array<Null<Window>> = [];
+        startDrag(a);
+        previewRendered = () -> scopes.push(scope);
+        GlazeInput.windowMouseMove(a, 320, 250);
+        frame();
+        assertEquals(1, desktop.dragWindows.length);
+        final dragWindow = desktop.dragWindows[0].window;
+        assertEquals('0,0', previewAt(dragWindow));
+        assertTrue(scopes.length > 0, 'the window of the drag rendered the view');
+        for (current in scopes) assertTrue(current == a, 'in the scope of the window the drag started in');
+        assertTrue(scope == null, 'and every scope was left');
+        previewRendered = null;
+        GlazeInput.windowMouseUp(a, 0, 320, 250);
+        frame();
     }
 
     function testOverTheTitleBarOfAWindowTheDragIsShownByItsOwnWindow() {

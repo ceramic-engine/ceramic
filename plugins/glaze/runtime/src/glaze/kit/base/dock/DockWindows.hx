@@ -719,8 +719,13 @@ class DockWindows extends Model {
         final size = options.dragOutSize != null ? options.dragOutSize(view, cx) : null;
         final width = size != null ? size.width : options.defaultWidth;
         final height = size != null ? size.height : options.defaultHeight;
-        var x = pointer.x - (offset.x + tab.x) * scale;
-        var y = pointer.y - (offset.y + tab.y) * scale;
+        // (where the tab was grabbed and where it is drawn in the new window are in units of the interface:
+        // the window the tab comes from may be zoomed, and the new one is taken to have its zoom)
+        final from = areaOfKey(drag.sourceArea());
+        final fromWindow = from != null ? windowOfArea(from) : null;
+        final zoom = fromWindow != null && !fromWindow.isDestroyed() ? fromWindow.zoom() : 1.0;
+        var x = pointer.x - (offset.x + tab.x) * zoom * scale;
+        var y = pointer.y - (offset.y + tab.y) * zoom * scale;
         // The display the pointer is on, the first one when it is on none
         var display:Null<Bounds> = null;
         for (candidate in displaysOf(cx)) {
