@@ -79,7 +79,7 @@ class VisualElementTest extends TestCase {
         host.pos(0, 0);
         // Mounted, like a Glaze visual of an app's scene
         ceramic.App.app.screen.add(host);
-        window = host.window;
+        window = host.glazeWindow;
         window.draw();
         return window;
     }

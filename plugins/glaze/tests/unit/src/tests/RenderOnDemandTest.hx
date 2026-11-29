@@ -818,7 +818,7 @@ class RenderOnDemandTest extends TestCase {
         this.host = host;
         host.pos(0, 0);
         ceramicApp.screen.add(host);
-        window = host.window;
+        window = host.glazeWindow;
         return window;
     }
 

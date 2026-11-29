@@ -16,7 +16,7 @@ import glaze.Window.WindowOptions;
  * `root` (a `Component`, a `Render` entity, an `AnyView`, or the builder
  * `(window, cx) -> AnyView` of GPUI's `open_window`; see `GlazeRoot`), draws
  * it, resizes it with the visual and closes it when the visual is destroyed.
- * The window stays available as `window` for the rest of the GPUI API. With
+ * The window stays available as `glazeWindow` for the rest of the GPUI API. With
  * the kit, `new Glaze(Kit.window(AppView.component()))` puts the view under
  * the kit's window root.
  *
@@ -51,9 +51,10 @@ class Glaze extends ceramic.Visual {
     }
 
     /**
-     * The window shown by this visual. `null` once the visual is destroyed.
+     * The Glaze window shown by this visual. `null` once the visual is destroyed.
+     * (Not `window`: that is the Ceramic window a visual is mounted in, see `ceramic.Visual.window`.)
      */
-    public var window(default, null):Window;
+    public var glazeWindow(default, null):Window;
 
     /**
      * Opens a window whose root view is `root` and shows it in this visual.
@@ -71,8 +72,8 @@ class Glaze extends ceramic.Visual {
         _width = options.width;
         _height = options.height;
 
-        window = Window.open(app, options, root);
-        add(window.renderable);
+        glazeWindow = Window.open(app, options, root);
+        add(glazeWindow.renderable);
 
     }
 
@@ -80,7 +81,7 @@ class Glaze extends ceramic.Visual {
 
         if (_width == width) return width;
         super.set_width(width);
-        if (window != null) window.resize(width, _height);
+        if (glazeWindow != null) glazeWindow.resize(width, _height);
         return width;
 
     }
@@ -89,16 +90,16 @@ class Glaze extends ceramic.Visual {
 
         if (_height == height) return height;
         super.set_height(height);
-        if (window != null) window.resize(_width, height);
+        if (glazeWindow != null) glazeWindow.resize(_width, height);
         return height;
 
     }
 
     override function destroy() {
 
-        if (window != null) {
-            window.destroy();
-            window = null;
+        if (glazeWindow != null) {
+            glazeWindow.destroy();
+            glazeWindow = null;
         }
 
         super.destroy();

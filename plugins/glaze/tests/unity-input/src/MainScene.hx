@@ -29,7 +29,7 @@ import glaze.Prelude.*;
  */
 class MainScene extends Scene {
 
-    public var window(default, null):Window;
+    public var glazeWindow(default, null):Window;
 
     public var view(default, null):CalibrationView;
 
@@ -47,13 +47,13 @@ class MainScene extends Scene {
     override function create() {
 
         final cx = Glaze.app;
-        window = Window.open(cx, {width: width, height: height}, (window, cx) -> {
+        glazeWindow = Window.open(cx, {width: width, height: height}, (window, cx) -> {
             return cx.newEntity((viewCx:Context<CalibrationView>) -> {
                 view = new CalibrationView();
                 return view;
             });
         });
-        add(window.renderable);
+        add(glazeWindow.renderable);
 
         #if unity
         final scrollInput = @:privateAccess app.backend.screen.scrollInput;
@@ -98,7 +98,7 @@ class MainScene extends Scene {
     function logEvent(prefix:String, rawX:Float, rawY:Float, deltaX:Float, deltaY:Float, unit:ScrollUnit):Void {
 
         final delta = glaze.GlazeInput.scrollDeltaOf(deltaX, deltaY, unit);
-        final lineHeight:Float = window != null ? (window.lineHeight() : Float) : 0;
+        final lineHeight:Float = glazeWindow != null ? (glazeWindow.lineHeight() : Float) : 0;
         final pixels = glaze.ScrollDelta.ScrollDeltaTools.pixelDelta(delta, lineHeight);
         final gpuiText = switch delta {
             case Pixels(d): 'Pixels(${fmt(d.x)}, ${fmt(d.y)})';
@@ -163,17 +163,17 @@ class MainScene extends Scene {
 
     override function resize(width:Float, height:Float) {
 
-        if (window != null) {
-            window.resize(width, height);
+        if (glazeWindow != null) {
+            glazeWindow.resize(width, height);
         }
 
     }
 
     override function destroy() {
 
-        if (window != null) {
-            window.destroy();
-            window = null;
+        if (glazeWindow != null) {
+            glazeWindow.destroy();
+            glazeWindow = null;
         }
 
         super.destroy();

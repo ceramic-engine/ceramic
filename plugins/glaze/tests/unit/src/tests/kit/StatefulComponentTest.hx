@@ -370,8 +370,8 @@ class StatefulComponentTest extends TestCase {
 
         // `new Glaze(Kit.window(component))`: the kit root is the root view of the visual's window
         final glaze = new Glaze(Kit.window(Content.component().title('visual')), {width: 200, height: 100, autoDraw: false}, app);
-        assertTrue(Root.tryRead(glaze.window) != null, 'the kit root under the visual');
-        assertTrue(WindowState.tryRead(glaze.window) != null);
+        assertTrue(Root.tryRead(glaze.glazeWindow) != null, 'the kit root under the visual');
+        assertTrue(WindowState.tryRead(glaze.glazeWindow) != null);
         glaze.destroy();
         ceramic.App.app.flushImmediate();
     }

@@ -56,21 +56,21 @@ class GlazeTest extends TestCase {
         final view = new GlazeTestView();
         final fromRender = new Glaze(view, {autoDraw: false}, app);
         glazes.push(fromRender);
-        assertTrue((fromRender.window.rootView() : Model) == view, 'the Render model is the root view');
+        assertTrue((fromRender.glazeWindow.rootView() : Model) == view, 'the Render model is the root view');
 
         final entity = app.newEntity((_:Context<GlazeTestView>) -> new GlazeTestView());
         final fromEntity = new Glaze(entity, {autoDraw: false}, app);
         glazes.push(fromEntity);
-        assertEquals(entity.entityId(), fromEntity.window.rootView().entityId());
+        assertEquals(entity.entityId(), fromEntity.glazeWindow.rootView().entityId());
 
         final anyView:AnyView = entity;
         final fromAnyView = new Glaze(anyView, {autoDraw: false}, app);
         glazes.push(fromAnyView);
-        assertEquals(entity.entityId(), fromAnyView.window.rootView().entityId());
+        assertEquals(entity.entityId(), fromAnyView.glazeWindow.rootView().entityId());
 
         final fromComponent = new Glaze(GlazeTestComponent.component().label('root'), {autoDraw: false}, app);
         glazes.push(fromComponent);
-        final host:Model = fromComponent.window.rootView();
+        final host:Model = fromComponent.glazeWindow.rootView();
         assertTrue(Std.isOfType(host, glaze.ComponentBuilder.ComponentHost), 'a component is drawn by its host entity');
         final instance:GlazeTestComponent = cast (cast host : glaze.ComponentBuilder.ComponentHost).instance;
         assertEquals('root', @:privateAccess instance.labelProp);
@@ -80,46 +80,46 @@ class GlazeTest extends TestCase {
 
     function testOpensAWindowShownByTheVisual() {
         final glaze = create(300, 200);
-        assertTrue(glaze.window != null);
-        assertTrue(glaze.window.rootView() != null);
-        assertTrue(glaze.window.renderable.parent == glaze);
+        assertTrue(glaze.glazeWindow != null);
+        assertTrue(glaze.glazeWindow.rootView() != null);
+        assertTrue(glaze.glazeWindow.renderable.parent == glaze);
         assertEquals(300.0, glaze.width);
         assertEquals(200.0, glaze.height);
-        assertEquals(300.0, glaze.window.viewportSize().width);
-        assertEquals(200.0, glaze.window.viewportSize().height);
+        assertEquals(300.0, glaze.glazeWindow.viewportSize().width);
+        assertEquals(200.0, glaze.glazeWindow.viewportSize().height);
     }
 
     function testDefaultSizeComesFromTheWindowOptions() {
         final glaze = create();
         assertEquals(512.0, glaze.width);
         assertEquals(512.0, glaze.height);
-        assertEquals(512.0, glaze.window.viewportSize().width);
+        assertEquals(512.0, glaze.glazeWindow.viewportSize().width);
     }
 
     function testResizingTheVisualResizesTheWindow() {
         final glaze = create(300, 200);
         glaze.size(640, 480);
-        assertEquals(640.0, glaze.window.viewportSize().width);
-        assertEquals(480.0, glaze.window.viewportSize().height);
-        assertEquals(640.0, glaze.window.renderable.width);
-        assertEquals(480.0, glaze.window.renderable.height);
+        assertEquals(640.0, glaze.glazeWindow.viewportSize().width);
+        assertEquals(480.0, glaze.glazeWindow.viewportSize().height);
+        assertEquals(640.0, glaze.glazeWindow.renderable.width);
+        assertEquals(480.0, glaze.glazeWindow.renderable.height);
         glaze.width = 100;
-        assertEquals(100.0, glaze.window.viewportSize().width);
-        assertEquals(480.0, glaze.window.viewportSize().height);
+        assertEquals(100.0, glaze.glazeWindow.viewportSize().width);
+        assertEquals(480.0, glaze.glazeWindow.viewportSize().height);
     }
 
     function testTheWindowDrawsTheRootView() {
         final glaze = create(300, 200);
-        glaze.window.draw();
-        assertTrue(glaze.window.renderedScene().quads.length > 0);
+        glaze.glazeWindow.draw();
+        assertTrue(glaze.glazeWindow.renderedScene().quads.length > 0);
     }
 
     function testDestroyingTheVisualClosesTheWindow() {
         final glaze = create(300, 200);
-        final window = glaze.window;
+        final window = glaze.glazeWindow;
         glaze.destroy();
         assertTrue(window.isDestroyed());
-        assertEquals(null, glaze.window);
+        assertEquals(null, glaze.glazeWindow);
     }
 
 }

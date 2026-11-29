@@ -46,7 +46,7 @@ class MainScene extends Scene {
         });
         ui.size(width, height);
         add(ui);
-        final window = ui.window;
+        final window = ui.glazeWindow;
 
         keystrokes = cx.observeKeystrokes((event, _, cx) -> {
             example.update(cx, (view, cx) -> {

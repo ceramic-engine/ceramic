@@ -62,7 +62,7 @@ Three things happen here:
 - **A component** is a class with a `render` method. `Counter.component()` places it in the tree.
 - **Reactivity** comes from tracker: `count` is an `@observe` field, so the click changes it and the component is drawn again. The same goes for any `@observe` field of your own models read during `render`: no `notify`, no manual refresh.
 
-`ui.window` is the GPUI window behind the visual. `Glaze.app` is the GPUI app context (the `cx` of the signatures), for calls made outside a render such as `Glaze.app.bindKeys([...])`.
+`ui.glazeWindow` is the GPUI window behind the visual. `Glaze.app` is the GPUI app context (the `cx` of the signatures), for calls made outside a render such as `Glaze.app.bindKeys([...])`.
 
 ## Components
 
@@ -530,7 +530,7 @@ Only translation and scale apply to an element (a rotation is ignored, with an e
 
 **Text boxes on device pixels.** GPUI rounds the measured width of a text up to a whole logical pixel, so what follows a text in a row can start up to one pixel after its last glyph. `window.textWidthSnap = TextWidthSnap.DevicePixel` rounds it up to a device pixel only (half a logical pixel at a scale factor of 2), closer to what a browser lays out. The default, `WholePixel`, is GPUI's rule; at a scale factor of 1 the two are the same. Line heights and box edges are not concerned: they are on device pixels in both modes.
 
-**Window zoom.** `window.setZoom(1.5)` (or `zoom: 1.5` in the window options) zooms the whole interface like a web page: the window keeps its size on the screen, its viewport becomes 1.5 times smaller in logical pixels, the interface is laid out again and everything is drawn 1.5 times larger, text rasterized at the new size. With a `Glaze` visual, the window is `ui.window`. `window.zoom()` reads it, `window.scaleFactor()` and `window.viewportSize()` answer with the zoom applied.
+**Window zoom.** `window.setZoom(1.5)` (or `zoom: 1.5` in the window options) zooms the whole interface like a web page: the window keeps its size on the screen, its viewport becomes 1.5 times smaller in logical pixels, the interface is laid out again and everything is drawn 1.5 times larger, text rasterized at the new size. With a `Glaze` visual, the window is `ui.glazeWindow`. `window.zoom()` reads it, `window.scaleFactor()` and `window.viewportSize()` answer with the zoom applied.
 
 ## Samples
 

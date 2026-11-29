@@ -167,32 +167,32 @@ class MainScene extends Scene {
     override function update(delta:Float) {
 
         // The cursors are drawn while the editor has focus
-        if (view != null && ui.window != null) {
+        if (view != null && ui.glazeWindow != null) {
             final v:VisualView = view;
-            v.focusLeft(ui.window, Glaze.app);
+            v.focusLeft(ui.glazeWindow, Glaze.app);
         }
-        if (foldingView != null && ui.window != null) {
+        if (foldingView != null && ui.glazeWindow != null) {
             final v:FoldingVisualView = foldingView;
-            v.focusLeft(ui.window, Glaze.app);
+            v.focusLeft(ui.glazeWindow, Glaze.app);
         }
-        if (apiView != null && ui.window != null) {
+        if (apiView != null && ui.glazeWindow != null) {
             final v:ApiVisualView = apiView;
-            v.focusLeft(ui.window, Glaze.app);
+            v.focusLeft(ui.glazeWindow, Glaze.app);
         }
-        if (editingView != null && ui.window != null && !editingReady) {
+        if (editingView != null && ui.glazeWindow != null && !editingReady) {
             final v:EditingVisualView = editingView;
-            editingReady = v.update(ui.window, Glaze.app);
+            editingReady = v.update(ui.glazeWindow, Glaze.app);
         }
-        if (languageView != null && ui.window != null && !languageReady) {
+        if (languageView != null && ui.glazeWindow != null && !languageReady) {
             final v:LanguageVisualView = languageView;
-            languageReady = v.update(ui.window, Glaze.app);
+            languageReady = v.update(ui.glazeWindow, Glaze.app);
         }
-        if (restUpdate != null && ui.window != null && !restReady) {
-            restReady = restUpdate(ui.window, Glaze.app);
+        if (restUpdate != null && ui.glazeWindow != null && !restReady) {
+            restReady = restUpdate(ui.glazeWindow, Glaze.app);
         }
-        if (findView != null && ui.window != null) {
+        if (findView != null && ui.glazeWindow != null) {
             final v:FindVisualView = findView;
-            v.openFind(ui.window, Glaze.app);
+            v.openFind(ui.glazeWindow, Glaze.app);
         }
 
         if (columnsView != null && !columnsChecked && frames >= SETTLE_FRAMES) {

@@ -75,7 +75,7 @@ class VisualMeasureTest extends TestCase {
         }, {width: width, height: height, autoDraw: false, scaleFactor: 1, renderToTexture: true}, app);
         host.pos(0, 0);
         ceramic.App.app.screen.add(host);
-        window = host.window;
+        window = host.glazeWindow;
         window.draw();
         ceramic.App.app.flushImmediate();
         return window;
