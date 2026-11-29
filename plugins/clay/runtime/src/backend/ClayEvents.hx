@@ -1211,6 +1211,18 @@ class ClayEvents extends clay.Events {
     }
 
     /**
+     * Files were dropped on a window of the app, or handed to the app by the
+     * system (see `ceramic.App.filesDropped`).
+     * @param paths The absolute paths of the files
+     * @param windowId The window they were dropped on, 0 when on none
+     */
+    override function filesDropped(paths:Array<String>, windowId:Int) {
+
+        backend.windows.emitFilesDropped(windowId, paths);
+
+    }
+
+    /**
      * The light or dark theme of the system changed.
      * @param dark Whether the system now uses a dark theme
      */

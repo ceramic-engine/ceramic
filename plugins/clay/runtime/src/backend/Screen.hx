@@ -846,6 +846,19 @@ class Screen implements tracker.Events #if !completion implements spec.Screen #e
             // keeps inheriting the visibility set on the document body
             canvas.style.cursor = hidden ? 'none' : (cursor == ceramic.MouseCursor.ARROW ? '' : cursor.toCss());
         }
+        // The other windows have a canvas of their own, in their own document: the
+        // shape is the one of the app, wherever the pointer is
+        final runtime = Clay.app.runtime;
+        if (runtime.supportsMultipleWindows()) {
+            final mainId = runtime.mainWindowId();
+            for (windowId in runtime.windowIds()) {
+                if (windowId == mainId) continue;
+                final other:js.html.Element = cast runtime.windowCanvasOf(windowId);
+                if (other != null) {
+                    other.style.cursor = hidden ? 'none' : (cursor == ceramic.MouseCursor.ARROW ? '' : cursor.toCss());
+                }
+            }
+        }
 
         #elseif clay_sdl
 

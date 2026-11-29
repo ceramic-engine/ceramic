@@ -37,6 +37,8 @@ class Windows implements tracker.Events implements spec.Windows {
 
     @event function mainCloseRequest();
 
+    @event function filesDropped(windowId:Int, paths:Array<String>);
+
 /// Public API
 
     public function supportsMultipleWindows():Bool {

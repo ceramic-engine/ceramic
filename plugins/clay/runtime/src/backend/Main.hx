@@ -175,8 +175,15 @@ class Main {
         var userAgent = js.Browser.navigator.userAgent.toLowerCase();
         if (userAgent.indexOf(' electron/') > -1) {
             try {
-                var electronApp:Dynamic = untyped js.Syntax.code("require('@electron/remote').require('./app.js');");
+                var electronRemote:Dynamic = untyped js.Syntax.code("require('@electron/remote')");
+                var electronApp:Dynamic = electronRemote.require('./app.js');
                 if (electronApp.isCeramicRunner) {
+                    if (electronApp.forWindow != null) {
+                        // The functions of the runner bound to the window of this page:
+                        // an app can have several windows, each one with its own page
+                        var bound:Dynamic = electronApp.forWindow(electronRemote.getCurrentWebContents().id);
+                        if (bound != null) electronApp = bound;
+                    }
                     ElectronRunner.electronRunner = electronApp;
                 }
             } catch (e:Dynamic) {}

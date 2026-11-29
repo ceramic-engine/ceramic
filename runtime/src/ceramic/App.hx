@@ -21,6 +21,10 @@ import hxtelemetry.HxTelemetry;
 import clay.sdl.SDL;
 #end
 
+#if (web && clay)
+import backend.ElectronRunner;
+#end
+
 #if (!ceramic_cppia_host && !ceramic_no_bind_assets)
 import assets.AllAssets;
 #end
@@ -198,6 +202,22 @@ class App extends Entity {
      * CAUTION: Can execute outside main thread!
      */
     @event @synchronized function terminate();
+
+    /**
+     * Files were dropped on a window of the app, or handed to the app by the
+     * system: on macOS, a file or a folder opened with the app from the
+     * Finder ("Open With"), dropped on its Dock icon or given with
+     * `open -a App path`, when the app starts or while it runs.
+     *
+     * Desktop only (Windows, Mac, Linux), and on the web inside Electron for
+     * what is dropped on a window. What the system hands over before the app
+     * is ready is told right after `ready`.
+     *
+     * @param paths The absolute paths of the files and folders
+     * @param window The window opened with `createWindow()` they were dropped
+     *               on, `null` when it is the main window or no window at all
+     */
+    @event function filesDropped(paths:Array<String>, window:Window);
 
 /// Immediate update system
 
@@ -1012,6 +1032,105 @@ class App extends Entity {
 
     var backendIsReady:Bool = false;
 
+    /** The files dropped before `ready` was emitted (`null` once it was). */
+    var filesDroppedBeforeReady:Array<{windowId:Int, paths:Array<String>}> = [];
+
+    /**
+     * Makes this app a single instance: while it runs, launching it again
+     * does not start another one. The new process hands its arguments to
+     * the running instance and quits, and the running instance is told with
+     * `onLaunch`.
+     *
+     * ```haxe
+     * // In the constructor of the project, before any window exists
+     * if (!app.singleInstance((args, cwd) -> openProjects(args, cwd))) {
+     *     // Another instance runs and got the arguments of this one
+     *     #if sys Sys.exit(0); #end
+     * }
+     * ```
+     *
+     * On native desktop builds (Windows, Mac, Linux) the instance is the one
+     * of the storage directory of the app. It can be called as soon as the
+     * project is created (its constructor): the sooner the better, since a
+     * second process lives until then (once the app is ready, quit with
+     * `app.quit()`).
+     *
+     * On the web inside Electron (Ceramic runner), the runner is asked to be
+     * a single instance and remembers it: from the next launch on, a second
+     * process quits before it opens any window, so this never answers
+     * `false` there, except the very first time, when another instance was
+     * started before the runner knew.
+     *
+     * Elsewhere (mobile, a page in a browser, headless, Unity) nothing is
+     * done and `true` is returned.
+     *
+     * @param onLaunch Called on the main thread when the app is launched
+     *                 again while it runs, with the arguments of that launch
+     *                 and the working directory it was started from. Calling
+     *                 `singleInstance()` again replaces it.
+     * @return `false` when another instance is running: it was handed the
+     *         arguments of this process, which should quit
+     */
+    public function singleInstance(onLaunch:(args:Array<String>, cwd:String)->Void):Bool {
+
+        #if (cpp && (mac || windows || linux) && !(ios || tvos || android))
+
+        var directory:String = null;
+        #if clay_sdl
+        // (the same folder as `backend.info.storageDirectory()`, which cannot tell before the backend is ready)
+        final clayApp = clay.Clay.app;
+        if (clayApp != null) {
+            directory = SDL.getPrefPath(
+                clay.StorageNames.prefOrg(clayApp.appId, clayApp.appStorageName),
+                clay.StorageNames.prefApp(clayApp.appId, clayApp.appStorageName)
+            );
+        }
+        #else
+        if (backendIsReady) directory = backend.info.storageDirectory();
+        #end
+        if (directory == null) {
+            log.warning('app.singleInstance(): no storage directory, the app runs without it');
+            return true;
+        }
+
+        var cwd:String = null;
+        #if clay_sdl
+        cwd = clay.sdl.SDLRuntime.launchCwd;
+        #end
+        if (cwd == null) cwd = Sys.getCwd();
+
+        return SingleInstance.acquire(directory, Sys.args(), cwd, function(args, cwd) {
+            // (called from the thread that listens to the launches)
+            Runner.runInMain(function() {
+                onLaunch(args, cwd);
+            });
+        });
+
+        #elseif (web && clay)
+
+        final runner:Dynamic = ElectronRunner.electronRunner;
+        if (runner == null || runner.setSingleInstance == null || runner.onLaunchArguments == null)
+            return true;
+
+        runner.onLaunchArguments(function(args:Array<String>, cwd:String) {
+            final copy:Array<String> = [];
+            if (args != null) {
+                for (i in 0...args.length) copy.push(Std.string(args[i]));
+            }
+            Runner.runInMain(function() {
+                onLaunch(copy, cwd != null ? cwd : '');
+            });
+        });
+        return runner.setSingleInstance(true) != false;
+
+        #else
+
+        return true;
+
+        #end
+
+    }
+
     /**
      * Opens a window of the system, besides the main one.
      *
@@ -1350,6 +1469,20 @@ class App extends Entity {
             });
         });
 
+        #if (clay && (web || ((mac || windows || linux) && !(ios || tvos || android))))
+        // Files dropped on a window or handed over by the system
+        backend.windows.onFilesDropped(this, function(windowId, paths) {
+            if (filesDroppedBeforeReady != null) {
+                // (the app could not listen yet: told after `ready`)
+                filesDroppedBeforeReady.push({ windowId: windowId, paths: paths });
+                return;
+            }
+            beginUpdateCallbacks.push(function() {
+                emitFilesDropped(paths, windowById(windowId));
+            });
+        });
+        #end
+
         // Listen to the backend's keyboard and gamepad events from now on: the backend may
         // emit some before the app is ready (a gamepad connected at startup is reported on
         // the first update), and they must not be lost. Each one is queued and replayed
@@ -1594,6 +1727,17 @@ class App extends Entity {
         Platform.postAppInit();
 
         emitReady();
+
+        // Files handed over by the system while the app was starting
+        final heldFiles = filesDroppedBeforeReady;
+        filesDroppedBeforeReady = null;
+        if (heldFiles != null && heldFiles.length > 0) {
+            beginUpdateCallbacks.push(function() {
+                for (held in heldFiles) {
+                    emitFilesDropped(held.paths, windowById(held.windowId));
+                }
+            });
+        }
 
         #if ceramic_log_fps
         Timer.interval(this, 1.0, function() {

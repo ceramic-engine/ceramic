@@ -309,7 +309,11 @@ class Window extends Entity implements Observable implements RenderTarget {
     public var content(default, set):RenderTexture = null;
     function set_content(content:RenderTexture):RenderTexture {
         if (this.content == content) return content;
+        // A visual mounted in the texture a window shows is in that window (`Visual.window`)
+        var prevContent = this.content;
+        if (prevContent != null && prevContent.contentWindow == this) prevContent.contentWindow = null;
         this.content = content;
+        if (content != null) content.contentWindow = this;
         app.requestRender();
         return content;
     }

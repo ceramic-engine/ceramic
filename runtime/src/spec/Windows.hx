@@ -32,6 +32,7 @@ package spec;
  * @event function mouseScroll(windowId:Int, deltaX:Float, deltaY:Float, unit:ceramic.ScrollUnit, phase:ceramic.ScrollPhase);
  * @event function mouseLeave(windowId:Int);
  * @event function mainCloseRequest();
+ * @event function filesDropped(windowId:Int, paths:Array<String>);
  * ```
  *
  * Mouse coordinates are in the logical units of the window (pixels divided

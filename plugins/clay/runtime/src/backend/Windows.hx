@@ -121,6 +121,13 @@ class Windows implements tracker.Events #if !completion implements spec.Windows 
      */
     @event function mainCloseRequest();
 
+    /**
+     * Files were dropped on a window (`windowId`: a window opened with
+     * `create()`, or the main one), or handed to the app by the system with
+     * no window (`windowId` is 0 then, see `ceramic.App.filesDropped`).
+     */
+    @event function filesDropped(windowId:Int, paths:Array<String>);
+
 /// State
 
     /**

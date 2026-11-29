@@ -1789,8 +1789,11 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
             if (target != null) {
                 if (visual.renderTargetIsWindow()) return cast target;
                 if (target == ceramic.App.app.screen) return null;
-                // A render texture: the window is the one of whatever displays that
-                // texture, which is the parent for the content of a filter
+                // A render texture: the window that shows it as its content, else the one
+                // of whatever displays that texture, which is the parent for the content
+                // of a filter
+                var texture:RenderTexture = cast target;
+                if (texture.contentWindow != null) return texture.contentWindow;
             }
             visual = visual.parent;
         }
