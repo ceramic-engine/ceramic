@@ -569,7 +569,7 @@ class MarkdownRenderer {
             .p0()
             .rounded(glaze.Prelude.px(0)));
         final remSize:Float = window != null ? window.remSize() : 16.0;
-        return glaze.kit.text.TextView.baseTextViewStyle(theme)
+        return withDocTables(glaze.kit.text.TextView.baseTextViewStyle(theme)
             .withForeground(foreground)
             .withMutedForeground(foreground.opacity(0.7))
             .withLink(link)
@@ -578,7 +578,48 @@ class MarkdownRenderer {
             .withInlineCodeStyle(inlineCode)
             .withCodeBlock(codeBlock)
             .withParagraphGap(glaze.Prelude.rems(8 / remSize))
-            .withDark(EditorWidgets.isDark(editor));
+            .withDark(EditorWidgets.isDark(editor)), foreground, size);
+    }
+
+    /**
+     * The tables of a documentation, the ones a language server writes for
+     * the arguments of a function most of all: no frame and no line between
+     * the columns, a first column as wide as its names and no wider, a
+     * hairline between the rows, and a header in small muted capitals (see
+     * `upperTableHeads` for the capitals).
+     */
+    public static function withDocTables(style:glaze.kit.base.text.TextViewStyle, foreground:Hsla, size:Float):glaze.kit.base.text.TextViewStyle {
+        final none = glaze.Hsla.transparentBlack();
+        final px = glaze.Prelude.px;
+        final table = glaze.StyleBuilder.build(s -> s.bg(none).border0().rounded(px(0)));
+        final head = glaze.StyleBuilder.build(s -> s.bg(none).textColor(foreground.opacity(0.5)).textSize(px(std.Math.fround(size * 0.8))));
+        if (head.text != null) head.text.letterSpacing = glaze.DefiniteLength.Absolute(glaze.AbsoluteLength.Pixels(px(0.7)));
+        // The line between two columns takes the color of the border of the cells: none
+        final cell = glaze.StyleBuilder.build(s -> s.pl(px(0)).pr(px(12)).py(px(5)).borderColor(none));
+        return style.withTable(table).withTableHead(head).withTableCell(cell).withTableSpareLast(true).withBorder(foreground.opacity(0.1));
+    }
+
+    /**
+     * The markdown with the header row of its tables in capitals: the row
+     * that comes right before the row of dashes. A header that holds code or
+     * a link is left as written, and so is what is inside a code block.
+     */
+    public static function upperTableHeads(source:Null<String>):Null<String> {
+        if (source == null || source.indexOf('|') == -1 || source.indexOf('---') == -1) return source;
+        final lines = source.split('\n');
+        final dashes = ~/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+        var fenced = false;
+        var changed = false;
+        for (index in 0...lines.length - 1) {
+            final line = lines[index];
+            if (StringTools.startsWith(StringTools.ltrim(line), '```')) fenced = !fenced;
+            if (fenced || line.indexOf('|') == -1 || line.indexOf('`') != -1 || line.indexOf('](') != -1) continue;
+            final next = lines[index + 1];
+            if (next.indexOf('|') == -1 || !dashes.match(next) || dashes.match(line)) continue;
+            lines[index] = line.toUpperCase();
+            changed = true;
+        }
+        return changed ? lines.join('\n') : source;
     }
 
     /**
@@ -601,7 +642,7 @@ class MarkdownRenderer {
         // a line of the hover keeps the line height of the paragraph (its
         // strut) when its text is smaller (`<small>`)
         function textView(viewId:String, source:String, size:Float, foreground:Hsla, themeIcons:Bool):glaze.IntoElement {
-            var view = TextView.markdown(viewId, source)
+            var view = TextView.markdown(viewId, upperTableHeads(source))
                 .withStyle(hoverTextViewStyle(editor, size, foreground, window, cx))
                 .selectable(true)
                 .sharedCodeBlockHighlighter(highlighter)
@@ -664,15 +705,15 @@ class MarkdownRenderer {
         final foreground = EditorWidgets.color(editor, foregroundKey != null ? foregroundKey : 'editorHoverWidget.foreground', EditorWidgets.color(editor, 'editor.foreground', theme.popoverForeground));
         final link = EditorWidgets.color(editor, 'textLink.foreground', theme.link);
         final codeBackground = EditorWidgets.color(editor, 'textCodeBlock.background', theme.muted);
-        final style = glaze.kit.text.TextView.baseTextViewStyle(theme)
+        final style = withDocTables(glaze.kit.text.TextView.baseTextViewStyle(theme)
             .withForeground(foreground)
             .withMutedForeground(foreground.opacity(0.7))
             .withLink(link)
             .withCodeBackground(codeBackground)
-            .withDark(EditorWidgets.isDark(editor));
+            .withDark(EditorWidgets.isDark(editor)), foreground, editor.getOption(cityscape.common.config.EditorOptions.EditorOption.fontInfo).fontSize);
         final fontFamily = EditorWidgets.editorFontFamily(editor);
         final codeStyle = new glaze.StyleRefinement();
-        var view = TextView.markdown(id, markdown.supportThemeIcons == true && markdown.value != null ? MarkdownThemeIcons.transform(markdown.value) : markdown.value)
+        var view = TextView.markdown(id, upperTableHeads(markdown.supportThemeIcons == true && markdown.value != null ? MarkdownThemeIcons.transform(markdown.value) : markdown.value))
             .withStyle(style)
             .selectable(true)
             .sharedCodeBlockHighlighter(codeBlockHighlighter(editor.context));

@@ -43,6 +43,21 @@ class HoverMarkdownTest extends TestCase {
         assertEquals(-2.0, MarkdownRenderer.collapseMargins(-4, 2));
     }
 
+    function testTableHeadsInCapitals() {
+        // The row before the dashes, and nothing else
+        assertEquals('Doc.\n\n| ARGUMENT | DESCRIPTION |\n| ------ | ------ |\n| `name` | The name |\n',
+            MarkdownRenderer.upperTableHeads('Doc.\n\n| Argument | Description |\n| ------ | ------ |\n| `name` | The name |\n'));
+        // Aligned columns, and no bar at the ends
+        assertEquals('A | B\n:--- | ---:\nc | d', MarkdownRenderer.upperTableHeads('a | b\n:--- | ---:\nc | d'));
+        // A header that holds code or a link stays as written
+        assertEquals('| `key` | value |\n| --- | --- |', MarkdownRenderer.upperTableHeads('| `key` | value |\n| --- | --- |'));
+        assertEquals('| [key](#k) | value |\n| --- | --- |', MarkdownRenderer.upperTableHeads('| [key](#k) | value |\n| --- | --- |'));
+        // Nothing inside a code block, nothing without a table
+        assertEquals('```\n| a | b |\n| --- | --- |\n```', MarkdownRenderer.upperTableHeads('```\n| a | b |\n| --- | --- |\n```'));
+        assertEquals('a | b\n\n---\n', MarkdownRenderer.upperTableHeads('a | b\n\n---\n'));
+        assertEquals(null, MarkdownRenderer.upperTableHeads(null));
+    }
+
     function testSmallLines() {
         final blocks = parse('**Fields**  \n<small>[friendship](#4,3): `0` (number)</small>  \n<small>[greeted](#5,3): `false`</small>');
         assertEquals(1, blocks.length);
