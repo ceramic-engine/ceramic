@@ -86,6 +86,19 @@ interface Windows {
     function getDensity(windowId:Int):Float;
 
     /**
+     * Whether the mouse goes through a window to what is under it: the
+     * window then gets no mouse event. Does nothing where the system cannot.
+     */
+    function setIgnoresMouse(windowId:Int, ignores:Bool):Void;
+
+    /**
+     * How many units of the desktop (the unit of `getPosition`) a window has
+     * for one of its logical units: 1 where the desktop counts in points, the
+     * scale of the display of the window where it counts in pixels.
+     */
+    function getDesktopScale(windowId:Int):Float;
+
+    /**
      * Position of a window on the desktop, in desktop coordinates:
      * `result[0]` and `result[1]`.
      * @return `false` when the position is unknown

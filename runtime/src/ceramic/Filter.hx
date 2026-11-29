@@ -307,6 +307,9 @@ class Filter extends Layer implements Observable {
      * 1.0 = normal density
      * 2.0 = double density (retina)
      * Affects the internal resolution of the render texture.
+     * The default is the density of the screen (the main window), also for
+     * a filter shown in another `Window`: on a display of another density,
+     * assign the `density` of that window.
      */
     public var density(default,set):Float = -1;
     function set_density(density:Float):Float {

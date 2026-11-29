@@ -85,6 +85,14 @@ class Windows implements tracker.Events implements spec.Windows {
 
     }
 
+    public function getDesktopScale(windowId:Int):Float {
+
+        return 1.0;
+
+    }
+
+    public function setIgnoresMouse(windowId:Int, ignores:Bool):Void {}
+
     public function getPosition(windowId:Int, result:Array<Int>):Bool {
 
         return false;

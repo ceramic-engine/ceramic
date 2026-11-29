@@ -273,6 +273,18 @@ class Windows implements tracker.Events #if !completion implements spec.Windows 
 
     }
 
+    public function getDesktopScale(windowId:Int):Float {
+
+        return Clay.app.runtime.windowDesktopScaleOf(windowId);
+
+    }
+
+    public function setIgnoresMouse(windowId:Int, ignores:Bool):Void {
+
+        Clay.app.runtime.setWindowIgnoresMouseOf(windowId, ignores);
+
+    }
+
     public function getPosition(windowId:Int, result:Array<Int>):Bool {
 
         return Clay.app.runtime.windowPositionOf(windowId, result);

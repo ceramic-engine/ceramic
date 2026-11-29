@@ -222,6 +222,18 @@ class Window extends Entity implements Observable implements RenderTarget {
     public var density(default, null):Float = 1.0;
 
     /**
+     * How many units of the desktop (the unit of `x`, `y` and
+     * `setPosition()`) the window has for one of its logical units: 1 where
+     * the desktop counts in points (macOS, Wayland, Electron), the scale of
+     * the display of the window where it counts in pixels (Windows, X11).
+     * A point of the window is at `x + localX * desktopScale` on the desktop.
+     */
+    public var desktopScale(get, never):Float;
+    function get_desktopScale():Float {
+        return destroyed ? 1.0 : app.backend.windows.getDesktopScale(windowId);
+    }
+
+    /**
      * Width of the content of the window, in pixels.
      */
     public var pixelWidth(default, null):Int = 0;
@@ -530,6 +542,19 @@ class Window extends Entity implements Observable implements RenderTarget {
             return true;
         }
         return false;
+
+    }
+
+    /**
+     * Whether the mouse goes through the window to what is under it: the
+     * window then gets no mouse event (the image that follows a drag under
+     * the pointer). Only where the system can (the web inside Electron);
+     * elsewhere the window keeps getting the events of the mouse over it.
+     */
+    public function setIgnoresMouse(ignores:Bool):Void {
+
+        if (destroyed) return;
+        app.backend.windows.setIgnoresMouse(windowId, ignores);
 
     }
 

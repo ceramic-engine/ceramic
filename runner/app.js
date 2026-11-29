@@ -1249,6 +1249,15 @@ function buildApi(ctx) {
         return true;
     };
 
+    // Whether the mouse goes through a window to what is under it (the window
+    // that shows a drag under the pointer): it then gets no mouse event
+    api.setChildWindowIgnoresMouse = function(name, ignores) {
+        var target = name != 'main' ? windowNamed(name) : null;
+        if (target == null) return false;
+        target.setIgnoreMouseEvents(!!ignores);
+        return true;
+    };
+
     api.setChildWindowSize = function(name, width, height) {
         var target = windowNamed(name);
         if (target == null || !(width > 0) || !(height > 0)) return false;
@@ -1365,9 +1374,9 @@ function buildApi(ctx) {
 
     // The name of the window of the app under a point of the desktop, the one in
     // front when several are (see ctx.order; a window that stays above the
-    // others is in front of those that do not), or null. A window that never
-    // takes the keyboard is never answered: it is what follows the pointer, and
-    // the question is what is under it.
+    // others is in front of those that do not), or null. A tool window that
+    // never takes the keyboard is never answered (as on native builds): it is
+    // what follows the pointer, and the question is what is under it.
     api.childWindowAtPoint = function(x, y) {
         for (var pass = 0; pass < 2; pass++) {
             for (var i = 0; i < ctx.order.length; i++) {
@@ -1375,7 +1384,7 @@ function buildApi(ctx) {
                 var target = windowNamed(name);
                 if (target == null || !target.isVisible() || target.isMinimized()) continue;
                 var entry = ctx.children[name];
-                if (entry != null && entry.options.focusable === false) continue;
+                if (entry != null && entry.options.focusable === false && entry.options.utility) continue;
                 if (target.isAlwaysOnTop() != (pass == 0)) continue;
                 var bounds = target.getBounds();
                 if (x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.width && y < bounds.y + bounds.height) return name;
