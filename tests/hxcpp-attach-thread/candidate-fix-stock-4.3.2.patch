@@ -1,0 +1,16 @@
+--- /usr/local/lib/haxe/lib/hxcpp/4,3,2/src/hx/gc/Immix.cpp	2025-07-17 00:54:17
++++ hxcpp-attach-repro-fix/hxcpp/src/hx/gc/Immix.cpp	2026-11-30 19:38:32
+@@ -5864,6 +5864,13 @@
+ 
+       hx::tlsStackContext = 0;
+ 
++      // CANDIDATE FIX: give up the current allocation hole before the
++      // allocator goes to the pool. A collection that runs while it is in
++      // neither list (taken from the pool, not yet added to the local
++      // allocators) would otherwise leave it with a hole whose rows were
++      // reclaimed and handed to another thread.
++      Reset();
++
+       if (!sGlobalAlloc->ReturnToPoolLocked(this))
+          delete this;
+    }

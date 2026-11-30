@@ -1,0 +1,13 @@
+--- /Users/jeremyfa/Developer/ceramic/git/hxcpp/src/hx/gc/Immix.cpp	2026-11-19 11:41:56
++++ hxcpp-attach-repro-forkfix/hxcpp/src/hx/gc/Immix.cpp	2026-11-30 19:42:05
+@@ -8114,6 +8114,10 @@
+       sGlobalAlloc->RemoveLocalLocked(this);
+ 
+       hx::tlsStackContext = 0;
++
++      // CANDIDATE FIX: give up the current allocation hole before the
++      // allocator goes to the pool (see the stock copy for the reason)
++      Reset();
+ 
+       if (!sGlobalAlloc->ReturnToPoolLocked(this))
+          delete this;
