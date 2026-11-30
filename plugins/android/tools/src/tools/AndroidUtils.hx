@@ -179,14 +179,7 @@ class AndroidUtils {
 
         proc.create();
 
-        final status = proc.tick_until_exit_status(() -> {
-            Runner.tick();
-            timer.update();
-            if (context.shouldExit) {
-                proc.kill(false);
-                Sys.exit(0);
-            }
-        });
+        final status = tickProcessUntilExit(proc);
 
         return status;
 

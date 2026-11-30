@@ -1034,6 +1034,51 @@ class Helpers {
     /** Like `command()`, but will perform additional checks and log formatting,
         compared to a regular `command()` call. Use it to run compilers and run apps.
         @return status code */
+    /**
+     * Waits for a process to end and answers its exit status, running the tasks of the
+     * main thread (and `tick`, if any) meanwhile.
+     *
+     * When this tool is asked to quit while the process runs (`context.shouldExit`: another
+     * `run` of the same project replaces this one), the process is stopped and the tool
+     * exits once the process is gone, not before: the threads that read the output of the
+     * process still deliver it until then, and exiting under them aborts the tool
+     * ("mutex lock failed") instead of ending it.
+     *
+     * The process and everything it started are asked to terminate, and killed two seconds
+     * later if they are still there (`kill(true)`): what the process started may hold its
+     * output open after it, and the wait would then last as long as that lives.
+     */
+    public static function tickProcessUntilExit(proc:Process, ?tick:()->Void):Int {
+
+        var quitAsked:Float = -1;
+
+        final status = proc.tick_until_exit_status(() -> {
+            Runner.tick();
+            timer.update();
+            if (tick != null) {
+                tick();
+            }
+            if (context.shouldExit) {
+                final now = Sys.time();
+                if (quitAsked < 0) {
+                    quitAsked = now;
+                    proc.kill(true);
+                }
+                else if (now - quitAsked > 5.0) {
+                    // Still there long after it was killed: nothing more to wait for
+                    Sys.exit(0);
+                }
+            }
+        });
+
+        if (quitAsked >= 0) {
+            Sys.exit(0);
+        }
+
+        return status;
+
+    }
+
     public static function commandWithChecksAndLogs(name:String, ?args:Array<String>, ?options:{ ?cwd:String, ?logCwd:String, ?tick:()->Void, ?filter:(line:String)->Bool }):Int {
 
         if (options == null) {
@@ -1086,18 +1131,7 @@ class Helpers {
 
         proc.create();
 
-        final tick = options.tick;
-        status = proc.tick_until_exit_status(() -> {
-            Runner.tick();
-            timer.update();
-            if (tick != null) {
-                tick();
-            }
-            if (context.shouldExit) {
-                proc.kill(false);
-                Sys.exit(0);
-            }
-        });
+        status = tickProcessUntilExit(proc, options.tick);
 
         return status;
 
@@ -1171,18 +1205,7 @@ class Helpers {
 
         proc.create();
 
-        final tick = options.tick;
-        result.status = proc.tick_until_exit_status(() -> {
-            Runner.tick();
-            timer.update();
-            if (tick != null) {
-                tick();
-            }
-            if (context.shouldExit) {
-                proc.kill(false);
-                Sys.exit(0);
-            }
-        });
+        result.status = tickProcessUntilExit(proc, options.tick);
 
         if (stdout != null) {
             result.stdout = stdout.toString();
