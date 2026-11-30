@@ -68,6 +68,10 @@ import haxe.atomic.AtomicBool;
  */
 #if (cpp && !reflaxe)
 
+#if (HXCPP_GC_MOVING || HXCPP_GC_DEBUG_ALWAYS_MOVE)
+#error "ceramic.SpinLock keeps the address of the data of an array between two operations: it cannot be used with a moving garbage collector (HXCPP_GC_MOVING)"
+#end
+
 /*
  * hxcpp implementation.
  *
@@ -78,7 +82,8 @@ import haxe.atomic.AtomicBool;
  * that belongs to other objects (a lock that spins forever, or a `release`
  * that writes 0 into a live object). Here the array is reachable for as
  * long as the lock is, and hxcpp never moves the data of an array unless
- * it is built with `HXCPP_GC_MOVING`, which Ceramic does not use.
+ * it is built with `HXCPP_GC_MOVING`, which Ceramic does not use: building
+ * with it is refused above, so that this cannot break without a word.
  *
  * Waiting: the thread that holds the lock may allocate, and an allocation
  * may start a collection, which waits for every other haxe thread to stop
