@@ -56,5 +56,20 @@ class AudioHandleImpl {
      * Creates a new audio handle with default values.
      */
     #end
+    /** Whether the sound restarts when it reaches its end */
+    public var loop:Bool = false;
+
+    /** Whether the sound is paused */
+    public var paused:Bool = false;
+
+    /** Whether the sound was stopped or reached its end */
+    public var stopped:Bool = false;
+
+    /** The bus the sound plays on */
+    public var bus:Int = 0;
+
+    /** Duration of the sound in seconds */
+    public var duration:Float = 0;
+
     public function new() {}
 }

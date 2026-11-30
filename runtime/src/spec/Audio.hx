@@ -13,7 +13,8 @@ import backend.LoadAudioOptions;
  * real-time effects, and bus management.
  * 
  * The audio system uses a bus-based architecture where sounds can be routed to different buses
- * (0-7) for group control and effects processing.
+ * for group control and effects processing. Buses are numbered: bus 0 is the master bus, which
+ * every other bus plays into. The runtime gives each `ceramic.AudioBus` its number.
  */
 interface Audio {
 
@@ -85,14 +86,6 @@ interface Audio {
     function destroy(audio:AudioResource):Void;
 
     /**
-     * Creates a muted audio handle without actually playing the sound.
-     * Useful for pre-allocating handles or silent placeholders.
-     * @param audio The audio resource to create a handle for
-     * @return A muted AudioHandle that can be controlled like a playing sound
-     */
-    function mute(audio:AudioResource):AudioHandle;
-
-    /**
      * Plays an audio resource with the specified parameters.
      * @param audio The audio resource to play
      * @param volume The playback volume (0.0 to 1.0, default 0.5)
@@ -100,7 +93,8 @@ interface Audio {
      * @param pitch The playback pitch/speed multiplier (1.0 is normal speed)
      * @param position The starting position in seconds
      * @param loop Whether to loop playback when reaching the end
-     * @param bus The audio bus to route this sound through (0-7)
+     * @param bus The audio bus to route this sound through (0 is the master bus,
+     *            which every other bus plays into)
      * @return An AudioHandle for controlling the playing sound
      */
     function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, bus:Int = 0):AudioHandle;
@@ -184,9 +178,41 @@ interface Audio {
     function setPosition(handle:AudioHandle, position:Float):Void;
 
     /**
+     * Changes whether an audio handle that is playing or paused loops.
+     * @param handle The audio handle to modify
+     * @param loop Whether playback restarts when reaching the end
+     */
+    function setLoop(handle:AudioHandle, loop:Bool):Void;
+
+    /**
+     * Sets the function called when a sound that does not loop reaches its
+     * end by itself. It is not called for a sound that was stopped. Called
+     * on the main thread; the handle is not valid anymore after the call.
+     * @param complete The function to call, with the handle of the sound
+     */
+    function bindComplete(complete:(handle:AudioHandle)->Void):Void;
+
+    /**
+     * Sets the volume of a bus, applied after the filters of that bus.
+     * Bus 0 is the master bus: every other bus plays into it, so its volume
+     * and its filters apply to everything that is heard.
+     * @param bus The audio bus number (0 for the master bus)
+     * @param volume The new volume of the bus (1.0 by default)
+     */
+    function setBusVolume(bus:Int, volume:Float):Void;
+
+    /**
+     * Releases what the backend holds for a bus that is not used anymore.
+     * Its filters were removed and its sounds stopped before this is called.
+     * Never called for the master bus.
+     * @param bus The audio bus number
+     */
+    function destroyBus(bus:Int):Void;
+
+    /**
      * Adds an audio filter to a bus for real-time effects processing.
      * Filters are processed in the order they are added.
-     * @param bus The audio bus number (0-7) to add the filter to
+     * @param bus The audio bus number to add the filter to
      * @param filter The AudioFilter instance to add (e.g., LowPassFilter, HighPassFilter)
      * @param onReady Callback invoked when the filter is ready to process audio
      */
@@ -194,7 +220,7 @@ interface Audio {
 
     /**
      * Removes an audio filter from a bus.
-     * @param bus The audio bus number (0-7) to remove the filter from
+     * @param bus The audio bus number to remove the filter from
      * @param filterId The ID of the filter to remove (from AudioFilter.id)
      */
     function removeFilter(bus:Int, filterId:Int):Void;
@@ -202,7 +228,7 @@ interface Audio {
     /**
      * Notifies the backend that a filter's parameters have changed.
      * This allows the backend to update real-time processing accordingly.
-     * @param bus The audio bus number (0-7) containing the filter
+     * @param bus The audio bus number containing the filter
      * @param filterId The ID of the filter whose parameters changed
      */
     function filterParamsChanged(bus:Int, filterId:Int):Void;

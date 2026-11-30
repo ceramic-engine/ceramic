@@ -30,7 +30,7 @@ import ceramic.Shortcuts.*;
  * 
  * // Use the filter
  * var filter = new MyFilter();
- * app.audio.addFilter(filter, 0); // Add to master bus
+ * audio.master.addFilter(filter); // Add to the master bus
  * ```
  * 
  * @see AudioFilterWorklet
@@ -46,9 +46,9 @@ abstract class AudioFilter extends Entity {
      * Fired when the audio filter is successfully attached to a given bus.
      * When this event is emitted, the filter is fully initialized and processing audio.
      * The underlying audio worklet has been created and connected to the audio graph.
-     * @param bus The bus index this filter is now attached to
+     * @param bus The bus this filter is now attached to
      */
-    @event function ready(bus:Int):Void;
+    @event function ready(bus:AudioBus):Void;
 
     static var _nextFilterId:Int = 1;
 
@@ -59,11 +59,17 @@ abstract class AudioFilter extends Entity {
     public final filterId:Int;
 
     /**
-     * The bus index this filter is currently attached to.
-     * -1 means the filter is not attached to any bus.
-     * Read-only - use Audio.addFilter/removeFilter to change.
+     * The bus this filter is currently attached to.
+     * `null` means the filter is not attached to any bus.
+     * Read-only - use `AudioBus.addFilter()` / `removeFilter()` to change.
      */
-    public var bus:Int = -1;
+    public var bus(default, null):AudioBus = null;
+
+    /**
+     * The number of the bus this filter is on, for the backend. -1 when it
+     * is not on a bus.
+     */
+    var busIndex:Int = -1;
 
     /**
      * Whether this filter is currently processing audio.
@@ -251,8 +257,8 @@ abstract class AudioFilter extends Entity {
         paramsAcquireLock.release();
         paramsLock.release();
         #end
-        if (paramsDidChange && notifyChanges && bus >= 0) {
-            app.backend.audio.filterParamsChanged(bus, filterId);
+        if (paramsDidChange && notifyChanges && busIndex >= 0 && audio.ready) {
+            app.backend.audio.filterParamsChanged(busIndex, filterId);
         }
         return paramsDidChange;
     }
@@ -270,17 +276,29 @@ abstract class AudioFilter extends Entity {
     /**
      * Called when filter is attached to a bus
      */
-    @:allow(ceramic.Audio)
-    function attach(bus:Int):Void {
+    @:allow(ceramic.AudioBus)
+    function attach(bus:AudioBus):Void {
         this.bus = bus;
+        this.busIndex = bus.index;
     }
 
     /**
      * Called when filter is detached from a bus
      */
-    @:allow(ceramic.Audio)
-    function detach(bus:Int):Void {
-        this.bus = -1;
+    @:allow(ceramic.AudioBus)
+    function detach(bus:AudioBus):Void {
+        this.bus = null;
+        this.busIndex = -1;
+    }
+
+    /**
+     * The backend tells that this filter is processing the sound of its bus.
+     */
+    function backendReady(busIndex:Int):Void {
+        // The filter may have been moved or removed in between
+        if (bus != null && bus.index == busIndex) {
+            emitReady(bus);
+        }
     }
 
     /**
@@ -303,8 +321,8 @@ abstract class AudioFilter extends Entity {
     }
 
     override function destroy() {
-        if (bus != -1) {
-            audio.removeFilter(this);
+        if (bus != null) {
+            bus.removeFilter(this);
         }
         super.destroy();
     }

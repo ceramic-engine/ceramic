@@ -231,6 +231,9 @@ class Backend implements tracker.Events implements spec.Backend {
 
         flushNextUpdateCallbacks();
 
+        // Position and end of the sounds that are playing
+        audio.update(delta);
+
     }
 
     #if !no_backend_docs

@@ -23,6 +23,9 @@ class AudioResourceImpl {
      * In headless mode, no actual audio data is loaded or stored.
      */
     #end
+    /** Duration in seconds: known for a sound created from samples, 0 otherwise */
+    public var duration:Float = 0;
+
     public function new() {}
 
 }

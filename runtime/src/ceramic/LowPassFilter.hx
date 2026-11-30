@@ -33,13 +33,13 @@ import haxe.ds.Vector;
  *     sweepFilter.cutoffFrequency = 200 + (Math.sin(Timer.now) + 1) * 2400;
  * });
  * 
- * // Apply to an audio mixer
- * audioMixer.addFilter(lowPass);
+ * // Apply to a bus
+ * audio.master.addFilter(lowPass);
  * ```
  * 
  * @see HighPassFilter
  * @see AudioFilter
- * @see AudioMixer
+ * @see AudioBus
  */
 class LowPassFilter extends AudioFilter {
 

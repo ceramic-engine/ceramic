@@ -12,8 +12,7 @@ import ceramic.Shortcuts.*;
  * Features:
  * - Multiple simultaneous playback instances
  * - Volume, pan, and pitch control
- * - Bus routing for audio processing
- * - Group-based mixing
+ * - A bus to play on, for collective control and filters
  * - Looping support
  * 
  * Each time you call `play()`, a new SoundPlayer instance is created,
@@ -36,7 +35,7 @@ import ceramic.Shortcuts.*;
  * 
  * @see SoundPlayer
  * @see SoundAsset
- * @see AudioMixer
+ * @see AudioBus
  */
 class Sound extends Entity {
 
@@ -52,24 +51,22 @@ class Sound extends Entity {
     public var asset:SoundAsset;
 
     /**
-     * Default bus to play this sound on.
-     * 0 = master bus (default)
-     * Higher numbers route through different audio processing chains.
+     * The bus this sound plays on, unless another one is given to `play()`.
+     * The master bus (`audio.master`) by default. Setting it does not move
+     * the players that are already playing.
      */
-    public var bus:Int = 0;
-
-    /**
-     * The mixer group this sound belongs to.
-     * Each group has its own AudioMixer for collective volume/pan/pitch control.
-     * Setting this will automatically create the mixer if it doesn't exist.
-     */
-    public var group(default, set):Int = 0;
-    function set_group(group:Int):Int {
-        if (this.group == group) return group;
-        this.group = group;
-        ceramic.App.app.audio.initMixerIfNeeded(group);
-        return group;
+    public var bus(get, set):AudioBus;
+    function get_bus():AudioBus {
+        // A bus that was destroyed since: back to the master bus
+        if (_bus == null || _bus.destroyed) return audio.master;
+        return _bus;
     }
+    function set_bus(bus:AudioBus):AudioBus {
+        _bus = bus;
+        return bus;
+    }
+
+    var _bus:AudioBus = null;
 
 /// Lifecycle
 
@@ -108,6 +105,14 @@ class Sound extends Entity {
 
         super.destroy();
 
+        // Stop what is still playing this sound
+        final players = audio.players;
+        var i = players.length - 1;
+        while (i >= 0) {
+            if (i < players.length && players[i].sound == this) players[i].stop();
+            i--;
+        }
+
         if (asset != null) asset.destroy();
 
         app.backend.audio.destroy(backendItem);
@@ -120,7 +125,7 @@ class Sound extends Entity {
     /**
      * Default volume when playing this sound.
      * Range: 0.0 (silent) to 1.0 (full volume)
-     * This is multiplied with the mixer volume.
+     * The volume of the bus it plays on applies on top of it.
      */
     public var volume:Float = 0.5;
 
@@ -186,10 +191,11 @@ class Sound extends Entity {
     /**
      * Play the sound with optional parameters.
      * Creates a new SoundPlayer instance for this playback.
-     * 
+     *
      * If volume/pan/pitch are not provided, the sound's default values are used.
-     * The final values are also affected by the mixer group settings.
-     * 
+     * What is heard also depends on the bus the sound plays on, and on the
+     * master bus (see `AudioBus`).
+     *
      * @param position Start position in seconds (0 = beginning)
      * @param loop Whether to loop the sound continuously
      * @param volume Volume override (0-1, null = use default)
@@ -198,25 +204,14 @@ class Sound extends Entity {
      * @param bus Bus to play on (null = use sound's default bus)
      * @return A SoundPlayer instance to control this specific playback
      */
-    public function play(position:Float = 0, loop:Bool = false, ?volume:Float, ?pan:Float, ?pitch:Float, ?bus:Int):SoundPlayer {
-
-        var mixer = audio.mixers.getInline(group);
-
-        // Don't play any sound linked to a muted mixed
-        if (mixer.mute)
-            return cast app.backend.audio.mute(backendItem);
+    public function play(position:Float = 0, loop:Bool = false, ?volume:Float, ?pan:Float, ?pitch:Float, ?bus:AudioBus):SoundPlayer {
 
         if (volume == null) volume = this.volume;
         if (pan == null) pan = this.pan;
         if (pitch == null) pitch = this.pitch;
-        if (bus == null) bus = this.bus;
+        if (bus == null || bus.destroyed) bus = this.bus;
 
-        // Apply mixer settings
-        volume *= mixer.volume * 2;
-        pan += mixer.pan;
-        pitch += mixer.pitch - 1;
-
-        return cast app.backend.audio.play(backendItem, volume, pan, pitch, position, loop, bus);
+        return new SoundPlayer(this, bus, volume, pan, pitch, position, loop);
 
     }
 

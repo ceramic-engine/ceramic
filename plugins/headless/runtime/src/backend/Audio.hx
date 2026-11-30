@@ -75,7 +75,11 @@ class Audio implements spec.Audio {
     #end
     public function createFromSamplesBuffer(buffer:Float32Array, samples:Int, channels:Int, sampleRate:Float, interleaved:Bool):AudioResource {
 
-        return new AudioResourceImpl();
+        var resource = new AudioResourceImpl();
+        if (sampleRate > 0) {
+            resource.duration = samples / sampleRate;
+        }
+        return resource;
 
     }
 
@@ -116,7 +120,7 @@ class Audio implements spec.Audio {
     #end
     inline public function getDuration(audio:AudioResource):Float {
 
-        return 0;
+        return audio != null ? (audio:AudioResourceImpl).duration : 0;
 
     }
 
@@ -154,20 +158,6 @@ class Audio implements spec.Audio {
 
     #if !no_backend_docs
     /**
-     * Creates a muted audio handle for the given resource.
-     * 
-     * @param audio The audio resource to mute
-     * @return Always null in headless mode
-     */
-    #end
-    inline public function mute(audio:AudioResource):AudioHandle {
-
-        return null;
-
-    }
-
-    #if !no_backend_docs
-    /**
      * Plays an audio resource with the specified parameters.
      * 
      * In headless mode, this creates a mock audio handle that
@@ -183,15 +173,71 @@ class Audio implements spec.Audio {
      * @return A mock audio handle with the specified properties
      */
     #end
-    public function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, channel:Int = 0):AudioHandle {
+    public function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, bus:Int = 0):AudioHandle {
 
         var handle = new AudioHandleImpl();
         handle.volume = volume;
         handle.pan = pan;
         handle.pitch = pitch;
         handle.position = position;
-
+        handle.loop = loop;
+        handle.bus = bus;
+        handle.duration = audio != null ? (audio:AudioResourceImpl).duration : 0;
+        playing.push(handle);
         return handle;
+
+    }
+
+    /**
+     * The sounds that are playing or paused. Nothing is heard on this
+     * backend, but time passes for them: their position follows the time of
+     * the app and they reach their end.
+     */
+    public var playing(default, null):Array<AudioHandleImpl> = [];
+
+    /**
+     * The volume last set on each bus (1.0 when never set).
+     */
+    public var busVolumes(default, null):Array<Float> = [];
+
+    /**
+     * The filters of each bus, by id, in the order they were added.
+     */
+    public var busFilterIds(default, null):Array<Array<Int>> = [];
+
+    var complete:(handle:AudioHandle)->Void = null;
+
+    var ended:Array<AudioHandleImpl> = [];
+
+    /**
+     * Advances the sounds that are playing.
+     * @param delta Time elapsed since the last update in seconds
+     */
+    @:allow(backend.Backend)
+    function update(delta:Float):Void {
+
+        for (i in 0...playing.length) {
+            final handle = playing[i];
+            if (handle.paused) continue;
+            handle.position += delta * handle.pitch;
+            if (handle.position >= handle.duration) {
+                if (handle.loop && handle.duration > 0) {
+                    while (handle.position >= handle.duration) handle.position -= handle.duration;
+                }
+                else if (!handle.loop) {
+                    handle.position = handle.duration;
+                    ended.push(handle);
+                }
+            }
+        }
+
+        while (ended.length > 0) {
+            final handle = ended.shift();
+            if (handle.stopped) continue;
+            handle.stopped = true;
+            playing.remove(handle);
+            if (complete != null) complete(handle);
+        }
 
     }
 
@@ -204,7 +250,7 @@ class Audio implements spec.Audio {
     #end
     public function pause(handle:AudioHandle):Void {
 
-        //
+        if (handle != null) (handle:AudioHandleImpl).paused = true;
 
     }
 
@@ -217,7 +263,7 @@ class Audio implements spec.Audio {
     #end
     public function resume(handle:AudioHandle):Void {
 
-        //
+        if (handle != null) (handle:AudioHandleImpl).paused = false;
 
     }
 
@@ -230,7 +276,9 @@ class Audio implements spec.Audio {
     #end
     public function stop(handle:AudioHandle):Void {
 
-        //
+        if (handle == null) return;
+        (handle:AudioHandleImpl).stopped = true;
+        playing.remove(handle);
 
     }
 
@@ -346,37 +394,68 @@ class Audio implements spec.Audio {
 
     }
 
-    #if !no_backend_docs
     /**
-     * Adds an audio filter to the specified bus.
-     * 
-     * In headless mode, this is a no-op since no actual audio processing occurs.
-     * 
-     * @param bus The audio bus to add the filter to
-     * @param filter The audio filter to add
-     * @param onReady Callback called when the filter is ready
+     * Changes whether a sound that is playing or paused loops.
      */
-    #end
-    public function addFilter(bus:Int, filter:ceramic.AudioFilter, onReady:(bus:Int)->Void):Void {}
+    public function setLoop(handle:AudioHandle, loop:Bool):Void {
 
-    #if !no_backend_docs
-    /**
-     * Removes an audio filter from the specified channel.
-     * 
-     * @param channel The audio channel to remove the filter from
-     * @param filterId The ID of the filter to remove
-     */
-    #end
-    public function removeFilter(channel:Int, filterId:Int):Void {}
+        if (handle != null) (handle:AudioHandleImpl).loop = loop;
 
-    #if !no_backend_docs
+    }
+
     /**
-     * Notifies that audio filter parameters have changed.
-     * 
-     * @param channel The audio channel with changed filter parameters
-     * @param filterId The ID of the filter with changed parameters
+     * Sets the function called when a sound that does not loop reaches its end.
      */
-    #end
-    public function filterParamsChanged(channel:Int, filterId:Int):Void {}
+    public function bindComplete(complete:(handle:AudioHandle)->Void):Void {
+
+        this.complete = complete;
+
+    }
+
+    /**
+     * Keeps the volume of a bus (nothing is heard on this backend).
+     */
+    public function setBusVolume(bus:Int, volume:Float):Void {
+
+        while (busVolumes.length <= bus) busVolumes.push(1.0);
+        busVolumes[bus] = volume;
+
+    }
+
+    /**
+     * Releases a bus that is not used anymore.
+     */
+    public function destroyBus(bus:Int):Void {
+
+        if (bus < busVolumes.length) busVolumes[bus] = 1.0;
+
+    }
+
+    /**
+     * Keeps track of the filter on its bus, and tells it is ready: nothing
+     * processes audio on this backend.
+     */
+    public function addFilter(bus:Int, filter:ceramic.AudioFilter, onReady:(bus:Int)->Void):Void {
+
+        while (busFilterIds.length <= bus) busFilterIds.push([]);
+        busFilterIds[bus].push(filter.filterId);
+
+        final filterId = filter.filterId;
+        ceramic.App.app.onceImmediate(function() {
+            // Unless it was removed in between
+            if (bus < busFilterIds.length && busFilterIds[bus].indexOf(filterId) != -1) {
+                if (onReady != null) onReady(bus);
+            }
+        });
+
+    }
+
+    public function removeFilter(bus:Int, filterId:Int):Void {
+
+        if (bus < busFilterIds.length) busFilterIds[bus].remove(filterId);
+
+    }
+
+    public function filterParamsChanged(bus:Int, filterId:Int):Void {}
 
 }

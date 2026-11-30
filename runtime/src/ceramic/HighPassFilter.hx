@@ -29,13 +29,13 @@ import haxe.ds.Vector;
  * resonantHP.cutoffFrequency = 1000;
  * resonantHP.resonance = 5.0;  // Emphasize the cutoff frequency
  * 
- * // Apply to an audio mixer
- * audioMixer.addFilter(highPass);
+ * // Apply to a bus
+ * audio.master.addFilter(highPass);
  * ```
  * 
  * @see LowPassFilter
  * @see AudioFilter
- * @see AudioMixer
+ * @see AudioBus
  */
 class HighPassFilter extends AudioFilter {
 

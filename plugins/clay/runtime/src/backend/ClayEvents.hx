@@ -202,6 +202,17 @@ class ClayEvents extends clay.Events {
     }
 
     /**
+     * A sound reached its end, was destroyed...
+     */
+    override function audioEvent(event:clay.audio.AudioEvent, handle:clay.audio.AudioHandle):Void {
+
+        if (event == clay.audio.AudioEvent.END && backend != null) {
+            @:privateAccess backend.audio.handleAudioEnd(handle);
+        }
+
+    }
+
+    /**
      * Called every frame update.
      * @param delta Time elapsed since last frame in seconds
      */

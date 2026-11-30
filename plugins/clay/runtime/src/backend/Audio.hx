@@ -405,17 +405,6 @@ class Audio implements spec.Audio {
     }
 
     /**
-     * Creates a muted audio handle (not implemented in Clay backend).
-     * @param audio The audio resource
-     * @return -1 (invalid handle)
-     */
-    inline public function mute(audio:AudioResource):AudioHandle {
-
-        return -1;
-
-    }
-
-    /**
      * Plays an audio resource with specified parameters.
      * 
      * @param audio The audio resource to play
@@ -425,13 +414,13 @@ class Audio implements spec.Audio {
      * @param position Start position in seconds
      * @param loop Whether to loop the audio
      * @param bus Audio bus index for routing (0 = master)
-     * @return Handle for controlling this audio instance, or -1 if failed
+     * @return Handle for controlling this audio instance, or null if nothing plays
      */
     public function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, bus:Int = 0):AudioHandle {
 
         if (!Clay.app.audio.active) {
             if (!Clay.app.audio.enabled) logAudioDisabled('play', 'play');
-            return -1;
+            return null;
         }
 
         var audioResource:clay.audio.AudioSource = audio;
@@ -451,6 +440,8 @@ class Audio implements spec.Audio {
         else {
             handle = Clay.app.audio.play(audioResource, volume, false, bus);
         }
+
+        if (handle == null || (handle:Int) == -1) return null;
 
         if (pan != 0) {
             Clay.app.audio.pan(handle, pan);
@@ -494,10 +485,11 @@ class Audio implements spec.Audio {
      */
     public function stop(handle:AudioHandle):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: a sound that is stopped must not
+        // be heard again when audio resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
-        if (handle == null || (handle:Int) == -1) return;
         Clay.app.audio.stop(handle);
 
     }
@@ -630,6 +622,82 @@ class Audio implements spec.Audio {
     }
 
     /**
+     * Changes whether a sound that is playing or paused loops.
+     * @param handle The audio instance handle
+     * @param loop Whether playback restarts when reaching the end
+     */
+    public function setLoop(handle:AudioHandle, loop:Bool):Void {
+
+        if (!Clay.app.audio.enabled) return;
+        if (handle == null || (handle:Int) == -1) return;
+
+        Clay.app.audio.setLoop(handle, loop);
+
+    }
+
+    /**
+     * Sets the function called when a sound that does not loop reaches its end.
+     * @param complete The function to call, with the handle of the sound
+     */
+    public function bindComplete(complete:(handle:AudioHandle)->Void):Void {
+
+        this.complete = complete;
+
+    }
+
+    var complete:(handle:AudioHandle)->Void = null;
+
+    /**
+     * Clay tells that a sound reached its end. A looping sound tells it each
+     * time it starts over: only the end of a sound that does not loop is
+     * passed on.
+     */
+    @:allow(backend.ClayEvents)
+    function handleAudioEnd(handle:clay.audio.AudioHandle):Void {
+
+        if (complete == null) return;
+        if (Clay.app.audio.loopOf(handle)) return;
+
+        complete(handle);
+
+    }
+
+    /**
+     * Sets the volume of a bus, applied after its filters.
+     * @param bus The audio bus number (0 for the master bus)
+     * @param volume The new volume of the bus
+     */
+    public function setBusVolume(bus:Int, volume:Float):Void {
+
+        if (!Clay.app.audio.enabled) return;
+
+        Clay.app.audio.setBusVolume(bus, volume);
+
+    }
+
+    /**
+     * Releases a bus that is not used anymore.
+     * @param bus The audio bus number
+     */
+    public function destroyBus(bus:Int):Void {
+
+        if (!Clay.app.audio.enabled) return;
+        if (bus <= 0) return;
+
+        #if !(cpp && ceramic_standalone_audio_worklets)
+        if (activeBusFilters[bus] == true) {
+            // The bus got its filter function, which stays in place for the
+            // next bus that gets this number: only its volume is reset
+            Clay.app.audio.setBusVolume(bus, 1.0);
+            return;
+        }
+        #end
+
+        Clay.app.audio.destroyBus(bus);
+
+    }
+
+    /**
      * Adds an audio filter to a specific bus for real-time processing.
      *
      * Filters are processed in the order they are added. The system supports:
@@ -672,7 +740,10 @@ class Audio implements spec.Audio {
             if (!filterInfo.removed) onReady(bus);
         });
         #else
-        final wait = new WaitCallbacks(() -> onReady(bus));
+        // A filter removed before it got ready is not told ready afterwards
+        final wait = new WaitCallbacks(() -> {
+            if (!filterInfo.removed) onReady(bus);
+        });
         #end
         final filterWorkletReady = wait.callback();
         final busFilterReady = wait.callback();
@@ -761,6 +832,9 @@ class Audio implements spec.Audio {
 
         #if web
         var addBusFilterWorklet:()->Void = function() {
+            // Removed before its bus was ready: the worklet must not be
+            // created after the message that removes it was sent
+            if (filterInfo.removed) return;
             Clay.app.audio.addBusFilterWorklet(
                 bus,
                 filter.filterId,
@@ -945,6 +1019,7 @@ class Audio implements spec.Audio {
                 }
             }
             if (index != -1) {
+                filters[index].removed = true;
                 filters.splice(index, 1);
             }
         }

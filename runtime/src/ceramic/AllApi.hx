@@ -80,7 +80,7 @@ import ceramic.AssetsLoadMethod;
 import ceramic.AssetsScheduleMethod;
 import ceramic.AssetStatus;
 import ceramic.Audio;
-import ceramic.AudioMixer;
+import ceramic.AudioBus;
 import ceramic.AudioFilters;
 import ceramic.AudioFilter;
 import ceramic.AudioFilterWorklet;
@@ -657,7 +657,7 @@ class AllApi {
         interp.variables.set('AssetPathInfo', ceramic.AssetPathInfo);
         interp.variables.set('Assets', ceramic.Assets);
         interp.variables.set('AssetStatus', ceramic.AssetStatus);
-        interp.variables.set('AudioMixer', ceramic.AudioMixer);
+        interp.variables.set('AudioBus', ceramic.AudioBus);
         interp.variables.set('BackgroundQueue', ceramic.BackgroundQueue);
         interp.variables.set('BezierEasing', ceramic.BezierEasing);
         interp.variables.set('BitmapFont', ceramic.BitmapFont);
@@ -759,7 +759,7 @@ class AllApi {
         interp.variables.set('SortVisuals', ceramic.SortVisuals);
         interp.variables.set('Sound', ceramic.Sound);
         interp.variables.set('SoundAsset', ceramic.SoundAsset);
-        // TODO interp.variables.set('SoundPlayer', ceramic.SoundPlayer);
+        interp.variables.set('SoundPlayer', ceramic.SoundPlayer);
         //interp.variables.set('Sounds', assets.Sounds);
         // interp.variables.set('SqliteKeyValue', ceramic.SqliteKeyValue);
         // interp.variables.set('State', ceramic.State);

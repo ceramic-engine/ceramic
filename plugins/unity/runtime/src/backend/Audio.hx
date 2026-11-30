@@ -312,19 +312,6 @@ class Audio implements spec.Audio {
 
     #if !no_backend_docs
     /**
-     * Create a muted audio handle (not implemented in Unity backend).
-     * @param audio The audio resource
-     * @return Always returns null
-     */
-    #end
-    public function mute(audio:AudioResource):AudioHandle {
-
-        return null;
-
-    }
-
-    #if !no_backend_docs
-    /**
      * Play an audio resource with specified parameters.
      * Creates a new AudioHandle that controls the playback instance.
      * 
@@ -435,6 +422,77 @@ class Audio implements spec.Audio {
     public function setPosition(handle:AudioHandle, position:Float):Void {
 
         (handle:AudioHandleImpl).position = position;
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Change whether a sound that is playing or paused loops.
+     * @param handle The audio handle to modify
+     * @param loop Whether playback restarts when reaching the end
+     */
+    #end
+    public function setLoop(handle:AudioHandle, loop:Bool):Void {
+
+        (handle:AudioHandleImpl).loop = loop;
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Set the function called when a sound that does not loop reaches its end.
+     * @param complete The function to call, with the handle of the sound
+     */
+    #end
+    public function bindComplete(complete:(handle:AudioHandle)->Void):Void {
+
+        @:privateAccess AudioHandleImpl._complete = complete;
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Set the volume of a bus.
+     *
+     * The mixer of the project has its groups (`Bus_N`) side by side, and
+     * its groups are not driven from here: the volume of a bus is applied
+     * to each voice of that bus, and the volume of the master bus (0) to
+     * every voice. For a bus with filters, it is therefore applied before
+     * the filters, not after like on the other backends.
+     *
+     * @param bus The audio bus index (0 for the master bus)
+     * @param volume The new volume of the bus
+     */
+    #end
+    public function setBusVolume(bus:Int, volume:Float):Void {
+
+        @:privateAccess AudioHandleImpl.setBusVolume(bus, volume);
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Release a bus that is not used anymore: its volume is reset for the
+     * next bus that gets this index.
+     * @param bus The audio bus index
+     */
+    #end
+    public function destroyBus(bus:Int):Void {
+
+        @:privateAccess AudioHandleImpl.setBusVolume(bus, 1.0);
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Follows the sounds that are playing: their position, and their end.
+     * @param delta Time elapsed since the last update in seconds
+     */
+    #end
+    @:allow(backend.Backend)
+    function update(delta:Float):Void {
+
+        @:privateAccess AudioHandleImpl._update(delta);
 
     }
 

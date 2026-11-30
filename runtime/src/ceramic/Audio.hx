@@ -4,222 +4,198 @@ import ceramic.Shortcuts.*;
 
 /**
  * Main audio system manager for Ceramic.
- * 
- * This class manages the audio system, including:
- * - Audio mixers for different buses (channels)
- * - Audio filters and effects
- * - Global audio processing
- * 
- * The audio system uses a bus-based architecture where sounds can be
- * routed through different buses (0, 1, 2, etc.) for separate processing.
- * Bus 0 is the default/master bus.
- * 
- * Features:
- * - Multiple audio buses for organizing sounds
- * - Real-time audio filters (low-pass, high-pass, etc.)
- * - Filters processed on the audio thread on native platforms, and managed
- *   from the main thread
- * - Per-bus volume and effect control via mixers
- * 
+ *
+ * Sounds play on busses. `audio.master` is the bus every other bus plays
+ * into, and `audio.createBus()` creates the busses a project needs (music,
+ * effects, voices...). A bus carries a volume, a pan, a pitch, a mute and a
+ * pause state, and filters: changing any of them applies right away to the
+ * sounds that are playing on it.
+ *
  * This class is automatically instantiated by the App and should be
- * accessed via `app.audio`.
- * 
+ * accessed via `app.audio` (or the `audio` shortcut).
+ *
  * ```haxe
- * // Get the master mixer
- * var masterMixer = app.audio.mixer(0);
- * masterMixer.volume = 0.8;
- * 
- * // Add a low-pass filter to bus 1
+ * // Volume of everything
+ * audio.master.volume = 0.8;
+ *
+ * // A bus for the music, with a low-pass filter
+ * var music = audio.createBus('music');
  * var filter = new LowPassFilter();
- * filter.frequency = 1000;
- * app.audio.addFilter(filter, 1);
- * 
- * // Play a sound on bus 1
- * var sound = assets.sound('music');
- * sound.mixer = 1;
- * sound.play();
+ * filter.cutoffFrequency = 1000;
+ * music.addFilter(filter);
+ *
+ * // Play a sound on that bus
+ * var sound = assets.sound('theme');
+ * sound.bus = music;
+ * var player = sound.play(0, true);
+ *
+ * // Later, from anywhere
+ * audio.bus('music').fadeTo(0, 2.0);
  * ```
- * 
- * @see AudioMixer
+ *
+ * @see AudioBus
  * @see AudioFilter
  * @see Sound
+ * @see SoundPlayer
  */
 class Audio extends Entity {
 
     /**
-     * Map of audio mixers indexed by bus number.
-     * Created lazily as buses are accessed.
+     * The master bus: every other bus plays into it, and a sound that was
+     * not given a bus plays directly on it. Its volume, pan, pitch, mute,
+     * pause state and filters apply to everything that is heard.
      */
-    @:allow(ceramic.Sound)
-    var mixers:IntMap<AudioMixer>;
+    public var master(default, null):AudioBus;
 
     /**
-     * Filters attached to each bus.
-     * First dimension is bus index, second is list of filters for that bus.
+     * Every bus, the master bus first.
      */
-    var busFilters:Array<Array<AudioFilter>> = [];
-
-    // Filters are added, removed and listed from the main thread. This lock
-    // only guards `busFilters` against calls made from another thread, where
-    // the backend tolerates them; the standalone audio worklets backend does
-    // not, so there is nothing to guard there.
-    #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-    var busFiltersLock = new ceramic.SpinLock();
-    #end
+    public var buses(get, never):ReadOnlyArray<AudioBus>;
+    inline function get_buses():ReadOnlyArray<AudioBus> {
+        return _buses;
+    }
 
     /**
-     * Private constructor - Audio is created internally by App.
-     * Access via `app.audio`.
+     * The players of every sound that is playing or paused, on any bus.
      */
+    public var players(get, never):ReadOnlyArray<SoundPlayer>;
+    inline function get_players():ReadOnlyArray<SoundPlayer> {
+        return _players;
+    }
+
+    var _buses:Array<AudioBus> = [];
+
+    @:allow(ceramic.SoundPlayer)
+    var _players:Array<SoundPlayer> = [];
+
+    /**
+     * Bus numbers of destroyed busses, given again to the next ones
+     */
+    var freeBusIndexes:Array<Int> = [];
+
+    var nextBusIndex:Int = 1;
+
+    /**
+     * `true` once the backend can be used. Until then, what is set on a bus
+     * is kept and given to the backend when it is ready.
+     */
+    @:allow(ceramic.AudioBus)
+    @:allow(ceramic.AudioFilter)
+    @:allow(ceramic.SoundPlayer)
+    var ready(default, null):Bool = false;
+
     @:allow(ceramic.App)
     private function new() {
 
         super();
 
-        mixers = new IntMap();
-        initMixerIfNeeded(0);
+        master = new AudioBus('master', 0);
+        _buses.push(master);
 
     }
 
-    @:allow(ceramic.Sound)
-    inline function initMixerIfNeeded(index:Int):Void {
+    @:allow(ceramic.App)
+    function backendReady():Void {
 
-        if (!mixers.exists(index)) {
-            mixers.set(index, new AudioMixer(index));
+        ready = true;
+
+        app.backend.audio.bindComplete(handleBackendComplete);
+
+        // What was set on the busses before the backend could be used
+        for (i in 0..._buses.length) {
+            @:privateAccess _buses[i].backendReady();
         }
 
     }
 
     /**
-     * Get or create an audio mixer for the specified bus.
-     * Mixers are created lazily on first access.
-     * @param index The bus index (0 for master, 1+ for additional buses)
-     * @return The audio mixer for the specified bus
+     * Creates a bus. It plays into the master bus.
+     * @param name The name of the bus, to get it back with `audio.bus(name)`
+     * @return The new bus
+     * @throws String if a bus with that name already exists
      */
-    public function mixer(index:Int):AudioMixer {
+    public function createBus(name:String):AudioBus {
 
-        initMixerIfNeeded(index);
-        return mixers.getInline(index);
-
-    }
-
-    /**
-     * Add an audio filter to a specific bus.
-     * Filters are processed in the order they are added.
-     * If the filter is already attached to another bus, it will be moved.
-     * @param filter The filter to add
-     * @param bus The bus to add the filter to (0 = master, default)
-     * @throws String if bus index is negative
-     */
-    public function addFilter(filter:AudioFilter, bus:Int = 0):Void {
-
-        if (bus < 0) {
-            throw 'Invalid bus $bus, must be 0 or higher';
+        if (name == null) {
+            throw 'Cannot create an audio bus without a name';
         }
 
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.acquire();
-        #end
-
-        if (filter.bus != -1) {
-            _removeFilter(filter, filter.bus);
+        if (bus(name) != null) {
+            throw 'An audio bus named "$name" already exists';
         }
 
-        while (busFilters.length <= bus) {
-            busFilters.push([]);
-        }
-
-        busFilters[bus].push(filter);
-        filter.attach(bus);
-
-        // Notify backend
-        app.backend.audio.addFilter(bus, filter, @:privateAccess filter.emitReady);
-
-        // Invalidate params because filters layout has changed
-        for (i in 0...busFilters[bus].length) {
-            app.backend.audio.filterParamsChanged(bus, busFilters[bus][i].filterId);
-        }
-
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.release();
-        #end
-
-    }
-
-    /**
-     * Remove an audio filter from a specific bus.
-     * @param filter The filter to remove
-     * @param bus The bus to remove from (if null, uses filter's current bus)
-     */
-    public function removeFilter(filter:AudioFilter, ?bus:Int):Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.acquire();
-        #end
-        _removeFilter(filter, bus);
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.release();
-        #end
-    }
-
-    function _removeFilter(filter:AudioFilter, ?bus:Int):Void {
-        if (bus == null) bus = filter.bus;
-        if (bus < 0 || bus >= busFilters.length) return;
-
-        final filterIndex = busFilters[bus].indexOf(filter);
-        if (filterIndex != -1) {
-            filter.detach(bus);
-            busFilters[bus].splice(filterIndex, 1);
-
-            // Notify backend
-            app.backend.audio.removeFilter(bus, filter.filterId);
-
-            // Invalidate params because filters layout has changed
-            for (i in 0...busFilters[bus].length) {
-                app.backend.audio.filterParamsChanged(bus, busFilters[bus][i].filterId);
-            }
-        }
-    }
-
-    /**
-     * Get all filters attached to a specific bus.
-     * Returns a copy of the filter array to prevent external modification.
-     * @param bus The bus to get filters for
-     * @return Read-only array of filters (empty if bus has no filters)
-     */
-    public function filters(bus:Int):ReadOnlyArray<AudioFilter> {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.acquire();
-        #end
-        var result = busFilters[bus];
-        if (result != null) {
-            result = [].concat(result);
+        var index:Int;
+        if (freeBusIndexes.length > 0) {
+            index = freeBusIndexes[freeBusIndexes.length - 1];
+            freeBusIndexes.resize(freeBusIndexes.length - 1);
         }
         else {
-            result = [];
+            index = nextBusIndex++;
         }
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.release();
-        #end
-        return result;
+
+        final bus = new AudioBus(name, index);
+        _buses.push(bus);
+
+        return bus;
+
     }
 
     /**
-     * Remove all filters from a specific bus.
-     * @param bus The bus to clear of all filters
+     * Gets a bus from its name.
+     * @param name The name given to `createBus()`, or `master`
+     * @return The bus, or `null` if there is none with that name
      */
-    public function clearFilters(bus:Int):Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.acquire();
-        #end
-        if (bus < busFilters.length) {
-            final filters = busFilters[bus];
-            while (filters.length > 0) {
-                _removeFilter(filters[filters.length - 1], bus);
+    public function bus(name:String):Null<AudioBus> {
+
+        for (i in 0..._buses.length) {
+            final bus = _buses[i];
+            if (bus.name == name) return bus;
+        }
+
+        return null;
+
+    }
+
+    @:allow(ceramic.AudioBus)
+    function busDestroyed(bus:AudioBus):Void {
+
+        if (_buses.remove(bus)) {
+            freeBusIndexes.push(bus.index);
+        }
+
+    }
+
+    /**
+     * Called by the backend when a sound that does not loop reached its end.
+     */
+    function handleBackendComplete(handle:backend.AudioHandle):Void {
+
+        for (i in 0..._players.length) {
+            final player = _players[i];
+            if (@:privateAccess player.handle == handle) {
+                @:privateAccess player.backendComplete();
+                break;
             }
         }
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
-        busFiltersLock.release();
-        #end
+
+    }
+
+    override function destroy() {
+
+        var i = _players.length - 1;
+        while (i >= 0) {
+            if (i < _players.length) _players[i].stop();
+            i--;
+        }
+
+        i = _buses.length - 1;
+        while (i >= 0) {
+            if (i < _buses.length) _buses[i].destroy();
+            i--;
+        }
+
+        super.destroy();
+
     }
 
 }

@@ -13,7 +13,7 @@ package ceramic;
  * This class is used internally by the audio backends that run worklets
  * through the haxe runtime (it is not used when worklets run in the
  * standalone audio worklets library) and should not be accessed directly.
- * Use AudioFilter and AudioMixer for public audio filtering functionality.
+ * Use AudioFilter and AudioBus for public audio filtering functionality.
  * 
  * Thread Safety (native platforms):
  * - The lists of worklets waiting to be added or removed, and the flag
@@ -33,7 +33,7 @@ package ceramic;
  * 
  * @see AudioFilter
  * @see AudioFilterWorklet
- * @see AudioMixer
+ * @see AudioBus
  * @see Audio
  */
 

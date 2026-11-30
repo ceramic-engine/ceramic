@@ -1456,6 +1456,9 @@ class App extends Entity {
         // Notify screen
         screen.backendReady();
 
+        // Notify audio
+        audio.backendReady();
+
         // Main window close requests (only told when `quitOnMainWindowClose` is false)
         backendIsReady = true;
         if (!quitOnMainWindowClose) {

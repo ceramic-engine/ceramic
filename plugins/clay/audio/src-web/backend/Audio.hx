@@ -4,9 +4,11 @@ import ceramic.AudioFilterWorklet;
 
 class Audio {
 
-    static var _processor:Dynamic = null;
-
-    static var _mainProcessReady:Bool = false;
+    // There is one processor for each bus that has filters, and they all
+    // live in the same scope: what belongs to one of them is kept on the
+    // processor itself (`__bound`, `__mainReady`, and `__bus`, the number of
+    // its bus, known from the first message it gets), and each processor
+    // only runs the worklets of its own bus.
 
     static var _busFilterWorklets:Array<{ bus:Int, filterId:Int, worklet:AudioFilterWorklet }> = [];
 
@@ -50,7 +52,7 @@ class Audio {
 
     }
 
-    static function addBusFilterWorklet(bus:Int, filterId:Int, className:String):Void {
+    static function addBusFilterWorklet(processor:Dynamic, bus:Int, filterId:Int, className:String):Void {
 
         destroyBusFilterWorklet(bus, filterId);
 
@@ -62,7 +64,7 @@ class Audio {
             worklet: worklet
         });
 
-        _processor.port.postMessage({
+        processor.port.postMessage({
             type: 'addBusFilterWorklet',
             bus: bus,
             filterId: filterId
@@ -84,23 +86,26 @@ class Audio {
 
     static function bindProcessor(processor:Dynamic):Void {
 
-        if (_processor != processor) {
-            _mainProcessReady = false;
-            _processor = processor;
-            _processor.port.onmessage = event -> {
+        if (processor.__bound != true) {
+            processor.__bound = true;
+            processor.__mainReady = false;
+            processor.__bus = -1;
+            processor.port.onmessage = event -> {
                 switch event?.data?.type {
                     case 'addBusFilterWorklet':
-                        addBusFilterWorklet(event.data.bus, event.data.filterId, event.data.workletClass);
+                        processor.__bus = event.data.bus;
+                        addBusFilterWorklet(processor, event.data.bus, event.data.filterId, event.data.workletClass);
                     case 'destroyBusFilterWorklet':
+                        processor.__bus = event.data.bus;
                         destroyBusFilterWorklet(event.data.bus, event.data.filterId);
                     case 'ready':
-                        _mainProcessReady = true;
+                        processor.__mainReady = true;
                     case null | _:
                 }
             };
         }
 
-        if (!_mainProcessReady) {
+        if (processor.__mainReady != true) {
             processor.port.postMessage({ type: 'ready' });
         }
 
@@ -109,9 +114,13 @@ class Audio {
     static function process(processor:Dynamic, inputs:Array<Array<js.lib.Float32Array>>, outputs:Array<Array<js.lib.Float32Array>>, parameters:Dynamic):Bool {
         bindProcessor(processor);
 
+        // The bus of this processor: only its worklets are run here
+        final bus:Int = processor.__bus;
+
         // Sync params
         var processorParamIndex:Int = 0;
         for (i in 0..._busFilterWorklets.length) {
+            if (_busFilterWorklets[i].bus != bus) continue;
             final worklet = _busFilterWorklets[i].worklet;
             for (n in 0...worklet.numParams()) {
                 final processorParamName = _paramNames[processorParamIndex];
@@ -144,6 +153,7 @@ class Audio {
             }
 
             for (i in 0..._busFilterWorklets.length) {
+                if (_busFilterWorklets[i].bus != bus) continue;
                 final worklet = _busFilterWorklets[i].worklet;
                 worklet.process(
                     _buffer, samples, channels, js.Syntax.code('sampleRate'), js.Syntax.code('currentTime')

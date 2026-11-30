@@ -220,7 +220,8 @@ class Backend implements tracker.Events implements spec.Backend {
     #end
     inline function willEmitUpdate(delta:Float) {
 
-        //
+        // Time passes for the sounds that are playing
+        audio.update(delta);
 
     }
 
