@@ -22,7 +22,10 @@ import glaze.Listeners;
  */
 class UniformList extends Element implements Styled {
 
-    final itemCount:Int;
+    var itemCount:Int;
+
+    /** Port: gives the number of items once the width of the list is known (`withItemCountFromWidth`). */
+    var itemCountFromWidth:Null<(width:Float) -> Int> = null;
 
     var itemToMeasureIndex:Int = 0;
 
@@ -107,6 +110,11 @@ class UniformList extends Element implements Styled {
         );
 
         final canScrollHorizontally = horizontalSizingBehavior == ListHorizontalSizingBehavior.Unconstrained;
+
+        if (itemCountFromWidth != null) {
+            final counted = itemCountFromWidth(paddedBounds.size.width);
+            itemCount = counted > 0 ? counted : 0;
+        }
 
         final longestItemSize = measureItem(null, window, cx);
         final contentWidth = if (canScrollHorizontally) {
@@ -322,6 +330,20 @@ class UniformList extends Element implements Styled {
             case ListHorizontalSizingBehavior.Unconstrained:
                 interactivity.baseStyle.overflowX = Overflow.Scroll;
         }
+        return this;
+    }
+
+    /**
+     * Port (not in GPUI): the number of items is asked again at each frame, once the
+     * width the list gives its items is known. For a list whose items are the rows of
+     * a grid: how many cells fit in a row, and so how many rows there are, depends on
+     * that width. `compute` is called before the items of the frame are rendered, so
+     * it is also where to note how many cells a row takes. The count given at
+     * construction is used until the first layout (to measure an item, and for the
+     * `Infer` sizing behavior).
+     */
+    public function withItemCountFromWidth(compute:(width:Float) -> Int):UniformList {
+        itemCountFromWidth = compute;
         return this;
     }
 
