@@ -232,7 +232,9 @@ class Backend implements tracker.Events implements spec.Backend {
 /// Internal flags
 
     @:allow(backend.Draw) inline function canRender():Bool {
-        #if ios
+        // iOS does not allow GPU work in the background. On Android the GL context is gone
+        // as soon as the app is paused, and one more frame can run before the loop is blocked.
+        #if (ios || android)
         return !mobileInBackground.load();
         #else
         return true;

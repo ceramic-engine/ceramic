@@ -5,7 +5,7 @@ apply plugin: 'com.android.application'
 android {
     namespace "mycompany.myapp"
 
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "mycompany.myapp"
