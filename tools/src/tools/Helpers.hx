@@ -378,6 +378,8 @@ class Helpers {
             #if debug_plugins
             print('* ' + pluginBaseName + ' (' + info.plugin.name + ')');
             #end
+            // A plugin without a tools part (runtime only) is still registered, with a null instance
+            var instance:tools.spec.ToolsPlugin.ToolsPluginInstance = null;
             if (FileSystem.exists(pluginToolsSrcPath) && FileSystem.isDirectory(pluginToolsSrcPath)) {
                 if (info.plugin.tools != null) {
                     var pluginCppiaPath = Path.join([pluginPath, 'plugin.cppia']);
@@ -444,18 +446,21 @@ class Helpers {
                     final pluginModule = cpp.cppia.Module.fromData(File.getBytes(pluginCppiaPath).getData());
                     final pluginClass = pluginModule.resolveClass(info.plugin.tools);
                     if (pluginClass != null) {
-                        final instance = Type.createInstance(pluginClass, []);
-                        if (!context.plugins.exists(info.plugin.id)) {
-                            context.plugins.set(info.plugin.id, {
-                                path: pluginPath,
-                                id: info.plugin.id,
-                                name: info.plugin.name,
-                                runtime: info.plugin.runtime,
-                                instance: instance
-                            });
-                        }
+                        instance = Type.createInstance(pluginClass, []);
+                    }
+                    else {
+                        warning('Plugin tools class not found: ${info.plugin.tools} (for plugin: ${info.plugin.id})');
                     }
                 }
+            }
+            if (!context.plugins.exists(info.plugin.id)) {
+                context.plugins.set(info.plugin.id, {
+                    path: pluginPath,
+                    id: info.plugin.id,
+                    name: info.plugin.name,
+                    runtime: info.plugin.runtime,
+                    instance: instance
+                });
             }
         }
 
