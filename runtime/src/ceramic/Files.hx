@@ -212,7 +212,9 @@ class Files {
             return [for (path in BrowserFiles.pickedFilesIn(dir)) if (recursive || path.substr(prefix.length).indexOf('/') == -1) path.substr(prefix.length)];
         }
 
-        var fs = Platform.nodeRequire('fs');
+        // The file system of the page itself when it has one: a folder of many files
+        // would otherwise be a message to the main process for each of them
+        var fs = Platform.nodeRequireInRenderer('fs');
         var result:Array<String> = [];
 
         if (fs == null) {
@@ -275,7 +277,8 @@ class Files {
         if (stat == null) return -1;
         return stat.mtime.getTime() / 1000.0;
         #elseif (web && ceramic_use_electron)
-        var fs = Platform.nodeRequire('fs');
+        // (asked for every file of a watched folder: without a message to the main process when possible)
+        var fs = Platform.nodeRequireInRenderer('fs');
         if (fs != null) {
             var stat = fs.statSync(path);
             if (stat == null) return -1;
