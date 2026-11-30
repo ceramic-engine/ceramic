@@ -119,6 +119,47 @@ class SystemFontFamilies {
 
     public function new(?directories:Array<String>) {
         this.directories = directories;
+        instances.push(this);
+    }
+
+    static final instances:Array<SystemFontFamilies> = [];
+
+    /** Whether the index is being built away from the main thread. */
+    var preparing:Bool = false;
+
+    /**
+     * Builds the index of the installed families of every instance before
+     * a text asks for one of them, so that the first text in an installed
+     * family does not wait for the font files to be listed: away from the
+     * main thread where the target has threads, right away elsewhere (call
+     * it at a quiet moment then). Nothing happens for an index that is
+     * built already. A family asked for before the index is ready builds
+     * it on the spot, as without this call.
+     */
+    public static function prepareInstalled():Void {
+        for (instance in instances) instance.prepareIndex();
+    }
+
+    function prepareIndex():Void {
+        if (index != null || preparing)
+            return;
+        #if (cpp && !glaze_no_background_font_index)
+        preparing = true;
+        ceramic.Runner.runInBackground(() -> {
+            final start = haxe.Timer.stamp();
+            final built = buildIndex();
+            final time = haxe.Timer.stamp() - start;
+            ceramic.Runner.runInMain(() -> {
+                preparing = false;
+                if (index == null) {
+                    index = built;
+                    indexTime = time;
+                }
+            });
+        });
+        #else
+        ensureIndex();
+        #end
     }
 
     /**
@@ -231,8 +272,15 @@ class SystemFontFamilies {
         if (result != null)
             return result;
         final start = haxe.Timer.stamp();
-        result = new Map();
+        result = buildIndex();
         index = result;
+        indexTime = haxe.Timer.stamp() - start;
+        return result;
+    }
+
+    /** Lists the font files of the directories and the families they hold. Reads nothing of this object but its directories. */
+    function buildIndex():Map<String, Array<FaceLocation>> {
+        final result:Map<String, Array<FaceLocation>> = new Map();
         final dirs = directories != null ? directories : platformDirectories();
         for (dir in dirs) {
             #if (sys || (web && ceramic_use_electron))
@@ -252,7 +300,6 @@ class SystemFontFamilies {
             }
             #end
         }
-        indexTime = haxe.Timer.stamp() - start;
         return result;
     }
 
