@@ -237,9 +237,6 @@ class ClaySetup extends tools.Task {
                     targetFlags += '\n' + '-D clay_use_glew';
                     targetFlags += '\n' + '-D linc_opengl_glew';
                 }
-                if (target.name == 'windows' && !context.defines.exists('ceramic_no_clay_gl_finish')) {
-                    targetFlags += '\n' + '-D clay_gl_finish';
-                }
             }
             if (target.name == 'mac' && context.defines.exists('gles_angle') && !context.defines.exists('ceramic_no_clay_wait_drawable_first')) {
                 // ANGLE Metal: the wait for the drawable lands in the first draw call of the
