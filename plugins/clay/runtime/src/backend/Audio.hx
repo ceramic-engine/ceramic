@@ -1253,7 +1253,7 @@ class Audio implements spec.Audio {
 
 }
 
-#if (cpp && !documentation)
+#if (cpp && !documentation && !ceramic_standalone_audio_worklets)
 
 /**
  * Module-private shim holding the raw native audio callback: its signature
