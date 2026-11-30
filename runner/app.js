@@ -431,6 +431,10 @@ function createContext(args, bounds) {
         // What the page listens to (see onLaunchArguments, onBroadcast)
         launchListener: null,
         broadcastListeners: {},
+        // What the page asked to be told instead of being closed (see onCloseRequest),
+        // and whether the page said its window may close now
+        closeListener: null,
+        closeAllowed: false,
         api: null
     };
     ctx.api = buildApi(ctx);
@@ -463,7 +467,7 @@ function removeContext(ctx) {
             menuOwner = next;
             Menu.setApplicationMenu(next.menu);
         }
-        else if (contexts.length == 0 && process.platform == 'darwin' && singleInstanceLocked) {
+        else if (contexts.length == 0 && process.platform == 'darwin' && singleInstanceLocked && !quitOnLastWindowClosed) {
             // The app stays without a window
             Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'windowMenu' }]));
         }
@@ -497,10 +501,29 @@ function createWindow() {
 // Some APIs can only be used after this event occurs.
 app.on('ready', createWindow);
 
+// Whether the app quits once its last window is closed, on macOS too (see
+// setQuitOnLastWindowClosed): by default an app in single instance mode
+// stays there, as apps do
+let quitOnLastWindowClosed = false;
+
+// True from the moment the app is asked to quit (its Quit command, the
+// Dock, the system that shuts down): see appQuitting
+let quitRequested = false;
+
+app.on('before-quit', function() {
+    quitRequested = true;
+    // The windows a page opened are drawn by that page: they never hold the
+    // app back, and go before their page is asked to end
+    contexts.slice().forEach(function(ctx) {
+        if (ctx.destroyChildWindows != null) ctx.destroyChildWindows();
+    });
+});
+
 // Quit when all windows are closed.
 app.on('window-all-closed', function() {
-    // In single instance mode on macOS the app stays, as apps do there
-    if (singleInstanceLocked && process.platform == 'darwin') return;
+    // In single instance mode on macOS the app stays, as apps do there,
+    // unless it asked to quit with its last window
+    if (singleInstanceLocked && process.platform == 'darwin' && !quitOnLastWindowClosed) return;
     app.quit();
 });
 
@@ -716,6 +739,33 @@ function buildApi(ctx) {
             if (ctx.window !== createdWindow) return;
             ctx.launchListener = null;
             ctx.broadcastListeners = {};
+            ctx.closeListener = null;
+            ctx.closeAllowed = false;
+        });
+
+        // The user asks to close the window: a page that asked for it (see
+        // onCloseRequest) is told and decides, the window stays until then.
+        // Never while the app quits, nor for a page that cannot answer
+        createdWindow.on('close', function(event) {
+            if (ctx.window !== createdWindow) return;
+            if (ctx.closeListener == null || ctx.closeAllowed || quitRequested) return;
+            if (createdWindow.webContents.isCrashed()) return;
+            event.preventDefault();
+            try {
+                ctx.closeListener();
+            }
+            catch (error) {
+                // The page is gone: nothing holds its window
+                ctx.closeListener = null;
+                if (!createdWindow.isDestroyed()) createdWindow.close();
+            }
+        });
+        createdWindow.on('unresponsive', function() {
+            // A page that hangs is not asked: its window closes when asked to
+            if (ctx.window === createdWindow) ctx.closeListener = null;
+        });
+        createdWindow.webContents.on('render-process-gone', function() {
+            if (ctx.window === createdWindow) ctx.closeListener = null;
         });
 
         // Emitted when the window is closed.
@@ -1013,8 +1063,41 @@ function buildApi(ctx) {
         }
     };
 
+    // Closes the window now: what the page calls once it decided (the
+    // request to close it is not told again, see onCloseRequest)
     api.closeWindow = function() {
+        ctx.closeAllowed = true;
         if (ctx.window != null) ctx.window.close();
+    };
+
+    // `listener()` is called when the user asks to close the window (its
+    // close button, the shortcut of the system), and the window stays: the
+    // page decides, and calls closeWindow() to close it. Without a listener
+    // (the default) the window closes at once. Never called while the app
+    // quits: the page then ends as before (see appQuitting)
+    api.onCloseRequest = function(listener) {
+        ctx.closeListener = listener;
+        ctx.closeAllowed = false;
+    };
+
+    // Whether the app was asked to quit: what a page reads when it ends, to
+    // tell a window the user closed from the end of the app
+    api.appQuitting = function() {
+        return quitRequested;
+    };
+
+    // Quits the app: every window of it, the ones of the other pages too
+    api.quitApp = function() {
+        quitRequested = true;
+        app.quit();
+    };
+
+    // Whether the app quits once its last window is closed, on macOS too.
+    // The default (false) leaves an app in single instance mode running
+    // there without a window, as apps do on macOS. Not kept: asked by the
+    // app each time it starts
+    api.setQuitOnLastWindowClosed = function(enabled) {
+        quitOnLastWindowClosed = !!enabled;
     };
 
     // Called with true or false when the window is maximized or restored
@@ -1170,6 +1253,7 @@ function buildApi(ctx) {
             if (!childWindow.isDestroyed()) childWindow.destroy();
         }
     }
+    ctx.destroyChildWindows = destroyChildWindows;
 
     function windowNamed(name) {
         if (name == 'main') return ctx.window;
