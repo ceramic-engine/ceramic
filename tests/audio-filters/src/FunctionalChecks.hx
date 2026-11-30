@@ -21,7 +21,8 @@ import TestFilters;
  */
 class FunctionalChecks extends Entity {
 
-    static inline final BUS:Int = 1;
+    /** The bus the tone plays on: not the master bus */
+    var bus:ceramic.AudioBus;
 
     var test:AudioFiltersTest;
 
@@ -61,6 +62,9 @@ class FunctionalChecks extends Entity {
             buffer[i * 2 + 1] = v;
         }
         sound = Sound.fromSamplesBuffer(buffer, rate, 2, rate, true);
+
+        bus = app.audio.bus('functional');
+        if (bus == null) bus = app.audio.createBus('functional');
 
         Timer.delay(this, 0.3, step0);
 
@@ -157,7 +161,7 @@ class FunctionalChecks extends Entity {
     function step0() {
         measurePeak(0.3, p -> {
             check('silence before play', p == 0, 'peak=' + p);
-            player = sound.play(0, true, 1.0, 0, 1, BUS);
+            player = sound.play(0, true, 1.0, 0, 1, bus);
             Timer.delay(this, 0.3, step1);
         });
     }
@@ -174,7 +178,7 @@ class FunctionalChecks extends Entity {
             lpf.onReady(this, bus -> {
                 readyCount++;
             });
-            app.audio.addFilter(lpf, BUS);
+            bus.addFilter(lpf);
             Timer.delay(this, 0.7, () -> {
                 check('low pass ready fired once', readyCount == 1, 'count=' + readyCount);
                 step2();
@@ -199,7 +203,7 @@ class FunctionalChecks extends Entity {
             sig.onReady(this, bus -> {
                 readyCount++;
             });
-            app.audio.addFilter(sig, BUS);
+            bus.addFilter(sig);
             Timer.delay(this, 0.5, () -> {
                 check('signature ready fired once', readyCount == 1, 'count=' + readyCount);
                 step4();
@@ -233,7 +237,7 @@ class FunctionalChecks extends Entity {
         collect(1.0, () -> {
             final unit2 = constValues.length > 0 ? constValues[0] : 0;
             check('level param reached the worklet', constValues.length <= 8 && multiplesOf(unit * 0.5), 'unit=' + unit2 + ' expected=' + (unit * 0.5) + ' sample values=' + constValues);
-            app.audio.removeFilter(sig, BUS);
+            bus.removeFilter(sig);
             Timer.delay(this, 0.3, step6);
         });
     }
@@ -243,7 +247,7 @@ class FunctionalChecks extends Entity {
             check('removed signature filter no longer processes', blocks > 0 && nonConstBlocks == blocks, 'constant windows=' + (blocks - nonConstBlocks) + ' of ' + blocks);
             measurePeak(0.3, p -> {
                 check('tone is back after removal', p > p0 * 0.7, 'peak=' + p + ' unfiltered=' + p0);
-                app.audio.removeFilter(lpf, BUS);
+                bus.removeFilter(lpf);
                 Timer.delay(this, 0.3, step7);
             });
         });
@@ -258,12 +262,12 @@ class FunctionalChecks extends Entity {
             lpf.onReady(this, bus -> {
                 readyCount++;
             });
-            app.audio.addFilter(lpf, BUS);
+            bus.addFilter(lpf);
             Timer.delay(this, 0.5, () -> {
                 check('low pass ready fired once when added again', readyCount == 1, 'count=' + readyCount);
                 measurePeak(0.4, p -> {
                     check('low pass added again removes the tone', p < p0 * 0.05, 'peak=' + p + ' unfiltered=' + p0);
-                    app.audio.removeFilter(lpf, BUS);
+                    bus.removeFilter(lpf);
                     Timer.delay(this, 0.3, step8);
                 });
             });
@@ -273,12 +277,137 @@ class FunctionalChecks extends Entity {
     function step8() {
         measurePeak(0.3, p -> {
             check('tone unchanged after the second removal', Math.abs(p - p0) < p0 * 0.05, 'peak=' + p + ' unfiltered=' + p0);
+            step9();
+        });
+    }
+
+    function near(p:Float, expected:Float):Bool {
+        return Math.abs(p - expected) < p0 * 0.05;
+    }
+
+    /** What is heard follows the volume of the player, of its bus and of the master bus */
+    function step9() {
+        // The same sound is as loud on the master bus as on another bus
+        player.stop();
+        player = sound.play(0, true, 1.0, 0, 1, app.audio.master);
+        Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+            check('a sound is as loud on the master bus as on another bus', near(p, p0), 'peak on master=' + p + ' on the bus=' + p0);
             player.stop();
-            Timer.delay(this, 0.3, () -> {
+            player = sound.play(0, true, 1.0, 0, 1, bus);
+            step9b();
+        }));
+    }
+
+    function step9b() {
+        bus.volume = 0.5;
+        Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+            check('bus volume applies to a sound that is playing', near(p, p0 * 0.5), 'peak=' + p + ' expected=' + (p0 * 0.5));
+            app.audio.master.volume = 0.5;
+            Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                check('master volume applies on top of the bus volume', near(p, p0 * 0.25), 'peak=' + p + ' expected=' + (p0 * 0.25));
+                player.volume = 0.5;
+                Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                    check('player volume applies on top of both', near(p, p0 * 0.125), 'peak=' + p + ' expected=' + (p0 * 0.125));
+                    player.volume = 1.0;
+                    app.audio.master.volume = 1.0;
+                    bus.volume = 1.0;
+                    bus.mute = true;
+                    Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                        check('a muted bus is silent', p < p0 * 0.01, 'peak=' + p);
+                        check('a muted sound keeps playing', player.state == PLAYING, 'state=' + player.state);
+                        bus.mute = false;
+                        Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                            check('tone is back after unmute', near(p, p0), 'peak=' + p + ' unfiltered=' + p0);
+                            step10();
+                        }));
+                    }));
+                }));
+            }));
+        }));
+    }
+
+    /** A filter on the master bus acts on the sounds of every bus, and the volume of a bus applies after its filters */
+    function step10() {
+        lpf.cutoffFrequency = 100.0;
+        var readyBus:ceramic.AudioBus = null;
+        lpf.onceReady(this, b -> {
+            readyBus = b;
+        });
+        app.audio.master.addFilter(lpf);
+        Timer.delay(this, 0.5, () -> {
+            check('ready fired with the master bus', readyBus == app.audio.master, 'bus=' + (readyBus != null ? readyBus.name : 'null'));
+            measurePeak(0.4, p -> {
+                check('a low pass on the master bus removes the tone of another bus', p < p0 * 0.05, 'peak=' + p + ' unfiltered=' + p0);
+                app.audio.master.removeFilter(lpf);
+                // The signature filter writes its own level: the volume of
+                // the bus, applied after it, must scale what it writes
+                sig.level = 0.1;
+                bus.addFilter(sig);
+                Timer.delay(this, 0.5, () -> collect(1.0, () -> {
+                    final full = constValues.length > 0 ? constValues[0] : 0;
+                    bus.volume = 0.5;
+                    Timer.delay(this, 0.3, () -> collect(1.0, () -> {
+                        final half = constValues.length > 0 ? constValues[0] : 0;
+                        check('the volume of a bus applies after its filters', full > 0 && Math.abs(half - full * 0.5) < full * 0.05, 'signature unit at volume 1=' + full + ' at volume 0.5=' + half);
+                        bus.removeFilter(sig);
+                        bus.volume = 1.0;
+                        Timer.delay(this, 0.3, step11);
+                    }));
+                }));
+            });
+        });
+    }
+
+    /** A sound that reaches its end tells it, once; a stopped one does not; looping can be turned off */
+    function step11() {
+        player.stop();
+        check('a stopped player is destroyed', player.destroyed, '');
+
+        // 0.2 second of the tone
+        final rate = 44100;
+        final samples = Std.int(rate * 0.2);
+        final buffer = new Float32Array(samples * 2);
+        for (i in 0...samples) {
+            final v:Float = 0.5 * Math.sin(2.0 * Math.PI * 6000.0 * i / rate);
+            buffer[i * 2] = v;
+            buffer[i * 2 + 1] = v;
+        }
+        final short = Sound.fromSamplesBuffer(buffer, samples, 2, rate, true);
+        short.bus = bus;
+
+        var completed = 0;
+        var stoppedCompleted = 0;
+        var loopCompleted = 0;
+
+        final once = short.play();
+        once.onComplete(this, () -> completed++);
+
+        final stopped = short.play();
+        stopped.onComplete(this, () -> stoppedCompleted++);
+        Timer.delay(this, 0.05, () -> stopped.stop());
+
+        final looping = short.play(0, true);
+        looping.onComplete(this, () -> loopCompleted++);
+
+        Timer.delay(this, 0.1, () -> {
+            check('position advances', once.position > 0.02 && once.position < 0.2, 'position=' + once.position);
+        });
+
+        Timer.delay(this, 0.8, () -> {
+            check('complete fires once at the end of a sound', completed == 1 && once.destroyed, 'count=' + completed + ' destroyed=' + once.destroyed);
+            check('stop does not fire complete', stoppedCompleted == 0, 'count=' + stoppedCompleted);
+            check('a looping sound does not complete', loopCompleted == 0 && !looping.destroyed, 'count=' + loopCompleted);
+            check('only the looping player is left', app.audio.players.length == 1, 'players=' + app.audio.players.length);
+            looping.loop = false;
+            Timer.delay(this, 0.6, () -> {
+                check('a sound whose loop is turned off completes', loopCompleted == 1 && looping.destroyed, 'count=' + loopCompleted);
+                check('no player left', app.audio.players.length == 0, 'players=' + app.audio.players.length);
+                short.destroy();
                 measurePeak(0.3, p -> {
-                    check('silence after stop', p == 0, 'peak=' + p);
+                    check('silence after the last sound', p == 0, 'peak=' + p);
                     lpf.destroy();
                     sig.destroy();
+                    bus.destroy();
                     final cb = done;
                     done = null;
                     destroy();

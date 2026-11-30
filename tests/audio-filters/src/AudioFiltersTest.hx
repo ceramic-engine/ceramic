@@ -128,6 +128,12 @@ class AudioFiltersTest extends Entity {
 
     var loops:Array<SoundPlayer> = [];
 
+    /**
+     * The busses of the test, by number: the master bus (0), which the
+     * others play into, then one bus for each other number.
+     */
+    var buses:Array<ceramic.AudioBus> = [];
+
     var extras:Array<SoundPlayer> = [];
 
     var builtins:Array<AudioFilter> = [];
@@ -284,6 +290,14 @@ class AudioFiltersTest extends Entity {
         // Short tones, one per bus, at different pitches
         final rate = 44100;
         final samples = 11025;
+        buses.push(app.audio.master);
+        for (bus in 1...BUS_COUNT) {
+            final created = app.audio.createBus('stress' + bus);
+            if (created.index != bus) {
+                fail('a new bus did not get the expected number', 'bus=' + bus + ' number=' + created.index);
+            }
+            buses.push(created);
+        }
         for (bus in 0...BUS_COUNT) {
             final buffer = new Float32Array(samples * 2);
             final frequency = 220.0 * (bus + 1);
@@ -293,7 +307,7 @@ class AudioFiltersTest extends Entity {
                 buffer[i * 2 + 1] = v;
             }
             tones.push(Sound.fromSamplesBuffer(buffer, samples, 2, rate, true));
-            loops.push(tones[bus].play(0, true, 0.5, 0, 1, bus));
+            loops.push(tones[bus].play(0, true, 0.5, 0, 1, buses[bus]));
         }
 
         for (i in 0...PROBE_COUNT) {
@@ -309,7 +323,7 @@ class AudioFiltersTest extends Entity {
             probe.filter.c = probe.wC;
             probe.filter.releaseParams();
             probe.filter.single = probe.wS;
-            probe.filter.onReady(this, bus -> probeReady(probe, bus));
+            probe.filter.onReady(this, bus -> probeReady(probe, bus.index));
             probe.fast = i < FAST_PROBE_COUNT;
             probes.push(probe);
         }
@@ -369,7 +383,7 @@ class AudioFiltersTest extends Entity {
         probe.bus = bus;
         probe.checkedSinceWrite = false;
         probe.writesUntil = 1e30;
-        app.audio.addFilter(probe.filter, bus);
+        buses[bus].addFilter(probe.filter);
         probe.addedAt = now();
         if (moved) moves++;
         else adds++;
@@ -395,7 +409,7 @@ class AudioFiltersTest extends Entity {
 
     function removeProbe(probe:Probe) {
 
-        app.audio.removeFilter(probe.filter);
+        if (probe.filter.bus != null) probe.filter.bus.removeFilter(probe.filter);
         removes++;
         probe.bus = -1;
         final t = now();
@@ -552,7 +566,7 @@ class AudioFiltersTest extends Entity {
 
         if (rnd() < 0.2 && extras.length < 8) {
             final bus = rndInt(BUS_COUNT);
-            extras.push(tones[rndInt(BUS_COUNT)].play(0, rnd() < 0.5, 0.25, 0, 1, bus));
+            extras.push(tones[rndInt(BUS_COUNT)].play(0, rnd() < 0.5, 0.25, 0, 1, buses[bus]));
             soundStarts++;
         }
         if (extras.length > 0 && rnd() < 0.2) {
@@ -577,7 +591,7 @@ class AudioFiltersTest extends Entity {
                 highPass.cutoffFrequency = 20.0 + rnd() * 2000.0;
                 filter = highPass;
             }
-            app.audio.addFilter(filter, rndInt(BUS_COUNT));
+            buses[rndInt(BUS_COUNT)].addFilter(filter);
             builtins.push(filter);
             builtinsUntil.push(t + rnd() * 0.5);
             builtinAdds++;
@@ -586,7 +600,7 @@ class AudioFiltersTest extends Entity {
             final filter = builtins.shift();
             builtinsUntil.shift();
             if (rnd() < 0.5) {
-                app.audio.removeFilter(filter);
+                if (filter.bus != null) filter.bus.removeFilter(filter);
             }
             // Destroying an attached filter removes it
             filter.destroy();
@@ -645,11 +659,11 @@ class AudioFiltersTest extends Entity {
 
         #if ceramic_standalone_audio_worklets
         for (bus in 0...BUS_COUNT) {
-            final expected = app.audio.filters(bus).length > 0;
+            final expected = buses[bus].filters.length > 0;
             final actual = backend.AudioWorklets.clayBusReady(bus) != 0;
             busFunctionChecks++;
             if (expected != actual) {
-                fail('the filter function of a bus does not follow its filters', 'bus=' + bus + ' filters=' + app.audio.filters(bus).length + ' function on the bus=' + actual);
+                fail('the filter function of a bus does not follow its filters', 'bus=' + bus + ' filters=' + buses[bus].filters.length + ' function on the bus=' + actual);
             }
         }
         #end
@@ -737,11 +751,11 @@ class AudioFiltersTest extends Entity {
         }
         // Everything else is removed at once, bus by bus
         for (bus in 0...BUS_COUNT) {
-            app.audio.clearFilters(bus);
+            buses[bus].clearFilters();
         }
         for (probe in probes) {
             if (probe.bus != -1) {
-                if (probe.filter.bus != -1) {
+                if (probe.filter.bus != null) {
                     fail('clearFilters left a filter attached', 'filter=' + probe.id);
                 }
                 probe.bus = -1;
