@@ -38,4 +38,14 @@ typedef LoadTextureOptions = {
      */
     @:optional var premultiplyAlpha:Bool;
 
+    /**
+     * Whether the pixels are sent to the GPU over several frames (default `false`).
+     *
+     * When `true`, and the load is asynchronous, the texture is uploaded a slice
+     * at a time, within `Textures.slicedUploadBudget` each frame, and the load
+     * completes once the last slice is sent: a large texture does not hold the
+     * main thread for one long frame. Ignored by synchronous loads.
+     */
+    @:optional var slicedUpload:Bool;
+
 }

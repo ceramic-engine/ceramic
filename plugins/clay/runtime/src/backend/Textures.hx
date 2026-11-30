@@ -133,32 +133,8 @@ class Textures implements spec.Textures {
 
         }
 
-        // Load image
-        Clay.app.assets.loadImage(fullPath, !synchronous, function(image:clay.Image) {
+        function doSucceed(texture:clay.graphics.Texture) {
 
-            if (image == null) {
-                doFail();
-                return;
-            }
-
-            // Transform image into texture
-            var texture:clay.graphics.Texture = null;
-            try {
-                texture = clay.graphics.Texture.fromImage(image, premultiplyAlpha);
-                if (texture == null) {
-                    doFail();
-                    return;
-                }
-                texture.id = path;
-                texture.init();
-            }
-            catch (e:Dynamic) {
-                ceramic.Shortcuts.log.error('Failed to create texture: ' + e);
-                doFail();
-                return;
-            }
-
-            // Load seems successful, keep texture
             loadedTextures.set(path, texture);
             var callbacks = loadingTextureCallbacks.get(path);
             loadingTextureCallbacks.remove(path);
@@ -173,7 +149,79 @@ class Textures implements spec.Textures {
                 }
             }
 
-        });
+        }
+
+        // Upload over several frames: only when asked for, and never for a synchronous load
+        var sliced = !synchronous && options != null && options.slicedUpload == true;
+
+        // Whether the pixels of the image were already premultiplied by the time it gets here
+        var premultiplied = false;
+
+        function imageLoaded(image:clay.Image) {
+
+            if (image == null) {
+                doFail();
+                return;
+            }
+
+            // Transform image into texture
+            var texture:clay.graphics.Texture = null;
+            try {
+                texture = clay.graphics.Texture.fromImage(image, premultiplyAlpha, premultiplied);
+                if (texture == null) {
+                    doFail();
+                    return;
+                }
+                texture.id = path;
+                if (sliced && canSliceUpload(texture)) {
+                    // The pixels go to the GPU over the next frames, then the load completes
+                    slicedUploads.push({
+                        texture: texture,
+                        pixels: texture.pixels,
+                        row: -1,
+                        done: function(uploaded:Bool) {
+                            if (uploaded) doSucceed(texture);
+                            else doFail();
+                        }
+                    });
+                    bindSlicedUploads();
+                    return;
+                }
+                texture.init();
+            }
+            catch (e:Dynamic) {
+                ceramic.Shortcuts.log.error('Failed to create texture: ' + e);
+                doFail();
+                return;
+            }
+
+            // Load seems successful, keep texture
+            doSucceed(texture);
+
+        }
+
+        #if (cpp && !ceramic_no_background_premultiply)
+        if (!synchronous && !isUrl && premultiplyAlpha && Clay.app.graphics.needsPreprocessedPremultipliedAlpha()) {
+            // An asynchronous load that has to premultiply the pixels itself (source assets):
+            // the pixels are premultiplied where the image is decoded, away from the main
+            // thread, instead of in the callback that creates the texture
+            Clay.app.backgroundQueue.schedule(function() {
+                var image = Clay.app.assets.loadImage(fullPath, 4, false);
+                if (image != null && image.bitsPerPixel == 4) {
+                    image.premultiplyAlpha();
+                    premultiplied = true;
+                }
+                clay.Runner.runInMain(function() {
+                    clay.Immediate.push(() -> {
+                        imageLoaded(image);
+                    });
+                });
+            });
+        }
+        else
+        #end
+        // Load image
+        Clay.app.assets.loadImage(fullPath, !synchronous, imageLoaded);
 
         // Needed to ensure a synchronous load will be done before the end of the frame
         if (immediate != null) {
@@ -181,6 +229,114 @@ class Textures implements spec.Textures {
         }
         else {
             ceramic.App.app.onceImmediate(Immediate.flush);
+        }
+
+    }
+
+    /**
+     * How long the texture uploads of the loads that asked for `slicedUpload` may
+     * take in one frame, in seconds. At least one slice is uploaded each frame.
+     */
+    public var slicedUploadBudget:Float = 0.004;
+
+    /**
+     * The most bytes of pixels one slice of a sliced upload sends to the GPU.
+     */
+    public var slicedUploadBytes:Int = 1024 * 1024;
+
+    /**
+     * How many textures are waiting for the end of their sliced upload.
+     */
+    public var slicedUploadsPending(get, never):Int;
+    inline function get_slicedUploadsPending():Int {
+        return slicedUploads.length;
+    }
+
+    var slicedUploads:Array<SlicedUpload> = [];
+
+    var slicedUploadsBound:Bool = false;
+
+    inline function canSliceUpload(texture:clay.graphics.Texture):Bool {
+
+        return !texture.compressed && texture.type == TEXTURE_2D && texture.pixels != null
+            && texture.width > 0 && texture.height > 0;
+
+    }
+
+    function bindSlicedUploads():Void {
+
+        if (!slicedUploadsBound) {
+            slicedUploadsBound = true;
+            ceramic.App.app.onUpdate(null, _ -> flushSlicedUploads());
+        }
+        // Uploads go on at the rate of the display, even when frames are drawn on demand
+        ceramic.App.app.requestRender();
+
+    }
+
+    /**
+     * Sends the next slices of the pending sliced uploads to the GPU, within
+     * `slicedUploadBudget`. A texture whose last slice was sent completes its load.
+     */
+    function flushSlicedUploads():Void {
+
+        if (slicedUploads.length == 0)
+            return;
+
+        var start = haxe.Timer.stamp();
+
+        while (slicedUploads.length > 0) {
+            var upload = slicedUploads[0];
+            var texture = upload.texture;
+            var finished = false;
+            var failed = false;
+            try {
+                if (upload.row < 0) {
+                    // Create the texture and allocate its storage, without pixels
+                    var max = Clay.app.graphics.maxTextureSize();
+                    if (texture.widthActual > max || texture.heightActual > max)
+                        throw 'Texture actual size bigger than maximum hardware size (width=${texture.widthActual} height=${texture.heightActual} max=$max)';
+                    texture.pixels = null;
+                    texture.init();
+                    texture.pixels = upload.pixels;
+                    Clay.app.graphics.submitTexture2dPixels(0, texture.format, texture.widthActual, texture.heightActual, texture.dataType, null, texture.premultiplyAlpha);
+                    upload.row = 0;
+                }
+                else {
+                    var stride = texture.widthActual * 4;
+                    var rows = Std.int(slicedUploadBytes / stride);
+                    if (rows < 1) rows = 1;
+                    if (upload.row + rows > texture.heightActual) rows = texture.heightActual - upload.row;
+                    texture.bind();
+                    #if web
+                    clay.opengl.GL.pixelStorei(clay.opengl.GL.UNPACK_PREMULTIPLY_ALPHA_WEBGL, texture.premultiplyAlpha ? 1 : 0);
+                    #end
+                    clay.opengl.GL.texSubImage2D(
+                        clay.opengl.GL.TEXTURE_2D, 0, 0, upload.row, texture.widthActual, rows,
+                        texture.format, texture.dataType,
+                        upload.pixels.subarray(upload.row * stride, (upload.row + rows) * stride)
+                    );
+                    upload.row += rows;
+                    finished = upload.row >= texture.heightActual;
+                }
+            }
+            catch (e:Dynamic) {
+                ceramic.Shortcuts.log.error('Failed to create texture: ' + e);
+                failed = true;
+            }
+
+            if (finished || failed) {
+                slicedUploads.shift();
+                if (failed) texture.destroy();
+                upload.done(!failed);
+            }
+
+            if (haxe.Timer.stamp() - start >= slicedUploadBudget)
+                break;
+        }
+
+        if (slicedUploads.length > 0) {
+            ceramic.App.app.requestRender();
         }
 
     }
@@ -809,3 +965,17 @@ class Textures implements spec.Textures {
     var loadedTexturesRetainCount:Map<String,Int> = new Map();
 
 } //Textures
+
+/** A texture whose pixels are sent to the GPU a slice at a time. */
+private typedef SlicedUpload = {
+
+    var texture:clay.graphics.Texture;
+
+    var pixels:clay.buffers.Uint8Array;
+
+    /** The next row to send, or -1 before the texture is created. */
+    var row:Int;
+
+    var done:(uploaded:Bool)->Void;
+
+}
