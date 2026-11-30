@@ -410,7 +410,7 @@ class InitSettings {
     }
 
     /**
-     * Slow frames in a row that stop the wait for the drawable first. Unit: frames. Default: 3. See `Settings.waitDrawableFirstSlowFrames`.
+     * Frames near the deadline, among the last 120, that stop the wait for the drawable first. Unit: frames. Default: 3. See `Settings.waitDrawableFirstSlowFrames`.
      */
     public var waitDrawableFirstSlowFrames(get,set):Int;
     inline function get_waitDrawableFirstSlowFrames():Int {
@@ -421,7 +421,7 @@ class InitSettings {
     }
 
     /**
-     * Fast frames in a row that resume the wait for the drawable first. Unit: frames. Default: 8. See `Settings.waitDrawableFirstFastFrames`.
+     * Calm frames in a row that resume the wait for the drawable first. Unit: frames. Default: 60. See `Settings.waitDrawableFirstFastFrames`.
      */
     public var waitDrawableFirstFastFrames(get,set):Int;
     inline function get_waitDrawableFirstFastFrames():Int {

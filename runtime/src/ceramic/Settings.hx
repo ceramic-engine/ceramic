@@ -621,33 +621,35 @@ class Settings implements Observable {
      *
      * A frame that starts when the drawable is there has `period - framePacingFloor` for its
      * work (12.7 ms at 60 Hz with the default floor). This is the deadline used by the
-     * `waitDrawableFirst*` settings below: when frames take longer, waiting first would cost
-     * a whole period per frame, so the loop stops waiting first while frames are slow.
+     * `waitDrawableFirst*` settings below: when frames come close to it, waiting first makes
+     * them miss their vsync, so the loop stops waiting first while they do.
      *
      * Default: true
      */
     public var waitDrawableFirst(default,null):Bool = true;
 
     /**
-     * Number of frames in a row whose work exceeds the deadline (`period - framePacingFloor`)
-     * after which the loop stops waiting for the drawable first. One isolated long frame
-     * (a GC pause, a loading step) changes nothing.
+     * Number of frames whose work is near the deadline (over 90 % of
+     * `period - framePacingFloor`), among the last 120 frames, after which the loop stops
+     * waiting for the drawable first. They need not be in a row. One or two long frames now
+     * and then (a GC pause, a loading step) change nothing.
      *
      * Unit: frames. Default: 3
      */
     public var waitDrawableFirstSlowFrames(default,null):Int = 3;
 
     /**
-     * Number of frames in a row whose work is within the deadline (`period - framePacingFloor`)
-     * after which the loop waits for the drawable first again. A slow frame restarts the count.
+     * Number of calm frames in a row (work within 80 % of `period - framePacingFloor`) after
+     * which the loop waits for the drawable first again. A frame that is not calm restarts
+     * the count.
      *
      * Against flapping, this number doubles each time waiting first is stopped again less
      * than a second after it resumed (up to `waitDrawableFirstBackoffCap`), and halves after
-     * each 5 seconds without a stop.
+     * each 5 seconds of waiting first without a stop.
      *
-     * Unit: frames. Default: 8
+     * Unit: frames. Default: 60
      */
-    public var waitDrawableFirstFastFrames(default,null):Int = 8;
+    public var waitDrawableFirstFastFrames(default,null):Int = 60;
 
     /**
      * Longest run of fast frames needed to wait for the drawable first again, once doubled
