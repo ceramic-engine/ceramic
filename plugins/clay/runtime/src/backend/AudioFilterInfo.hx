@@ -26,10 +26,18 @@ class AudioFilterInfo {
 
     /**
      * The instantiated worklet that performs the actual audio processing.
-     * Created lazily on first use in the audio thread.
+     * Created lazily on first use in the audio thread, which stores it while
+     * holding the lock of the bus: only read with that lock.
      * On web, this runs in an AudioWorklet. On native, it runs in the audio callback.
+     * (Not used when worklets run in the standalone library.)
      */
     public var worklet:ceramic.AudioFilterWorklet = null;
+
+    /**
+     * Set when the filter was removed from its bus. Only used by the main
+     * thread: a filter removed before it got ready is not told ready afterwards.
+     */
+    public var removed:Bool = false;
 
     /**
      * The class type of the worklet to instantiate.

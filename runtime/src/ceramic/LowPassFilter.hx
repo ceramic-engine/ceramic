@@ -80,11 +80,16 @@ class LowPassFilterWorklet extends AudioFilterWorklet {
      */
     @param var resonance:Float = 0.707;
 
-    // Biquad filter state for each channel
-    var x1:Array<Float> = []; // input history 1
-    var x2:Array<Float> = []; // input history 2
-    var y1:Array<Float> = []; // output history 1
-    var y2:Array<Float> = []; // output history 2
+    // Biquad filter state for each channel.
+    // Allocated when the worklet is created, for 8 channels (the most the
+    // native audio engine mixes): `process` then never allocates, which
+    // matters on the audio thread. The number of channels is only known
+    // in `process`, so more channels than that would still grow the
+    // arrays there.
+    var x1:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // input history 1
+    var x2:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // input history 2
+    var y1:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // output history 1
+    var y2:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // output history 2
 
     // Cached filter coefficients
     var a0:Float = 1.0;
@@ -120,7 +125,7 @@ class LowPassFilterWorklet extends AudioFilterWorklet {
             lastSampleRate = sampleRate;
         }
 
-        // Ensure we have filter state for each channel
+        // Ensure we have filter state for each channel (already the case up to 8 channels)
         while (x1.length < channels) {
             x1.push(0.0);
             x2.push(0.0);

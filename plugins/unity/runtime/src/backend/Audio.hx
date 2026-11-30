@@ -473,42 +473,63 @@ class Audio implements spec.Audio {
 
         busHasFilter[bus] = true;
 
-        audioFiltersLock.acquire();
+        // Everything that allocates is built before a lock is taken
+        final filterWorkletClass = filter.workletClass();
+        final filterInfo:AudioFilterInfo = {
+            id: filter.filterId,
+            filter: filter,
+            workletClass: filterWorkletClass
+        };
 
-        final wait = new WaitCallbacks(() -> onReady(bus));
+        // A filter removed before it got ready is not told ready afterwards
+        // (`removed` is only used by the main thread)
+        final wait = new WaitCallbacks(() -> {
+            if (!filterInfo.removed) onReady(bus);
+        });
         final filterWorkletReady = wait.callback();
         final busFilterReady = wait.callback();
 
         var createUnityBusFilter = false;
 
+        // What the first filter of a bus needs. The main thread is the only
+        // one that adds to these arrays: it can look at them without a lock.
+        var newFilters:Array<AudioFilterInfo> = null;
+        var newLock:Null<ceramic.SpinLock> = null;
+        var newCallbacks:Array<()->Void> = null;
+        if (filterIdsByBus[bus] == null) {
+            newFilters = [];
+            newLock = new ceramic.SpinLock();
+            newCallbacks = [];
+        }
+
+        audioFiltersLock.acquire();
+
         var filters = filterIdsByBus[bus];
         if (filters == null) {
-            filters = [];
+            filters = newFilters;
             filterIdsByBus[bus] = filters;
-            filterLocksByBus[bus] = new ceramic.SpinLock();
+            filterLocksByBus[bus] = newLock;
+            postWorkletSyncCallbacksByBus[bus] = newCallbacks;
             createUnityBusFilter = true;
         }
-        final filterWorkletClass = filter.workletClass();
-        filters.push({
-            id: filter.filterId,
-            filter: filter,
-            workletClass: filterWorkletClass
-        });
 
+        // The list of a bus only changes while the lock of that bus is held,
+        // as the audio thread walks it with that lock only. The callback is
+        // queued in the same step: when the audio thread sees it, it has
+        // seen the filter too.
+        final byBusLock = filterLocksByBus[bus];
+        final callbacks = postWorkletSyncCallbacksByBus[bus];
+        byBusLock.acquire();
         audioFiltersLock.release();
+        filters.push(filterInfo);
+        callbacks.push(filterWorkletReady);
+        byBusLock.release();
 
         if (createUnityBusFilter) {
             AudioSources.shared.createBusFilter(
                 bus
             );
         }
-
-        audioFiltersLock.acquire();
-        final byBusLock = filterLocksByBus[bus];
-        byBusLock.acquire();
-        audioFiltersLock.release();
-        postWorkletSyncCallbacks.push(filterWorkletReady);
-        byBusLock.release();
 
         audioFiltersLock.acquire();
 
@@ -539,35 +560,51 @@ class Audio implements spec.Audio {
     #end
     public function removeFilter(bus:Int, filterId:Int):Void {
 
+        var resolvedInfo:AudioFilterInfo = null;
+        var worklet:ceramic.AudioFilterWorklet = null;
+
         audioFiltersLock.acquire();
 
-        var resolvedInfo = null;
         var filters = filterIdsByBus[bus];
         if (filters != null) {
-            var index = -1;
+            // The list of a bus only changes while the lock of that bus is
+            // held, and the worklet of a filter is only read while it is
+            // held: the audio thread may be creating that worklet, and
+            // stores it with this lock
+            final byBusLock = filterLocksByBus[bus];
+            byBusLock.acquire();
+            audioFiltersLock.release();
+
             for (i in 0...filters.length) {
                 final filterInfo = filters[i];
                 if (filterInfo.id == filterId) {
-                    index = i;
                     resolvedInfo = filterInfo;
                     break;
                 }
             }
-            if (index != -1) {
-                filters.splice(index, 1);
+            if (resolvedInfo != null) {
+                // (unlike `splice`, `remove` does not allocate)
+                filters.remove(resolvedInfo);
+                worklet = resolvedInfo.worklet;
             }
+
+            byBusLock.release();
+        }
+        else {
+            audioFiltersLock.release();
         }
 
-        audioFiltersLock.release();
-
         if (resolvedInfo != null) {
-            if (resolvedInfo.worklet != null) {
+            resolvedInfo.removed = true;
+            // No worklet yet: if the audio thread is creating it right now,
+            // it will find the filter gone from the list when it comes to
+            // store it, and destroy it itself
+            if (worklet != null) {
                 ceramic.AudioFilters.destroyWorklet(
                     bus,
                     resolvedInfo.id
                 );
             }
-            resolvedInfo = null;
         }
 
     }
@@ -610,31 +647,38 @@ class Audio implements spec.Audio {
     #if !no_backend_docs
     /**
      * Called from Unity audio thread when a bus filter is created.
-     * Marks the bus as active and notifies any waiting callbacks.
+     * Marks the bus as active and returns the waiting callbacks to notify.
      * 
      * @param bus The audio bus index
      * @param instanceId Unity instance ID (unused)
+     * @return The callbacks to notify, or `null` if there is none
      */
     #end
-    static function _unityFilterCreate(bus:Int, instanceId:Int):Void {
+    static function _unityFilterCreate(bus:Int, instanceId:Int):Array<()->Void> {
         // Already acquired
         //audioFiltersLock.acquire();
+
+        // The callbacks to notify are returned: the caller notifies them
+        // once it released the lock, as notifying allocates
+        var toNotify:Array<()->Void> = null;
 
         final hasBusFilter = activeBusFilters.length > bus ? (activeBusFilters[bus] ?? false) : false;
         activeBusFilters[bus] = true;
         if (!hasBusFilter) {
             if (busFilterReadyCallbacks.length > bus) {
-                if (busFilterReadyCallbacks[bus].length > 0) {
-                    final toNotify = [];
-                    while (busFilterReadyCallbacks[bus].length > 0) {
-                        toNotify.push(busFilterReadyCallbacks[bus].shift());
-                    }
-                    _notifyCallbacksInMainThread(toNotify);
+                final callbacks = busFilterReadyCallbacks[bus];
+                if (callbacks != null && callbacks.length > 0) {
+                    // The whole list is taken and a new one will be created
+                    // when needed: nothing is copied while the lock is held
+                    toNotify = callbacks;
+                    busFilterReadyCallbacks[bus] = null;
                 }
             }
         }
 
         //audioFiltersLock.release();
+
+        return toNotify;
     }
 
     #if !no_backend_docs
@@ -692,10 +736,18 @@ class Audio implements spec.Audio {
     #end
     static function _unityFilterProcess(bus:Int, instanceId:Int, aBuffer:Float32Array, aSamples:Int, aChannels:Int, aSamplerate:Single, time:Float):Void {
 
+        // Locks: `audioFiltersLock` protects the arrays indexed by bus (which
+        // list, which lock and which callbacks belong to a bus). The lock of
+        // a bus protects the content of its list of filters, the `worklet`
+        // and `paramsDirty` of each of them, and its list of callbacks. The
+        // lock of a bus is always taken while `audioFiltersLock` is held,
+        // never the other way around.
+
         audioFiltersLock.acquire();
 
+        var busFilterCbs:Array<()->Void> = null;
         if (activeBusFilters[bus] != true) {
-            _unityFilterCreate(bus, instanceId);
+            busFilterCbs = _unityFilterCreate(bus, instanceId);
         }
 
         var postSyncCbs:Array<()->Void> = null;
@@ -704,19 +756,46 @@ class Audio implements spec.Audio {
         if (filters != null) {
 
             final byBusLock = filterLocksByBus[bus];
+            final callbacks = postWorkletSyncCallbacksByBus[bus];
             byBusLock.acquire();
             audioFiltersLock.release();
 
-            for (i in 0...filters.length) {
+            var i = 0;
+            while (i < filters.length) {
                 final filterInfo = filters[i];
 
                 // Create filter worklet if needed
                 if (filterInfo.worklet == null) {
-                    filterInfo.worklet = ceramic.AudioFilters.createWorklet(
+                    // Creating a worklet allocates and runs its constructor:
+                    // done without the lock, which is taken again to store it
+                    final filterId = filterInfo.id;
+                    final workletClass = filterInfo.workletClass;
+                    byBusLock.release();
+                    final worklet = ceramic.AudioFilters.createWorklet(
                         bus,
-                        filterInfo.id,
-                        filterInfo.workletClass
+                        filterId,
+                        workletClass
                     );
+                    byBusLock.acquire();
+                    if (filters.indexOf(filterInfo) != -1) {
+                        filterInfo.worklet = worklet;
+                    }
+                    else {
+                        // The filter was removed while the worklet was being
+                        // created. The main thread found no worklet to
+                        // destroy: it is done here.
+                        byBusLock.release();
+                        ceramic.AudioFilters.destroyWorklet(
+                            bus,
+                            filterId
+                        );
+                        byBusLock.acquire();
+                    }
+                    // The list may have changed while the lock was released:
+                    // it is walked again from its start (what is done is not
+                    // done twice: worklets exist, params are not dirty anymore)
+                    i = 0;
+                    continue;
                 }
 
                 // Update worklet params from filter if needed
@@ -742,12 +821,23 @@ class Audio implements spec.Audio {
                         filterInfo.id
                     );
                 }
+
+                i++;
             }
 
-            if (postWorkletSyncCallbacks.length > 0) {
+            // The callbacks queued with the filters seen above: every one of
+            // these filters has its worklet now (or was removed)
+            final count = callbacks.length;
+            if (count > 0) {
+                // The array that receives them is allocated without the lock.
+                // Meanwhile the main thread can only add callbacks at the end
+                // of the list: the first `count` ones are still the same.
+                byBusLock.release();
                 postSyncCbs = [];
-                while (postWorkletSyncCallbacks.length > 0) {
-                    postSyncCbs.push(postWorkletSyncCallbacks.shift());
+                postSyncCbs.resize(count);
+                byBusLock.acquire();
+                for (n in 0...count) {
+                    postSyncCbs[n] = callbacks.shift();
                 }
             }
 
@@ -755,6 +845,11 @@ class Audio implements spec.Audio {
         }
         else {
             audioFiltersLock.release();
+        }
+
+        // Notify the callbacks that waited for the bus filter
+        if (busFilterCbs != null) {
+            _notifyCallbacksInMainThread(busFilterCbs);
         }
 
         // Make sure worklets are in sync
@@ -788,7 +883,8 @@ class Audio implements spec.Audio {
 
     static final busFilterReadyCallbacks:Array<Array<()->Void>> = [];
 
-    static final postWorkletSyncCallbacks:Array<()->Void> = [];
+    // Per bus: callbacks to execute once the audio thread created the worklets of the bus
+    static final postWorkletSyncCallbacksByBus:Array<Array<()->Void>> = [];
 
     #if !no_backend_docs
     /** Cached list of supported sound file extensions */

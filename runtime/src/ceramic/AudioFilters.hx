@@ -1,10 +1,5 @@
 package ceramic;
 
-#if sys
-import haxe.atomic.AtomicBool;
-import haxe.atomic.AtomicInt;
-#end
-
 /**
  * Internal manager for audio filter worklets across audio buses.
  * 
@@ -15,14 +10,20 @@ import haxe.atomic.AtomicInt;
  * - Synchronizing worklet changes between threads
  * - Processing audio through active worklets
  * 
- * This class is used internally by the audio backend and should not be
- * accessed directly. Use AudioFilter and AudioMixer for public audio
- * filtering functionality.
+ * This class is used internally by the audio backends that run worklets
+ * through the haxe runtime (it is not used when worklets run in the
+ * standalone audio worklets library) and should not be accessed directly.
+ * Use AudioFilter and AudioMixer for public audio filtering functionality.
  * 
- * Thread Safety:
- * - On native platforms (sys), uses mutexes and atomic operations
- * - Ensures safe access from both main thread and audio thread
- * - Batches worklet changes to minimize lock contention
+ * Thread Safety (native platforms):
+ * - The lists of worklets waiting to be added or removed, and the flag
+ *   telling there are some, are only used while holding `allWorkletsLock`.
+ *   The main thread queues removals, the audio thread queues additions and
+ *   applies both. The lock is a mutex: a thread that waits for it does not
+ *   prevent a garbage collection started by the thread that holds it.
+ * - The list of worklets of each bus is only changed by the audio thread,
+ *   inside `syncWorklets()`, while holding `allWorkletsLock`. The main
+ *   thread reads these lists in `destroyWorklet()` with that lock.
  * 
  * @see AudioFilter
  * @see AudioFilterWorklet
@@ -32,21 +33,16 @@ import haxe.atomic.AtomicInt;
 
 class AudioFilters {
 
+    /**
+     * Whether worklets are waiting to be added or removed.
+     * On native platforms: only read and written while holding `allWorkletsLock`.
+     */
+    private static var workletsDirty:Bool = true;
+
     #if sys
-    private static var _workletsDirty:AtomicBool = new AtomicBool(true);
-    private static var workletsDirty(get,set):Bool;
-    inline static function get_workletsDirty():Bool {
-        return _workletsDirty.load();
-    }
-    inline static function set_workletsDirty(workletsDirty:Bool):Bool {
-        _workletsDirty.exchange(workletsDirty);
-        return workletsDirty;
-    }
     private static final allWorkletsLock = new sys.thread.Mutex();
     private static final accessBusLocks = new ceramic.SpinLock();
     private static final lockByBus:Array<ceramic.SpinLock> = [];
-    #else
-    private static var workletsDirty:Bool = true;
     #end
 
     private static final pendingWorklets:Array<AudioFilterWorklet> = [];
@@ -79,14 +75,16 @@ class AudioFilters {
      * updating the per-bus worklet arrays. Called by the audio backend
      * before processing audio to ensure all worklet changes are applied.
      * 
-     * Thread-safe on native platforms using mutex locks.
+     * Thread-safe on native platforms using mutex locks. The mutex is
+     * taken at every call: an uncontended mutex is cheap, and the flag it
+     * protects could not be read safely without it.
      */
     @:allow(backend.Audio)
     private static function syncWorklets():Void {
+        #if sys
+        allWorkletsLock.acquire();
+        #end
         if (workletsDirty) {
-            #if sys
-            allWorkletsLock.acquire();
-            #end
             while (pendingWorklets.length > 0) {
                 final worklet = pendingWorklets.shift();
                 final bus = worklet.bus;
@@ -95,10 +93,7 @@ class AudioFilters {
                 lock.acquire();
                 #end
 
-                // Explicit growth with non-null arrays: haxe arrays grow on
-                // out-of-bounds writes but the standalone (reflaxe.CPP)
-                // storage does not, and null comparisons on non-nullable
-                // types are compiled out there — so no null placeholders
+                // Explicit growth with non-null arrays (no null placeholders)
                 while (workletsByBus.length <= bus) {
                     workletsByBus.push([]);
                 }
@@ -125,10 +120,10 @@ class AudioFilters {
                 #end
             }
             workletsDirty = false;
-            #if sys
-            allWorkletsLock.release();
-            #end
         }
+        #if sys
+        allWorkletsLock.release();
+        #end
     }
 
     /**
@@ -148,7 +143,7 @@ class AudioFilters {
     }
     #end
     // (in the standalone reflaxe.CPP context, worklets are created through
-    // a generated factory and registered with `addWorklet` — reflection is
+    // a generated factory and registered with `addWorklet`: reflection is
     // not available there)
 
     /**

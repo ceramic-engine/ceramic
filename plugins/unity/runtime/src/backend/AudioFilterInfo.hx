@@ -49,6 +49,14 @@ class AudioFilterInfo {
 
     #if !no_backend_docs
     /**
+     * Set when the filter was removed from its bus. Only used by the main
+     * thread: a filter removed before it got ready is not told ready afterwards.
+     */
+    #end
+    public var removed:Bool = false;
+
+    #if !no_backend_docs
+    /**
      * The worklet class to instantiate for this filter.
      * Cached from filter.workletClass() to avoid repeated lookups.
      */

@@ -2,7 +2,9 @@ package ceramic;
 
 #if sys
 
+#if !(cpp && !reflaxe)
 import haxe.atomic.AtomicBool;
+#end
 
 /**
  * Lightweight spin lock implementation for low-contention thread synchronization.
@@ -57,9 +59,105 @@ import haxe.atomic.AtomicBool;
  * ```
  * 
  * Available only on sys targets with threading support.
+ *
+ * On hxcpp, a thread that has to wait spins inside a GC free zone, and the
+ * state of the lock lives in an array the garbage collector knows about
+ * (see the comments of that implementation).
  * 
  * @see sys.thread.Mutex For traditional mutex with thread sleeping
  */
+#if (cpp && !reflaxe)
+
+/*
+ * hxcpp implementation.
+ *
+ * Storage: an `Array<Int>` of one element, referenced by the lock itself.
+ * `haxe.atomic.AtomicInt` cannot be used on hxcpp: it only keeps a raw
+ * pointer to the data of an array nothing references, so the first
+ * collection frees that data and the atomic then reads and writes memory
+ * that belongs to other objects (a lock that spins forever, or a `release`
+ * that writes 0 into a live object). Here the array is reachable for as
+ * long as the lock is, and hxcpp never moves the data of an array unless
+ * it is built with `HXCPP_GC_MOVING`, which Ceramic does not use.
+ *
+ * Waiting: the thread that holds the lock may allocate, and an allocation
+ * may start a collection, which waits for every other haxe thread to stop
+ * at an allocation or inside a GC free zone. A thread spinning on the lock
+ * does neither, so the collection would wait for it forever while it waits
+ * for the lock. A contended `acquire` therefore spins inside a GC free
+ * zone: it touches nothing but the integer of the lock while it spins, and
+ * leaving the zone waits for the end of a collection in progress.
+ */
+#if cppia
+extern
+#end
+abstract SpinLock(Array<Int>) {
+
+    #if cppia
+
+    public function new():Void;
+
+    public function acquire():Void;
+
+    public function tryAcquire():Bool;
+
+    public function release():Void;
+
+    #else
+
+    /**
+     * Creates a new spin lock in the unlocked state.
+     */
+    public #if !scriptable inline #end function new() {
+        this = [0];
+    }
+
+    /**
+     * Acquires the lock, blocking until it becomes available.
+     *
+     * Compatible with Mutex.acquire() API.
+     */
+    public #if !scriptable inline #end function acquire():Void {
+        // The exchange returns the PREVIOUS value: 0 on the attempt that
+        // acquired the lock
+        var previous:Int = untyped __cpp__("_hx_atomic_compare_exchange({0}, 0, 1)", cpp.Pointer.arrayElem(this, 0));
+        if (previous != 0) {
+            cpp.vm.Gc.enterGCFreeZone();
+            do {
+                previous = untyped __cpp__("_hx_atomic_compare_exchange({0}, 0, 1)", cpp.Pointer.arrayElem(this, 0));
+            }
+            while (previous != 0);
+            cpp.vm.Gc.exitGCFreeZone();
+        }
+    }
+
+    /**
+     * Attempts to acquire the lock without blocking.
+     *
+     * Compatible with Mutex.tryAcquire() API.
+     *
+     * @return true if the lock was successfully acquired, false if already locked
+     */
+    public #if !scriptable inline #end function tryAcquire():Bool {
+        var previous:Int = untyped __cpp__("_hx_atomic_compare_exchange({0}, 0, 1)", cpp.Pointer.arrayElem(this, 0));
+        return previous == 0;
+    }
+
+    /**
+     * Releases the lock, allowing other threads to acquire it.
+     *
+     * Compatible with Mutex.release() API.
+     */
+    public #if !scriptable inline #end function release():Void {
+        untyped __cpp__("_hx_atomic_store({0}, 0)", cpp.Pointer.arrayElem(this, 0));
+    }
+
+    #end
+
+}
+
+#else
+
 abstract SpinLock(AtomicBool) {
 
     /**
@@ -128,5 +226,7 @@ abstract SpinLock(AtomicBool) {
         this.store(false);
     }
 }
+
+#end
 
 #end

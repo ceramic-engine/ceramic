@@ -1,0 +1,32 @@
+app:
+    package: ceramic.tests.audiofilters
+    name: audio-filters
+    displayName: audio-filters
+    author: Ceramic
+    version: '1.0'
+
+    defines:
+        # Native runs use a hidden SDL window (nothing on screen)
+        - clay_sdl_headless
+        # Symbols are kept, so that `sample <pid>` shows readable stacks
+        - HXCPP_DEBUG_LINK
+
+    # `--variant standalone`: audio worklets transpiled to plain C++, the
+    # audio thread never enters the hxcpp runtime.
+    # Without a variant, or with `--variant legacy_widen`: the audio thread
+    # runs the worklets through hxcpp.
+    if standalone || standalone_widen || standalone_tsan:
+        +defines:
+            - ceramic_standalone_audio_worklets
+
+    # The `_widen` variants make both threads stay longer inside the
+    # sections where they hand data over to each other (test only).
+    if legacy_widen || standalone_widen:
+        +defines:
+            - ceramic_audio_filters_widen
+
+    # `--variant standalone_tsan`: the standalone library and its glue are
+    # checked by ThreadSanitizer (clang), see check.sh
+    if standalone_tsan:
+        +defines:
+            - ceramic_audio_worklets_tsan

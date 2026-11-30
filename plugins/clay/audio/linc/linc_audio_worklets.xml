@@ -25,6 +25,15 @@
         <compilerflag value="-I${LINC_AUDIO_WORKLETS_PATH}lib/"/>
         <compilerflag value="-I${AUDIO_WORKLETS_OUT}/include/"/>
 
+        <!-- Test only (see tests/audio-filters): both threads stay longer
+             between the steps of their hand over -->
+        <compilerflag value="-DAUDIO_WORKLETS_TEST_WIDEN" if="ceramic_audio_filters_widen"/>
+
+        <!-- Test only (clang): the library and its glue are checked by
+             ThreadSanitizer -->
+        <compilerflag value="-fsanitize=thread" if="ceramic_audio_worklets_tsan"/>
+        <compilerflag value="-g" if="ceramic_audio_worklets_tsan"/>
+
         <!-- The unity file embeds a hash of every generated source, so
              depending on it is enough to rebuild the glue when the
              transpiled code (including its headers) changes -->
@@ -40,6 +49,7 @@
 
     <target id="haxe">
         <files id="audio_worklets"/>
+        <flag value="-fsanitize=thread" if="ceramic_audio_worklets_tsan"/>
     </target>
 
 </xml>

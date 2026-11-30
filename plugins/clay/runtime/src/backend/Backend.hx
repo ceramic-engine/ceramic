@@ -1,7 +1,6 @@
 package backend;
 
 #if (ios || tvos || android)
-import haxe.atomic.AtomicBool;
 #end
 
 #if clay_sdl
@@ -235,7 +234,7 @@ class Backend implements tracker.Events implements spec.Backend {
         // iOS does not allow GPU work in the background. On Android the GL context is gone
         // as soon as the app is paused, and one more frame can run before the loop is blocked.
         #if (ios || android)
-        return !mobileInBackground.load();
+        return !mobileInBackground;
         #else
         return true;
         #end
@@ -246,7 +245,11 @@ class Backend implements tracker.Events implements spec.Backend {
      * Thread-safe flag indicating if the mobile app is currently in background.
      * Used to prevent GPU operations when the app is backgrounded on mobile platforms.
      */
-    var mobileInBackground:AtomicBool = new AtomicBool(false);
+    // A plain field: it is written and read on the main thread only (SDL sends
+    // the lifecycle events from there on iOS and on Android). It was a
+    // `haxe.atomic.AtomicBool`, which on hxcpp points into an array nothing
+    // references: after a collection it read and wrote memory of other objects.
+    var mobileInBackground:Bool = false;
 #end
 
 }

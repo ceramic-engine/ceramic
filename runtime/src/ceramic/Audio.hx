@@ -2,10 +2,6 @@ package ceramic;
 
 import ceramic.Shortcuts.*;
 
-#if sys
-import sys.thread.Mutex;
-#end
-
 /**
  * Main audio system manager for Ceramic.
  * 
@@ -21,7 +17,8 @@ import sys.thread.Mutex;
  * Features:
  * - Multiple audio buses for organizing sounds
  * - Real-time audio filters (low-pass, high-pass, etc.)
- * - Thread-safe filter management on native platforms
+ * - Filters processed on the audio thread on native platforms, and managed
+ *   from the main thread
  * - Per-bus volume and effect control via mixers
  * 
  * This class is automatically instantiated by the App and should be
@@ -62,7 +59,11 @@ class Audio extends Entity {
      */
     var busFilters:Array<Array<AudioFilter>> = [];
 
-    #if sys
+    // Filters are added, removed and listed from the main thread. This lock
+    // only guards `busFilters` against calls made from another thread, where
+    // the backend tolerates them; the standalone audio worklets backend does
+    // not, so there is nothing to guard there.
+    #if (sys && !(cpp && ceramic_standalone_audio_worklets))
     var busFiltersLock = new ceramic.SpinLock();
     #end
 
@@ -116,7 +117,7 @@ class Audio extends Entity {
             throw 'Invalid bus $bus, must be 0 or higher';
         }
 
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.acquire();
         #end
 
@@ -139,7 +140,7 @@ class Audio extends Entity {
             app.backend.audio.filterParamsChanged(bus, busFilters[bus][i].filterId);
         }
 
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.release();
         #end
 
@@ -151,11 +152,11 @@ class Audio extends Entity {
      * @param bus The bus to remove from (if null, uses filter's current bus)
      */
     public function removeFilter(filter:AudioFilter, ?bus:Int):Void {
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.acquire();
         #end
         _removeFilter(filter, bus);
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.release();
         #end
     }
@@ -186,7 +187,7 @@ class Audio extends Entity {
      * @return Read-only array of filters (empty if bus has no filters)
      */
     public function filters(bus:Int):ReadOnlyArray<AudioFilter> {
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.acquire();
         #end
         var result = busFilters[bus];
@@ -196,7 +197,7 @@ class Audio extends Entity {
         else {
             result = [];
         }
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.release();
         #end
         return result;
@@ -207,7 +208,7 @@ class Audio extends Entity {
      * @param bus The bus to clear of all filters
      */
     public function clearFilters(bus:Int):Void {
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.acquire();
         #end
         if (bus < busFilters.length) {
@@ -216,7 +217,7 @@ class Audio extends Entity {
                 _removeFilter(filters[filters.length - 1], bus);
             }
         }
-        #if sys
+        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
         busFiltersLock.release();
         #end
     }

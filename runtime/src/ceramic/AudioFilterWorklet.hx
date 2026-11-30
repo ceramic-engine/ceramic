@@ -1,10 +1,5 @@
 package ceramic;
 
-#if sys
-import haxe.atomic.AtomicBool;
-import haxe.atomic.AtomicInt;
-#end
-
 /**
  * The actual worklet class that will do the audio processing of a given `AudioFilter`.
  * 
@@ -13,7 +8,6 @@ import haxe.atomic.AtomicInt;
  * audio data in real-time.
  * 
  * Features:
- * - Thread-safe parameter access (atomic operations on native platforms)
  * - Automatic parameter management via @param metadata
  * - Support for boolean, int, and float parameters
  * - Per-bus audio processing
@@ -55,38 +49,18 @@ abstract class AudioFilterWorklet {
     public final filterId:Int;
 
     /**
-     * The bus this filter is attached to (-1 if not attached)
+     * The bus this filter is attached to.
+     *
+     * Set by the constructor and never changed after: the worklet is handed
+     * to the audio thread once it is built, so no synchronization is needed
+     * to read it from there.
      */
-    #if sys
-    private var _bus:AtomicInt = new AtomicInt(-1);
-    public var bus(get,set):Int;
-    inline function get_bus():Int {
-        return _bus.load();
-    }
-    inline function set_bus(bus:Int):Int {
-        _bus.exchange(bus);
-        return bus;
-    }
-    #else
     public var bus:Int = -1;
-    #end
 
     /**
      * Whether this filter is currently active
      */
-    #if sys
-    private var _active:AtomicBool = new AtomicBool(true);
-    public var active(get,set):Bool;
-    inline function get_active():Bool {
-        return _active.load();
-    }
-    inline function set_active(active:Bool):Bool {
-        _active.exchange(active);
-        return active;
-    }
-    #else
     public var active:Bool = true;
-    #end
 
     /**
      * Internal storage for filter parameters.
@@ -145,7 +119,9 @@ abstract class AudioFilterWorklet {
 
     /**
      * Process audio buffer in place. Override this method to implement custom filtering.
-     * CAUTION: this may be called from a background thread
+     * CAUTION: this may be called from a background thread (the audio thread on native
+     * platforms). Do not allocate here (no `new`, no array that grows): create what the
+     * worklet needs in its field initializers, which run when the worklet is created.
      * @param buffer The audio buffer to process (modify in place, planar layout: one channel after another, not interleaved)
      * @param samples Number of samples per channel
      * @param channels Number of audio channels (1 = mono, 2 = stereo)

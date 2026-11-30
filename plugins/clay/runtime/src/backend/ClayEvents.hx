@@ -366,13 +366,13 @@ class ClayEvents extends clay.Events {
                 ceramic.App.app.emitBeginEnterBackground();
             case DID_ENTER_BACKGROUND:
                 #if (ios || tvos || android)
-                backend.mobileInBackground.store(true);
+                backend.mobileInBackground = true;
                 #end
                 ceramic.App.app.emitFinishEnterBackground();
             case WILL_ENTER_FOREGROUND:
                 ceramic.App.app.emitBeginEnterForeground();
                 #if (ios || tvos || android)
-                backend.mobileInBackground.store(false);
+                backend.mobileInBackground = false;
                 #end
             case DID_ENTER_FOREGROUND:
                 ceramic.App.app.emitFinishEnterForeground();
