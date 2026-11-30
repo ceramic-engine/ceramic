@@ -153,7 +153,14 @@ class ClaySetup extends tools.Task {
             haxeflagsHxml.push('-D clay_web_use_electron_pngjs');
         }
 
+        // Whether audio worklets run in the standalone library (see `standaloneAudioWorklets()`)
+        var cppiaBuild = extractArgFlag(args, 'cppia') || context.defines.exists('ceramic_cppia');
+        var standaloneWorklets = standaloneAudioWorklets(target, cppiaBuild, project.app.defines);
+
         for (key in Reflect.fields(project.app.defines)) {
+            // Written below, from what was decided above: a project that sets
+            // it still builds where the standalone library is not available
+            if (key == 'ceramic_standalone_audio_worklets') continue;
             var val:Dynamic = Reflect.field(project.app.defines, key);
             if (val == true) {
                 haxeflagsHxml.push('-D $key');
@@ -162,12 +169,12 @@ class ClaySetup extends tools.Task {
             }
         }
 
-        // Standalone audio worklets: expose the transpiled C++ output path,
-        // used by the linc_audio_worklets.xml build file to compile the
-        // standalone library with the project
-        if (target.name != 'web'
-            && (Reflect.hasField(project.app.defines, 'ceramic_standalone_audio_worklets')
-                || context.defines.exists('ceramic_standalone_audio_worklets'))) {
+        // Standalone audio worklets: the define every source checks, and the
+        // path of the transpiled C++ output, used by the
+        // linc_audio_worklets.xml build file to compile the standalone
+        // library with the project
+        if (standaloneWorklets) {
+            haxeflagsHxml.push('-D ceramic_standalone_audio_worklets');
             haxeflagsHxml.push('-D audio_worklets_out=' + Path.join([targetPath, 'audio-filters', 'cpp']));
         }
 
@@ -268,7 +275,7 @@ ${haxeflagsHxml.join('\n')}
         // runtime + clay backend, exporting its classes) and a cppia CLIENT
         // (the project code only, rebuilt in seconds). project.hxml becomes
         // the host build, project-cppia.hxml the client build.
-        var cppiaMode = extractArgFlag(args, 'cppia') || context.defines.exists('ceramic_cppia');
+        var cppiaMode = cppiaBuild;
         if (cppiaMode && target.name != 'web') {
 
             // Host: same as the monolithic build, minus the project code.
@@ -324,6 +331,46 @@ ${haxeflagsHxml.join('\n')}
 
             print('Updated clay hxml at: $hxmlPath');
         }
+
+    }
+
+    /**
+     * Whether the audio worklets of a build run in the standalone library:
+     * worklets transpiled to plain C++ by reflaxe.CPP, with an audio thread
+     * that never enters the hxcpp runtime.
+     *
+     * This is the default on every native target. The legacy path (worklets
+     * run through hxcpp on the audio thread) is used instead:
+     *
+     * - when the project or the command line sets
+     *   `ceramic_no_standalone_audio_worklets`;
+     * - in cppia builds, host and client: the worklets of the client are
+     *   not known when the host is compiled.
+     *
+     * The tools derive `ceramic_standalone_audio_worklets` from this answer
+     * and write it to the build file: that define is the one the sources
+     * check. A project that sets it itself gets the same result, and the
+     * opt out wins when both are set.
+     *
+     * @param target The build target
+     * @param cppia `true` for a cppia build
+     * @param projectDefines The defines of the project (the `defines` of its loaded `app`), if any
+     */
+    public static function standaloneAudioWorklets(target:tools.BuildTarget, cppia:Bool, ?projectDefines:Dynamic):Bool {
+
+        if (target.name == 'web' || target.name == 'cppia')
+            return false;
+
+        if (cppia)
+            return false;
+
+        if (context.defines.exists('ceramic_no_standalone_audio_worklets'))
+            return false;
+
+        if (projectDefines != null && Reflect.hasField(projectDefines, 'ceramic_no_standalone_audio_worklets'))
+            return false;
+
+        return true;
 
     }
 

@@ -21,9 +21,12 @@
 # - worklets are left once every filter is removed;
 # - (standalone mode) the memory of the process grows.
 #
-# Two modes: `legacy` (worklets run through hxcpp on the audio thread) and
-# `standalone` (worklets transpiled to plain C++, the audio thread never
-# enters the hxcpp runtime). Both are run unless one is asked for.
+# Two modes: `standalone` (worklets transpiled to plain C++, the audio thread
+# never enters the hxcpp runtime: what a native build does by default) and
+# `legacy` (worklets run through hxcpp on the audio thread, what a build
+# does with `-D ceramic_no_standalone_audio_worklets`, which ceramic.yml
+# sets for every variant that is not a standalone one). Both are run unless
+# one is asked for.
 #
 # Usage: tests/audio-filters/check.sh [options] [extra ceramic options]
 #   --legacy, --standalone   only this mode
@@ -35,6 +38,12 @@
 #                            ceramic options given (for instance, legacy mode without
 #                            the concurrent garbage collector:
 #                            --variant legacy_nocgc -D ceramic_no_concurrent_gc)
+#   --symbols                build with the hxcpp define HXCPP_DEBUG_LINK, which keeps
+#                            the names of the functions in the binary, so that crash
+#                            reports and `sample` show readable stacks. ceramic.yml
+#                            already sets it for every variant: the option states it
+#                            on the command line too, and fails if the binary that is
+#                            about to run has no symbols.
 #   --long                   5 minutes of stress for each run (default: 20 seconds)
 #   --seconds N              N seconds of stress for each run
 #   --runs N                 number of runs for each mode (default: 1)
@@ -51,6 +60,7 @@ SECONDS_OF_STRESS=20
 RUNS=1
 SEED=""
 BUILD=1
+SYMBOLS=0
 EXTRA=()
 
 while [ $# -gt 0 ]; do
@@ -65,6 +75,7 @@ while [ $# -gt 0 ]; do
         --runs) shift; RUNS="$1" ;;
         --seed) shift; SEED="$1" ;;
         --no-build) BUILD=0 ;;
+        --symbols) SYMBOLS=1; EXTRA+=("-D" "HXCPP_DEBUG_LINK") ;;
         *) EXTRA+=("$1") ;;
     esac
     shift
@@ -108,6 +119,13 @@ for MODE in $MODES; do
         exit 1
     fi
 
+    if [ "$SYMBOLS" = 1 ]; then
+        if ! nm "$BIN" 2>/dev/null | grep -q "Audio_obj"; then
+            echo "audio filters: $BIN has no symbols, build it with --symbols"
+            exit 1
+        fi
+    fi
+
     RUN=1
     while [ "$RUN" -le "$RUNS" ]; do
 
@@ -144,6 +162,22 @@ for MODE in $MODES; do
 
         if grep -q "ThreadSanitizer" "$LOG"; then
             grep -c "WARNING: ThreadSanitizer" "$LOG" | sed 's/^/ThreadSanitizer reports: /'
+        fi
+
+        # A crash: the report of the system is kept next to the log (it is
+        # written a few seconds after the process is gone)
+        if ! grep -q "RESULT" "$LOG"; then
+            WAITED=0
+            while [ "$WAITED" -lt 20 ]; do
+                REPORT=$(grep -l "\"pid\" : $PID," "$HOME/Library/Logs/DiagnosticReports/audio-filters-"*.ips 2>/dev/null | head -n 1)
+                if [ -n "$REPORT" ]; then
+                    cp "$REPORT" "${LOG%.log}.ips"
+                    echo "crash report: $PWD/${LOG%.log}.ips"
+                    break
+                fi
+                sleep 1
+                WAITED=$((WAITED + 1))
+            done
         fi
 
         if ! grep -q "Audio / backend: MiniAudio (null device, muted)" "$LOG"; then

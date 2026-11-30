@@ -207,6 +207,30 @@ abstract class AudioFilter extends Entity {
         #end
     }
 
+    #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+
+    /**
+     * Audio thread: takes the lock of the params to copy them, unless a
+     * change or a batch of changes is being written, in which case it
+     * returns `false` at once. The audio thread never waits for the main
+     * thread here, and it does not touch what `acquireParams()` and
+     * `releaseParams()` keep track of, which stays to the main thread.
+     */
+    @:allow(backend.Audio)
+    inline function tryLockParamsForCopy():Bool {
+        return paramsLock.tryAcquire();
+    }
+
+    /**
+     * Audio thread: releases what `tryLockParamsForCopy()` took.
+     */
+    @:allow(backend.Audio)
+    inline function unlockParamsAfterCopy():Void {
+        paramsLock.release();
+    }
+
+    #end
+
     /**
      * Releases the params previously acquired with `acquireParams()`.
      * @param notifyChanges When `false`, params that changed during the

@@ -361,20 +361,34 @@ class ClayBuild extends tools.Task {
                     audioFilters = Json.parse(File.getContent(audioFiltersJsonPath));
                 }
 
+                // On native targets, worklets are only extracted and
+                // transpiled for the standalone audio worklets library.
+                // The legacy path runs the worklet classes compiled with
+                // the app, and needs nothing from here.
+                final standaloneWorklets = ClaySetup.standaloneAudioWorklets(target, cppiaFlag, project.app.defines);
+                final extractWorklets = (target.name == 'web' || standaloneWorklets);
+
                 if (audioFilters != null) {
-                    // The worklets output also depends on the audio plugin
-                    // sources (glue + standalone backend), the transpiler
-                    // sources and the runtime files copied into the worklets
-                    // mini project: include their hash in the comparison so
-                    // that changing them invalidates previous output
-                    var standaloneInputsHash = Files.hashDirectory(Path.join([context.plugins.get('clay').path, 'audio']))
-                        + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe', 'src']))
-                        + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'src']))
-                        + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'std']));
-                    for (runtimeFile in ['AudioFilters.hx', 'AudioFilterWorklet.hx', 'AudioFilterBuffer.hx', 'Float32Array.hx', 'UInt8Array.hx', 'macros/AudioFiltersMacro.hx', 'SpinLock.hx']) {
-                        standaloneInputsHash += '-' + Md5.encode(File.getContent(Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile])));
+                    if (extractWorklets) {
+                        // The worklets output also depends on the audio plugin
+                        // sources (glue + standalone backend), the transpiler
+                        // sources and the runtime files copied into the worklets
+                        // mini project: include their hash in the comparison so
+                        // that changing them invalidates previous output
+                        var standaloneInputsHash = Files.hashDirectory(Path.join([context.plugins.get('clay').path, 'audio']))
+                            + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe', 'src']))
+                            + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'src']))
+                            + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'std']));
+                        for (runtimeFile in workletRuntimeFiles) {
+                            standaloneInputsHash += '-' + Md5.encode(File.getContent(Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile])));
+                        }
+                        Reflect.setField(audioFilters, 'standalone', standaloneInputsHash);
                     }
-                    Reflect.setField(audioFilters, 'standalone', standaloneInputsHash);
+                    else {
+                        // (a build that goes back to the standalone library
+                        // in the same output folder transpiles again)
+                        Reflect.setField(audioFilters, 'standalone', 'off');
+                    }
                 }
 
                 final workletsJsFilePath = Path.join([cwd, 'project', 'web', 'audio-worklets.js']);
@@ -382,7 +396,11 @@ class ClayBuild extends tools.Task {
 
                 final workletsCppPath = Path.join([outTargetPath, 'audio-filters', 'cpp']);
 
-                if (audioFilters != null) {
+                if (audioFilters != null && !extractWorklets) {
+                    // Legacy path on a native target: nothing to prepare
+                    File.saveContent(prevAudioFiltersJsonPath, Json.stringify(audioFilters));
+                }
+                else if (audioFilters != null) {
                     // Compare previous and new audio filters json hashes
                     // (and skip if identical)
                     var workletIncludes = [];
@@ -390,7 +408,14 @@ class ClayBuild extends tools.Task {
                     if (prevAudioFilters == null) {
                         shouldSkipStandaloneFilters = false;
                     }
-                    else if (!Equal.equal(prevAudioFilters, audioFilters)) {
+                    else if (!Equal.equal(prevAudioFilters, audioFilters, true)) {
+                        // (a deep comparison: both are trees just read from json)
+                        shouldSkipStandaloneFilters = false;
+                    }
+                    else if (target.name != 'web' && ((audioFilters.worklets:Array<Dynamic>).length > 0)
+                        != FileSystem.exists(Path.join([workletsCppPath, '_GeneratedFiles.json']))) {
+                        // The transpiled output is gone, or there is one
+                        // though the project has no worklet
                         shouldSkipStandaloneFilters = false;
                     }
 
@@ -465,6 +490,14 @@ ${File.getContent(ref.filePath).substring(ref.min, ref.max)}
                                 '
                             );
                         }
+                        if (!hasStandaloneFiltersToProcess && target.name != 'web') {
+                            // No worklet anymore: what was transpiled for the
+                            // worklets of a previous build must not be compiled
+                            // into this one
+                            if (FileSystem.exists(workletsCppPath)) {
+                                Files.deleteRecursive(workletsCppPath);
+                            }
+                        }
                         if (hasStandaloneFiltersToProcess) {
                             if (!FileSystem.exists(Path.join([filtersHaxePath, 'ceramic']))) {
                                 FileSystem.createDirectory(Path.join([filtersHaxePath, 'ceramic']));
@@ -472,34 +505,13 @@ ${File.getContent(ref.filePath).substring(ref.min, ref.max)}
                             if (!FileSystem.exists(Path.join([filtersHaxePath, 'ceramic', 'macros']))) {
                                 FileSystem.createDirectory(Path.join([filtersHaxePath, 'ceramic', 'macros']));
                             }
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/AudioFilters.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/AudioFilters.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/AudioFilterWorklet.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/AudioFilterWorklet.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/AudioFilterBuffer.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/AudioFilterBuffer.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/Float32Array.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/Float32Array.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/UInt8Array.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/UInt8Array.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/macros/AudioFiltersMacro.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/macros/AudioFiltersMacro.hx'])
-                            );
-                            File.copy(
-                                Path.join([context.ceramicRuntimePath, 'src/ceramic/SpinLock.hx']),
-                                Path.join([filtersHaxePath, 'ceramic/SpinLock.hx'])
-                            );
+                            // The runtime files the worklets depend on
+                            for (runtimeFile in workletRuntimeFiles) {
+                                File.copy(
+                                    Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile]),
+                                    Path.join([filtersHaxePath, 'ceramic', runtimeFile])
+                                );
+                            }
 
                             var workletIncludesStr = '';
                             var workletResolveClassCases = '';
@@ -612,16 +624,8 @@ $workletResolveClassCases
                                     Sys.exit(transpileWorkletsStatus);
                                 }
 
-                                generateStandaloneWorkletsUnityFile(workletsCppPath);
-
                             }
                         }
-                    }
-                    else if (target.name != 'web') {
-                        // Even when transpiling is skipped, ensure the unity build
-                        // file compiled by linc_audio_worklets.xml is present
-                        // (derived from the existing transpiled sources)
-                        generateStandaloneWorkletsUnityFile(workletsCppPath);
                     }
 
                     // Save for next-time comparison
@@ -634,15 +638,19 @@ $workletResolveClassCases
                     if (FileSystem.exists(workletsJsMinifiedFilePath)) {
                         FileSystem.deleteFile(workletsJsMinifiedFilePath);
                     }
+                    if (standaloneWorklets && FileSystem.exists(workletsCppPath)) {
+                        // Nothing is known about the worklets of this build:
+                        // what a previous build transpiled is not compiled in
+                        Files.deleteRecursive(workletsCppPath);
+                    }
                 }
 
-                // When standalone audio worklets are enabled, the transpiled
-                // sources are compiled with the project (linc_audio_worklets.xml),
-                // so they are required for the native build to succeed
-                if (target.name != 'web'
-                    && context.defines.exists('ceramic_standalone_audio_worklets')
-                    && !FileSystem.exists(Path.join([workletsCppPath, 'audio_worklets_all.cpp']))) {
-                    fail('The `ceramic_standalone_audio_worklets` define is enabled, but the project has no audio filter worklet: the standalone audio worklets library needs at least one worklet to be compiled.');
+                // The two files compiled with the project by
+                // linc_audio_worklets.xml: always there in standalone mode,
+                // whether worklets were just transpiled, were transpiled by
+                // a previous build, or there is none
+                if (standaloneWorklets) {
+                    generateStandaloneWorkletsBuildFiles(workletsCppPath);
                 }
 
                 // Compile GLSL shaders from Haxe shaders. In cppia mode the
@@ -724,7 +732,7 @@ $workletResolveClassCases
                 // so the client info lives under shade-cppia/shade/. The client
                 // compile actually sees both engine and project shaders (it
                 // shares the ceramic runtime classpath), but the host info is
-                // included too for robustness — dedup by hash handles overlap.
+                // included too for robustness: dedup by hash handles overlap.
                 transpileShadersFromInfos([
                     Path.join([outTargetPath, 'shade', 'info.json']),
                     Path.join([outTargetPath, 'shade-cppia', 'shade', 'info.json'])
@@ -756,7 +764,7 @@ $workletResolveClassCases
         // In cppia mode the native host is compiled once and reused; only
         // rebuild the host C++ when it is actually stale (first build, or the
         // engine / clay / hxcpp / project.hxml changed). A project-only cppia
-        // iteration keeps the existing host binary — that reuse is the whole
+        // iteration keeps the existing host binary: that reuse is the whole
         // point of the split, so running hxcpp Build.xml every time (a full
         // dependency scan + relink) would defeat the fast-iteration goal.
         var hostBinaryName = debug ? 'Main-debug' : 'Main';
@@ -985,52 +993,98 @@ $workletResolveClassCases
     }
 
     /**
-     * Generates the unity build file including every source transpiled
-     * from the audio worklet haxe code by reflaxe.CPP, except the C
-     * `main` entry point (which must not be part of the library). This
-     * file, along with the C ABI glue, is compiled with the project by
-     * `linc_audio_worklets.xml` when `ceramic_standalone_audio_worklets`
-     * is enabled.
+     * The files of `runtime/src/ceramic` that the worklets mini project
+     * (the extracted worklet classes, compiled on their own for the web or
+     * transpiled to C++ for the standalone library) is made of, next to the
+     * `backend` classes of `plugins/clay/audio`.
      */
-    function generateStandaloneWorkletsUnityFile(workletsCppPath:String):Void {
+    static final workletRuntimeFiles:Array<String> = [
+        'AudioFilterWorklet.hx',
+        'AudioFilterBuffer.hx',
+        'Float32Array.hx',
+        'UInt8Array.hx',
+        'macros/AudioFiltersMacro.hx'
+    ];
+
+    /**
+     * Generates the two files that `linc_audio_worklets.xml` compiles with
+     * the project when `ceramic_standalone_audio_worklets` is enabled:
+     *
+     * - `audio_worklets_all.cpp`: the unity build file including every
+     *   source transpiled from the audio worklet haxe code by reflaxe.CPP,
+     *   except the C `main` entry point (which must not be part of the
+     *   library);
+     * - `audio_worklets_glue.cpp`: the C ABI of the library, which is
+     *   `lib/audio_worklets.cpp`.
+     *
+     * A project with no worklet at all has nothing transpiled: the unity
+     * file is then empty and the C ABI is `lib/audio_worklets_none.cpp`,
+     * which does nothing. The app links the same way, and no filter can
+     * reach the library since a filter cannot exist without its worklet.
+     */
+    function generateStandaloneWorkletsBuildFiles(workletsCppPath:String):Void {
 
         final generatedFilesJsonPath = Path.join([workletsCppPath, '_GeneratedFiles.json']);
-        if (!FileSystem.exists(generatedFilesJsonPath)) {
-            return;
-        }
+        final hasWorklets = FileSystem.exists(generatedFilesJsonPath);
 
-        final generatedFiles:{filesGenerated:Array<String>} = Json.parse(File.getContent(generatedFilesJsonPath));
-
-        // Hash of all the generated sources: embedded below so that any
-        // change in the included/depended sources changes this file's
-        // content, which is what the native build tool actually watches
-        // (the includes themselves are invisible to it)
-        var sourcesHash = '';
-        for (file in generatedFiles.filesGenerated) {
-            final filePath = Path.join([workletsCppPath, file]);
-            if (FileSystem.exists(filePath)) {
-                sourcesHash = Md5.encode(sourcesHash + Md5.encode(File.getContent(filePath)));
-            }
+        if (!FileSystem.exists(workletsCppPath)) {
+            FileSystem.createDirectory(workletsCppPath);
         }
 
         final content = new StringBuf();
         content.add('// Generated by ceramic (clay backend). Single translation unit\n');
         content.add('// gathering all the audio worklet sources transpiled by reflaxe.CPP,\n');
         content.add('// compiled with the project by linc_audio_worklets.xml\n');
-        content.add('// generated sources hash: $sourcesHash\n');
-        for (file in generatedFiles.filesGenerated) {
-            if (file.endsWith('.cpp') && file != 'src/_main_.cpp') {
-                content.add('#include "$file"\n');
+
+        if (hasWorklets) {
+            final generatedFiles:{filesGenerated:Array<String>} = Json.parse(File.getContent(generatedFilesJsonPath));
+
+            // Hash of all the generated sources: embedded below so that any
+            // change in the included/depended sources changes this file's
+            // content, which is what the native build tool actually watches
+            // (the includes themselves are invisible to it)
+            var sourcesHash = '';
+            for (file in generatedFiles.filesGenerated) {
+                final filePath = Path.join([workletsCppPath, file]);
+                if (FileSystem.exists(filePath)) {
+                    sourcesHash = Md5.encode(sourcesHash + Md5.encode(File.getContent(filePath)));
+                }
+            }
+
+            content.add('// generated sources hash: $sourcesHash\n');
+            for (file in generatedFiles.filesGenerated) {
+                if (file.endsWith('.cpp') && file != 'src/_main_.cpp') {
+                    content.add('#include "$file"\n');
+                }
             }
         }
+        else {
+            content.add('// (this project has no audio worklet)\n');
+        }
 
-        final unityFilePath = Path.join([workletsCppPath, 'audio_worklets_all.cpp']);
-        final newContent = content.toString();
+        final glue = new StringBuf();
+        glue.add('// Generated by ceramic (clay backend). The C ABI of the standalone\n');
+        glue.add('// audio worklets library, compiled with the project by\n');
+        glue.add('// linc_audio_worklets.xml\n');
+        if (hasWorklets) {
+            glue.add('#include "audio_worklets.cpp"\n');
+        }
+        else {
+            glue.add('// (this project has no audio worklet)\n');
+            glue.add('#include "audio_worklets_none.cpp"\n');
+        }
 
-        // Only rewrite the file when its content changes, to avoid
+        // Only rewrite the files when their content changes, to avoid
         // needless native rebuilds
-        if (!FileSystem.exists(unityFilePath) || File.getContent(unityFilePath) != newContent) {
-            File.saveContent(unityFilePath, newContent);
+        saveContentIfChanged(Path.join([workletsCppPath, 'audio_worklets_all.cpp']), content.toString());
+        saveContentIfChanged(Path.join([workletsCppPath, 'audio_worklets_glue.cpp']), glue.toString());
+
+    }
+
+    function saveContentIfChanged(filePath:String, content:String):Void {
+
+        if (!FileSystem.exists(filePath) || File.getContent(filePath) != content) {
+            File.saveContent(filePath, content);
         }
 
     }

@@ -681,16 +681,41 @@ class Audio implements spec.Audio {
 
         #if sys
 
+        // The audio thread allocates nothing: the worklet is created here,
+        // on the main thread, gets the current params of the filter before
+        // any other thread knows it, and joins the worklets of its bus.
+        // The audio thread only finds it there.
+        final worklet = ceramic.AudioFilters.instantiateWorklet(bus, filter.filterId, filterWorkletClass);
+        final filterParams = @:privateAccess filter.params;
+        final workletParams = @:privateAccess worklet.params;
+        for (p in 0...filterParams.length) {
+            if (p < workletParams.length) workletParams[p] = filterParams[p];
+        }
+        filterInfo.worklet = worklet;
+        ceramic.AudioFilters.addWorklet(worklet, true);
+
+        _bindFiltersUpdateIfNeeded();
+
         // What the first filter of a bus needs. The main thread is the only
         // one that adds to these arrays: it can look at them without a lock.
         var newFilters:Array<AudioFilterInfo> = null;
         var newLock:Null<ceramic.SpinLock> = null;
-        var newCallbacks:Array<()->Void> = null;
+        var newProgress:AudioFiltersProgress = null;
         if (filterIdsByBus[bus] == null) {
             newFilters = [];
             newLock = new ceramic.SpinLock();
-            newCallbacks = [];
+            newProgress = new AudioFiltersProgress();
         }
+
+        // Told ready by the update tick of the main thread, once the audio
+        // thread has processed a block with this filter (no callback is
+        // queued from the audio thread, which would allocate there)
+        final pendingReady:AudioFilterPendingReady = {
+            bus: bus,
+            filterId: filter.filterId,
+            added: 0,
+            cb: filterWorkletReady
+        };
 
         audioFiltersLock.acquire();
 
@@ -699,25 +724,28 @@ class Audio implements spec.Audio {
             filters = newFilters;
             filterIdsByBus[bus] = filters;
             filterLocksByBus[bus] = newLock;
-            postWorkletSyncCallbacksByBus[bus] = newCallbacks;
+            filtersProgressByBus[bus] = newProgress;
             createClayBusFilter = true;
         }
 
         // The list of a bus only changes while the lock of that bus is held,
-        // as the audio thread walks it with that lock only. The callback is
-        // queued in the same step: when the audio thread sees it, it has
-        // seen the filter too.
+        // as the audio thread walks it with that lock only. The number of
+        // additions is counted in the same step: when the audio thread has
+        // seen that count, it has seen the filter too.
         // (Pushing can make an array grow, which allocates while the lock is
         // held. A thread that waits for a `SpinLock` does it inside a GC
         // free zone, so a collection started here does not wait for it.)
         final byBusLock = filterLocksByBus[bus];
-        final callbacks = postWorkletSyncCallbacksByBus[bus];
+        final progress = filtersProgressByBus[bus];
         byBusLock.acquire();
         audioFiltersLock.release();
         _widen();
         filters.push(filterInfo);
-        callbacks.push(filterWorkletReady);
+        progress.added++;
+        pendingReady.added = progress.added;
         byBusLock.release();
+
+        pendingFiltersReady.push(pendingReady);
 
         #else
 
@@ -855,9 +883,7 @@ class Audio implements spec.Audio {
         var filters = filterIdsByBus[bus];
         if (filters != null) {
             // The list of a bus only changes while the lock of that bus is
-            // held, and the worklet of a filter is only read while it is
-            // held: the audio thread may be creating that worklet, and
-            // stores it with this lock
+            // held: the audio thread walks it with that lock
             final byBusLock = filterLocksByBus[bus];
             byBusLock.acquire();
             audioFiltersLock.release();
@@ -884,13 +910,24 @@ class Audio implements spec.Audio {
 
         if (resolvedInfo != null) {
             resolvedInfo.removed = true;
-            // No worklet yet: if the audio thread is creating it right now,
-            // it will find the filter gone from the list when it comes to
-            // store it, and destroy it itself
+
+            // A filter removed before it got ready is not told ready afterwards
+            var i = pendingFiltersReady.length - 1;
+            while (i >= 0) {
+                final pending = pendingFiltersReady[i];
+                if (pending.bus == bus && pending.filterId == filterId) {
+                    pendingFiltersReady.splice(i, 1);
+                }
+                i--;
+            }
+
+            // The worklet leaves its bus at once, from this thread: when
+            // this returns the audio thread does not process it anymore
             if (worklet != null) {
                 ceramic.AudioFilters.destroyWorklet(
                     bus,
-                    resolvedInfo.id
+                    resolvedInfo.id,
+                    true
                 );
             }
         }
@@ -1081,20 +1118,76 @@ class Audio implements spec.Audio {
     }
 
     /**
+     * Binds the update tick of the main thread that tells filters ready.
+     * Called from the main thread when a filter is added.
+     */
+    static function _bindFiltersUpdateIfNeeded():Void {
+
+        if (filtersUpdateBound) return;
+        filtersUpdateBound = true;
+
+        ceramic.App.app.onUpdate(null, _filtersUpdate);
+
+    }
+
+    /**
+     * Update tick of the main thread: tells ready the filters that the
+     * audio thread has processed a block with. The audio thread only
+     * writes a number, read here.
+     */
+    static function _filtersUpdate(delta:Float):Void {
+
+        if (pendingFiltersReady.length == 0) return;
+
+        var toNotify:Array<()->Void> = null;
+        var i = 0;
+        while (i < pendingFiltersReady.length) {
+            final pending = pendingFiltersReady[i];
+            // (the main thread is the only one that changes these arrays)
+            final byBusLock = filterLocksByBus[pending.bus];
+            final progress = filtersProgressByBus[pending.bus];
+            byBusLock.acquire();
+            final processed = progress.processed;
+            byBusLock.release();
+            if (processed >= pending.added) {
+                pendingFiltersReady.splice(i, 1);
+                if (toNotify == null) toNotify = [];
+                toNotify.push(pending.cb);
+            }
+            else {
+                i++;
+            }
+        }
+
+        if (toNotify != null) {
+            for (n in 0...toNotify.length) {
+                final cb = toNotify[n];
+                cb();
+            }
+        }
+
+    }
+
+    /**
      * Internal audio processing callback for native platforms.
      *
      * Called by Clay's audio thread to process audio through filters.
      * This method:
-     * - Creates worklets for new filters
      * - Updates filter parameters from main thread
      * - Processes audio through all filters on the bus
+     * - Records which filters it has processed a block with
+     *
+     * It allocates nothing: this thread is attached to the garbage
+     * collector for the time of the call, but everything it uses was
+     * created by the main thread (worklets, lists, locks), and what it
+     * tells the main thread is a number. It never waits for a batch of
+     * params being written either.
      *
      * Locks: `audioFiltersLock` protects the arrays indexed by bus (which
-     * list, which lock and which callbacks belong to a bus). The lock of a
-     * bus protects the content of its list of filters, the `worklet` and
-     * `paramsDirty` of each of them, and its list of callbacks. The lock of
-     * a bus is always taken while `audioFiltersLock` is held, never the
-     * other way around.
+     * list, which lock and which progress belong to a bus). The lock of a
+     * bus protects the content of its list of filters, the `paramsDirty`
+     * of each of them, and its progress. The lock of a bus is always taken
+     * while `audioFiltersLock` is held, never the other way around.
      *
      * @param bus The audio bus being processed
      * @param instanceId The filter instance ID
@@ -1108,128 +1201,65 @@ class Audio implements spec.Audio {
 
         #if !documentation
 
-        #if sys
         audioFiltersLock.acquire();
-        #end
 
-        var postSyncCbs:Array<()->Void> = null;
+        var byBusLock:Null<ceramic.SpinLock> = null;
+        var progress:AudioFiltersProgress = null;
+        var added:Int = 0;
 
-        var filters = filterIdsByBus[bus];
+        final filters = filterIdsByBus[bus];
         if (filters != null) {
-            #if sys
-            final byBusLock = filterLocksByBus[bus];
-            final callbacks = postWorkletSyncCallbacksByBus[bus];
+            byBusLock = filterLocksByBus[bus];
+            progress = filtersProgressByBus[bus];
             byBusLock.acquire();
             audioFiltersLock.release();
-            #end
 
             _widen();
 
-            var i = 0;
-            while (i < filters.length) {
+            for (i in 0...filters.length) {
                 final filterInfo = filters[i];
-
-                // Create filter worklet if needed
-                if (filterInfo.worklet == null) {
-                    // Creating a worklet allocates and runs its constructor:
-                    // done without the lock, which is taken again to store it
-                    final filterId = filterInfo.id;
-                    final workletClass = filterInfo.workletClass;
-                    #if sys
-                    byBusLock.release();
-                    #end
-                    _widen();
-                    final worklet = ceramic.AudioFilters.createWorklet(
-                        bus,
-                        filterId,
-                        workletClass
-                    );
-                    #if sys
-                    byBusLock.acquire();
-                    #end
-                    if (filters.indexOf(filterInfo) != -1) {
-                        filterInfo.worklet = worklet;
-                    }
-                    else {
-                        // The filter was removed while the worklet was being
-                        // created. The main thread found no worklet to
-                        // destroy: it is done here.
-                        #if sys
-                        byBusLock.release();
-                        #end
-                        ceramic.AudioFilters.destroyWorklet(
-                            bus,
-                            filterId
-                        );
-                        #if sys
-                        byBusLock.acquire();
-                        #end
-                    }
-                    // The list may have changed while the lock was released:
-                    // it is walked again from its start (what is done is not
-                    // done twice: worklets exist, params are not dirty anymore)
-                    i = 0;
-                    continue;
-                }
 
                 // Update worklet params from filter if needed
                 if (filterInfo.paramsDirty) {
-                    ceramic.AudioFilters.beginUpdateFilterWorkletParams(
-                        bus,
-                        filterInfo.id
-                    );
+                    final filter = filterInfo.filter;
+                    // A change or a batch of changes is being written: the
+                    // params stay dirty and are copied by a later block,
+                    // this thread does not wait for the main thread
+                    if (filter.tryLockParamsForCopy()) {
+                        ceramic.AudioFilters.beginUpdateFilterWorkletParams(
+                            bus,
+                            filterInfo.id
+                        );
 
-                    filterInfo.filter.acquireParams();
-                    final filterParams = @:privateAccess filterInfo.filter.params;
-                    final workletParams = @:privateAccess filterInfo.worklet.params;
-                    for (p in 0...filterParams.length) {
-                        workletParams[p] = filterParams[p];
+                        final filterParams = @:privateAccess filter.params;
+                        final workletParams = @:privateAccess filterInfo.worklet.params;
+                        for (p in 0...filterParams.length) {
+                            workletParams[p] = filterParams[p];
+                        }
+                        // A change written after this copy marks the params
+                        // dirty again, with the lock of the bus, so after
+                        // this line
+                        filterInfo.paramsDirty = false;
+
+                        ceramic.AudioFilters.endUpdateFilterWorkletParams(
+                            bus,
+                            filterInfo.id
+                        );
+
+                        filter.unlockParamsAfterCopy();
                     }
-                    // Params changed while copying are copied again next time:
-                    // notifying from here would try to acquire the locks this
-                    // thread is already holding
-                    filterInfo.paramsDirty = filterInfo.filter.releaseParams(false);
-
-                    ceramic.AudioFilters.endUpdateFilterWorkletParams(
-                        bus,
-                        filterInfo.id
-                    );
-                }
-
-                i++;
-            }
-
-            // The callbacks queued with the filters seen above: every one of
-            // these filters has its worklet now (or was removed)
-            #if sys
-            final count = callbacks.length;
-            if (count > 0) {
-                // The array that receives them is allocated without the lock.
-                // Meanwhile the main thread can only add callbacks at the end
-                // of the list: the first `count` ones are still the same.
-                byBusLock.release();
-                postSyncCbs = [];
-                postSyncCbs.resize(count);
-                byBusLock.acquire();
-                for (n in 0...count) {
-                    postSyncCbs[n] = callbacks.shift();
                 }
             }
+
+            // Every filter added so far has its worklet on the bus already
+            // (the main thread puts it there before the filter joins the
+            // list): the block processed below runs them all
+            added = progress.added;
+
             byBusLock.release();
-            #end
         }
-        #if sys
         else {
             audioFiltersLock.release();
-        }
-        #end
-
-        // Make sure worklets are in sync
-        ceramic.AudioFilters.syncWorklets();
-
-        // Notify worklet post-sync callbacks
-        if (postSyncCbs != null) {
-            _notifyCallbacksInMainThread(postSyncCbs);
         }
 
         // Do the actual processing
@@ -1237,6 +1267,13 @@ class Audio implements spec.Audio {
         ceramic.AudioFilters.processBusAudioWorklets(
             bus, buffer, aSamples, aChannels, aSamplerate, time
         );
+
+        // The filters seen above have processed a block
+        if (progress != null) {
+            byBusLock.acquire();
+            if (added > progress.processed) progress.processed = added;
+            byBusLock.release();
+        }
 
         #end
 
@@ -1468,8 +1505,12 @@ class Audio implements spec.Audio {
     static final audioFiltersLock = new ceramic.SpinLock();
     /** Per-bus locks: the list of filters of a bus, their worklets and its callbacks */
     static final filterLocksByBus:Array<ceramic.SpinLock> = [];
-    /** Per-bus callbacks to execute once the audio thread created the worklets of the bus */
-    static final postWorkletSyncCallbacksByBus:Array<Array<()->Void>> = [];
+    /** Per-bus counts of filters added and of filters that processed a block (see `AudioFiltersProgress`) */
+    static final filtersProgressByBus:Array<AudioFiltersProgress> = [];
+    /** Main thread only: filters that did not process a block yet, with the callback to call when they did */
+    static final pendingFiltersReady:Array<AudioFilterPendingReady> = [];
+    /** Main thread only: whether the update tick that tells filters ready is bound */
+    static var filtersUpdateBound:Bool = false;
     #end
 
     /** Active filters indexed by bus number */
@@ -1493,6 +1534,43 @@ class Audio implements spec.Audio {
     var loadedAudioRetainCount:Map<String,Int> = new Map();
 
 }
+
+#if (sys && !(cpp && ceramic_standalone_audio_worklets))
+
+/**
+ * How far the audio thread is with the filters of a bus. Both fields are
+ * only read and written while holding the lock of the bus.
+ */
+private class AudioFiltersProgress {
+
+    /** Number of filters added to the bus since the start (written by the main thread) */
+    public var added:Int = 0;
+
+    /** The value of `added` the audio thread had seen before the last block it processed (written by the audio thread) */
+    public var processed:Int = 0;
+
+    public function new() {}
+
+}
+
+/**
+ * A filter waiting to be told ready (main thread only).
+ */
+@:structInit
+private class AudioFilterPendingReady {
+
+    public var bus:Int;
+
+    public var filterId:Int;
+
+    /** The number of filters added to the bus when this one joined it */
+    public var added:Int;
+
+    public var cb:()->Void;
+
+}
+
+#end
 
 #if (cpp && !documentation && !ceramic_standalone_audio_worklets)
 

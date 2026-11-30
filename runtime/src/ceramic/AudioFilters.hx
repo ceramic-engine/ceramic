@@ -21,9 +21,15 @@ package ceramic;
  *   The main thread queues removals, the audio thread queues additions and
  *   applies both. The lock is a mutex: a thread that waits for it does not
  *   prevent a garbage collection started by the thread that holds it.
- * - The list of worklets of each bus is only changed by the audio thread,
- *   inside `syncWorklets()`, while holding `allWorkletsLock`. The main
- *   thread reads these lists in `destroyWorklet()` with that lock.
+ * - The list of worklets of each bus is only changed while holding
+ *   `allWorkletsLock` and the lock of that bus, when the waiting additions
+ *   and removals are applied: by the audio thread inside `syncWorklets()`,
+ *   or at once by the thread that adds or removes a worklet when it asks
+ *   for it (`now`), which keeps the allocations this needs away from the
+ *   audio thread. The array that holds these lists only grows while
+ *   holding `accessBusLocks`, and the list of a bus is fetched with it.
+ *   The main thread reads the lists in `destroyWorklet()` with
+ *   `allWorkletsLock`.
  * 
  * @see AudioFilter
  * @see AudioFilterWorklet
@@ -85,45 +91,72 @@ class AudioFilters {
         allWorkletsLock.acquire();
         #end
         if (workletsDirty) {
-            while (pendingWorklets.length > 0) {
-                final worklet = pendingWorklets.shift();
-                final bus = worklet.bus;
-                #if sys
-                final lock = busLock(bus);
-                lock.acquire();
-                #end
-
-                // Explicit growth with non-null arrays (no null placeholders)
-                while (workletsByBus.length <= bus) {
-                    workletsByBus.push([]);
-                }
-                workletsByBus[bus].push(worklet);
-
-                #if sys
-                lock.release();
-                #end
-            }
-            while (toRemoveWorklets.length > 0) {
-                final worklet = toRemoveWorklets.shift();
-                final bus = worklet.bus;
-                #if sys
-                final lock = busLock(bus);
-                lock.acquire();
-                #end
-
-                if (bus < workletsByBus.length) {
-                    workletsByBus[bus].remove(worklet);
-                }
-
-                #if sys
-                lock.release();
-                #end
-            }
-            workletsDirty = false;
+            applyPendingWorklets();
         }
         #if sys
         allWorkletsLock.release();
         #end
+    }
+
+    /**
+     * The list of worklets of a bus, or `null` if the bus has none yet.
+     * @param create `true` to create the list if needed
+     */
+    private static function busWorklets(bus:Int, create:Bool):Array<AudioFilterWorklet> {
+        #if sys
+        accessBusLocks.acquire();
+        #end
+        if (create) {
+            // Explicit growth with non-null arrays (no null placeholders)
+            while (workletsByBus.length <= bus) {
+                workletsByBus.push([]);
+            }
+        }
+        final worklets = bus < workletsByBus.length ? workletsByBus[bus] : null;
+        #if sys
+        accessBusLocks.release();
+        #end
+        return worklets;
+    }
+
+    /**
+     * Applies the waiting additions and removals.
+     * On native platforms: to call while holding `allWorkletsLock`.
+     */
+    private static function applyPendingWorklets():Void {
+        while (pendingWorklets.length > 0) {
+            final worklet = pendingWorklets.shift();
+            final bus = worklet.bus;
+            final worklets = busWorklets(bus, true);
+            #if sys
+            final lock = busLock(bus);
+            lock.acquire();
+            #end
+
+            worklets.push(worklet);
+
+            #if sys
+            lock.release();
+            #end
+        }
+        while (toRemoveWorklets.length > 0) {
+            final worklet = toRemoveWorklets.shift();
+            final bus = worklet.bus;
+            final worklets = busWorklets(bus, false);
+            #if sys
+            final lock = busLock(bus);
+            lock.acquire();
+            #end
+
+            if (worklets != null) {
+                worklets.remove(worklet);
+            }
+
+            #if sys
+            lock.release();
+            #end
+        }
+        workletsDirty = false;
     }
 
     /**
@@ -137,9 +170,18 @@ class AudioFilters {
     #if !reflaxe
     @:allow(backend.Audio)
     private static function createWorklet(bus:Int, filterId:Int, workletClass:Class<AudioFilterWorklet>):AudioFilterWorklet {
-        final worklet = Type.createInstance(workletClass, [filterId, bus]);
+        final worklet = instantiateWorklet(bus, filterId, workletClass);
         addWorklet(worklet);
         return worklet;
+    }
+
+    /**
+     * Creates a new audio filter worklet without adding it to its bus:
+     * `addWorklet()` does it.
+     */
+    @:allow(backend.Audio)
+    private static function instantiateWorklet(bus:Int, filterId:Int, workletClass:Class<AudioFilterWorklet>):AudioFilterWorklet {
+        return Type.createInstance(workletClass, [filterId, bus]);
     }
     #end
     // (in the standalone reflaxe.CPP context, worklets are created through
@@ -155,14 +197,19 @@ class AudioFilters {
      * there.
      *
      * @param worklet The worklet instance to add
+     * @param now `true` to add it to its bus at once, from the calling
+     *        thread, instead of leaving it to the next `syncWorklets()`
      */
     @:allow(backend.Audio)
-    private static function addWorklet(worklet:AudioFilterWorklet):Void {
+    private static function addWorklet(worklet:AudioFilterWorklet, now:Bool = false):Void {
         #if sys
         allWorkletsLock.acquire();
         #end
         pendingWorklets.push(worklet);
         workletsDirty = true;
+        if (now) {
+            applyPendingWorklets();
+        }
         #if sys
         allWorkletsLock.release();
         #end
@@ -176,9 +223,11 @@ class AudioFilters {
      * 
      * @param bus The audio bus ID (currently unused but kept for API consistency)
      * @param filterId Unique identifier of the filter to destroy
+     * @param now `true` to remove it from its bus at once, from the calling
+     *        thread, instead of leaving it to the next `syncWorklets()`
      */
     @:allow(backend.Audio)
-    private static function destroyWorklet(bus:Int, filterId:Int):Void {
+    private static function destroyWorklet(bus:Int, filterId:Int, now:Bool = false):Void {
         #if sys
         allWorkletsLock.acquire();
         #end
@@ -203,6 +252,9 @@ class AudioFilters {
                     }
                 }
             }
+        }
+        if (now && workletsDirty) {
+            applyPendingWorklets();
         }
         #if sys
         allWorkletsLock.release();
@@ -256,13 +308,14 @@ class AudioFilters {
     @:allow(backend.Audio)
     private static function processBusAudioWorklets(bus:Int, buffer:AudioFilterBuffer, samples:Int, channels:Int, sampleRate:Float, time:Float):Void {
 
+        final worklets = busWorklets(bus, false);
+
         #if sys
         final lock = busLock(bus);
         lock.acquire();
         #end
 
-        if (bus < workletsByBus.length) {
-            final worklets = workletsByBus[bus];
+        if (worklets != null) {
             for (i in 0...worklets.length) {
                 final worklet = worklets[i];
                 worklet.process(buffer, samples, channels, sampleRate, time);

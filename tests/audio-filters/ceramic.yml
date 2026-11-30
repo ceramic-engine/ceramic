@@ -12,12 +12,13 @@ app:
         - HXCPP_DEBUG_LINK
 
     # `--variant standalone`: audio worklets transpiled to plain C++, the
-    # audio thread never enters the hxcpp runtime.
-    # Without a variant, or with `--variant legacy_widen`: the audio thread
-    # runs the worklets through hxcpp.
-    if standalone || standalone_widen || standalone_tsan:
+    # audio thread never enters the hxcpp runtime. This is what a native
+    # build does by default.
+    # Without a variant, or with another one (`--variant legacy_widen`): the
+    # legacy path, where the audio thread runs the worklets through hxcpp.
+    if !standalone && !standalone_widen && !standalone_tsan:
         +defines:
-            - ceramic_standalone_audio_worklets
+            - ceramic_no_standalone_audio_worklets
 
     # The `_widen` variants make both threads stay longer inside the
     # sections where they hand data over to each other (test only).

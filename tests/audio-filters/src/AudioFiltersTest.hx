@@ -211,7 +211,7 @@ class AudioFiltersTest extends Entity {
         if (envSeed != null && envSeed != '') seed = Std.parseInt(envSeed);
         else seed = Std.int(Sys.time() * 1000) & 0x3fffffff;
         if (seed == 0) seed = 1;
-        crossFrameBatches = standalone && Sys.getEnv('AUDIO_FILTERS_TEST_NO_CROSS_FRAME') != '1';
+        crossFrameBatches = Sys.getEnv('AUDIO_FILTERS_TEST_NO_CROSS_FRAME') != '1';
         extraSounds = Sys.getEnv('AUDIO_FILTERS_TEST_NO_SOUNDS') != '1';
         out('seconds=' + seconds + ' seed=' + seed + ' crossFrameBatches=' + crossFrameBatches + ' extraSounds=' + extraSounds);
 
