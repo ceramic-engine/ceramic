@@ -459,7 +459,8 @@ class Audio implements spec.Audio {
      */
     public function pause(handle:AudioHandle):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         Clay.app.audio.pause(handle);
@@ -472,7 +473,8 @@ class Audio implements spec.Audio {
      */
     public function resume(handle:AudioHandle):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         Clay.app.audio.unPause(handle);
@@ -515,7 +517,8 @@ class Audio implements spec.Audio {
      */
     public function setVolume(handle:AudioHandle, volume:Float):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         Clay.app.audio.volume(handle, volume);
@@ -544,7 +547,8 @@ class Audio implements spec.Audio {
      */
     public function setPan(handle:AudioHandle, pan:Float):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         // Forbid changing pan of streaming sounds
@@ -577,7 +581,8 @@ class Audio implements spec.Audio {
      */
     public function setPitch(handle:AudioHandle, pitch:Float):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         // Forbid changing pitch of streaming sounds
@@ -610,7 +615,8 @@ class Audio implements spec.Audio {
      */
     public function setPosition(handle:AudioHandle, position:Float):Void {
 
-        if (!Clay.app.audio.active) return;
+        // Also while audio is suspended: what is set then must hold when it resumes
+        if (!Clay.app.audio.enabled) return;
         if (handle == null || (handle:Int) == -1) return;
 
         // Forbid changing position of streaming sounds

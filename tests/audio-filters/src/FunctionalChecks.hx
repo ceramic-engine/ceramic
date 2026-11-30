@@ -318,9 +318,36 @@ class FunctionalChecks extends Entity {
                         bus.mute = false;
                         Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
                             check('tone is back after unmute', near(p, p0), 'peak=' + p + ' unfiltered=' + p0);
-                            step10();
+                            step9c();
                         }));
                     }));
+                }));
+            }));
+        }));
+    }
+
+    /** What is asked while audio is suspended (the app in the background) holds when it resumes */
+    function step9c() {
+        final clayAudio = clay.Clay.app.audio;
+        clayAudio.suspend();
+        bus.paused = true;
+        player.volume = 0.5;
+        clayAudio.resume();
+        Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+            check('a bus paused while audio was suspended stays paused', p < p0 * 0.01 && player.state == PAUSED, 'peak=' + p + ' state=' + player.state);
+            clayAudio.suspend();
+            bus.paused = false;
+            clayAudio.resume();
+            Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                check('a bus resumed while audio was suspended plays again, with the volume set meanwhile', near(p, p0 * 0.5), 'peak=' + p + ' expected=' + (p0 * 0.5));
+                final stopped = sound.play(0, true, 1.0, 0, 1, bus);
+                clayAudio.suspend();
+                stopped.stop();
+                clayAudio.resume();
+                player.volume = 1.0;
+                Timer.delay(this, 0.3, () -> measurePeak(0.3, p -> {
+                    check('a sound stopped while audio was suspended does not come back', near(p, p0), 'peak=' + p + ' one tone=' + p0);
+                    step10();
                 }));
             }));
         }));
