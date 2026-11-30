@@ -155,7 +155,7 @@ function appArguments(processArgv) {
     var args = processArgv.slice(process.defaultApp ? 2 : 1);
     var withValue = ['--app-files', '--watch', '--screenshot', '--screenshot-delay'];
     var alone = ['--native-bridge', '--screenshot-then-quit', '--hidden', '--screenshot-on-signal', '--replace-instance',
-        '--scripts-prepend-node-path'];
+        '--scripts-prepend-node-path', '--mute-audio'];
     var prefixes = ['--force-device-scale-factor', '--force-color-profile', '--user-data-dir', '--remote-debugging-port',
         '--inspect', '--no-sandbox', '--enable-logging', '--disable-gpu', '--allow-file-access-from-files',
         '--original-process-start-time', '-psn_'];
@@ -329,6 +329,18 @@ if (process.platform == 'darwin') {
 
 // App flags
 app.commandLine.appendSwitch('force_high_performance_gpu');
+
+// Muted mode: with the environment variable CERAMIC_RUNNER_MUTE_AUDIO set to
+// anything but an empty string or 0, no sound comes out of the app (the
+// same as the `--mute-audio` argument). The audio of the page keeps running,
+// only its output is silenced. Meant for tests and for machines that must
+// stay silent, like CLAY_AUDIO_MUTED for native apps.
+if (process.env.CERAMIC_RUNNER_MUTE_AUDIO && process.env.CERAMIC_RUNNER_MUTE_AUDIO != '0') {
+    app.commandLine.appendSwitch('mute-audio');
+}
+if (app.commandLine.hasSwitch('mute-audio')) {
+    console.log('Audio / muted (mute-audio)');
+}
 
 exports.app = app;
 exports.Menu = Menu;
