@@ -3,6 +3,7 @@ package ceramic;
 import ceramic.AudioFilter;
 import ceramic.AudioFilterBuffer;
 import ceramic.AudioFilterWorklet;
+import haxe.ds.Vector;
 
 /**
  * A high-pass audio filter that attenuates frequencies below a cutoff point.
@@ -75,16 +76,16 @@ class HighPassFilterWorklet extends AudioFilterWorklet {
      */
     @param var resonance:Float = 0.707;
 
-    // Biquad filter state for each channel.
+    // Biquad filter state for each channel, in fixed-size vectors.
     // Allocated when the worklet is created, for 8 channels (the most the
     // native audio engine mixes): `process` then never allocates, which
     // matters on the audio thread. The number of channels is only known
-    // in `process`, so more channels than that would still grow the
-    // arrays there.
-    var x1:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // input history 1
-    var x2:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // input history 2
-    var y1:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // output history 1
-    var y2:Array<Float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; // output history 2
+    // in `process`, so more channels than that would still replace the
+    // vectors there, once.
+    var x1:Vector<Float> = channelState(8, null); // input history 1
+    var x2:Vector<Float> = channelState(8, null); // input history 2
+    var y1:Vector<Float> = channelState(8, null); // output history 1
+    var y2:Vector<Float> = channelState(8, null); // output history 2
 
     // Cached filter coefficients
     var a0:Float = 1.0;
@@ -121,12 +122,21 @@ class HighPassFilterWorklet extends AudioFilterWorklet {
         }
 
         // Ensure we have filter state for each channel (already the case up to 8 channels)
-        while (x1.length < channels) {
-            x1.push(0.0);
-            x2.push(0.0);
-            y1.push(0.0);
-            y2.push(0.0);
+        if (x1.length < channels) {
+            x1 = channelState(channels, x1);
+            x2 = channelState(channels, x2);
+            y1 = channelState(channels, y1);
+            y2 = channelState(channels, y2);
         }
+
+        // The parameters and the coefficients do not change during a block:
+        // read them once, not for every sample
+        final gain:Float = this.gain;
+        final a0:Float = this.a0;
+        final a1:Float = this.a1;
+        final a2:Float = this.a2;
+        final b1:Float = this.b1;
+        final b2:Float = this.b2;
 
         // Process each channel (PLANAR format: channel blocks are sequential)
         for (channel in 0...channels) {
@@ -162,6 +172,21 @@ class HighPassFilterWorklet extends AudioFilterWorklet {
             y1[channel] = _y1;
             y2[channel] = _y2;
         }
+    }
+
+    /**
+     * Creates the state of `length` channels, zeroed, or starting with the
+     * values of `previous` when it is given.
+     */
+    static function channelState(length:Int, previous:Null<Vector<Float>>):Vector<Float> {
+
+        final state = new Vector<Float>(length);
+        final kept:Int = previous != null ? previous.length : 0;
+        for (i in 0...length) {
+            state[i] = i < kept ? previous[i] : 0.0;
+        }
+        return state;
+
     }
 
     /**
