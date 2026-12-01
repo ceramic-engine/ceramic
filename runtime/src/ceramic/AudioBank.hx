@@ -100,12 +100,15 @@ class AudioBank extends Entity implements Observable {
         final result:Array<String> = [];
         final used = new Map<String, Bool>();
         for (i in 0..._events.length) {
-            final sounds = _events[i].sounds;
-            for (j in 0...sounds.length) {
-                final soundName = sounds[j].sound;
-                if (soundName != null && !used.exists(soundName)) {
-                    used.set(soundName, true);
-                    result.push(soundName);
+            final lists:Array<Array<AudioEventSound>> = [_events[i].sounds];
+            for (layer in _events[i].layers) lists.push(layer.sounds);
+            for (sounds in lists) {
+                for (j in 0...sounds.length) {
+                    final soundName = sounds[j].sound;
+                    if (soundName != null && !used.exists(soundName)) {
+                        used.set(soundName, true);
+                        result.push(soundName);
+                    }
                 }
             }
         }
@@ -127,18 +130,29 @@ class AudioBank extends Entity implements Observable {
         for (i in 0...list.length) {
             final item:Dynamic = list[i];
             if (item == null) continue;
-            final rawSounds:Dynamic = Reflect.field(item, 'sounds');
-            if (rawSounds == null || !Std.isOfType(rawSounds, Array)) continue;
-            final sounds:Array<Dynamic> = rawSounds;
-            for (j in 0...sounds.length) {
-                final entry:Dynamic = sounds[j];
-                if (entry == null) continue;
-                final rawName:Dynamic = Std.isOfType(entry, String) ? entry : Reflect.field(entry, 'sound');
-                if (rawName == null || !Std.isOfType(rawName, String)) continue;
-                final soundName:String = rawName;
-                if (soundName.length > 0 && !used.exists(soundName)) {
-                    used.set(soundName, true);
-                    result.push(soundName);
+            // The sounds of the event, and those of its layers
+            final holders:Array<Dynamic> = [item];
+            final rawLayers:Dynamic = Reflect.field(item, 'layers');
+            if (rawLayers != null && Std.isOfType(rawLayers, Array)) {
+                final layers:Array<Dynamic> = rawLayers;
+                for (layer in layers) {
+                    if (layer != null) holders.push(layer);
+                }
+            }
+            for (holder in holders) {
+                final rawSounds:Dynamic = Reflect.field(holder, 'sounds');
+                if (rawSounds == null || !Std.isOfType(rawSounds, Array)) continue;
+                final sounds:Array<Dynamic> = rawSounds;
+                for (j in 0...sounds.length) {
+                    final entry:Dynamic = sounds[j];
+                    if (entry == null) continue;
+                    final rawName:Dynamic = Std.isOfType(entry, String) ? entry : Reflect.field(entry, 'sound');
+                    if (rawName == null || !Std.isOfType(rawName, String)) continue;
+                    final soundName:String = rawName;
+                    if (soundName.length > 0 && !used.exists(soundName)) {
+                        used.set(soundName, true);
+                        result.push(soundName);
+                    }
                 }
             }
         }

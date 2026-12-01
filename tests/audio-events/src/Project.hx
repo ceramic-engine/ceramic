@@ -88,10 +88,16 @@ class Project extends Entity {
             timingRegion,
             timingScheduled,
             timingBatch,
-            timingLevels
+            timingLevels,
+            musicLoop,
+            musicSections,
+            musicLayersAndPause,
+            musicFinish,
+            musicNearLoopEnd,
+            musicChain
         ];
 
-        Timer.delay(this, #if unity 120.0 #else 60.0 #end, () -> {
+        Timer.delay(this, #if unity 240.0 #else 180.0 #end, () -> {
             fail('timed out');
             finish();
         });
@@ -1212,6 +1218,366 @@ class Project extends Entity {
                 });
             });
         });
+
+    }
+
+/// Music
+
+    /**
+     * The sound of these events is four seconds of the same tone, a little
+     * louder each second: 0.05, 0.10, 0.15 then 0.20. Which second is heard
+     * shows in its level.
+     */
+    function musicLoop(next:()->Void):Void {
+
+        assets().add(Banks.MUSIC);
+        assets().onceComplete(this, success -> {
+
+            check('the music bank loads', success && audio().bank('music') != null);
+            check('constants of its events', Banks.MUSIC.LEVEL.name == 'level' && Banks.MUSIC.SIMPLE.bank == 'music');
+
+            final event = audio().event('music', 'level');
+            check('layers, sections and transitions are read', event.layers.length == 2 && event.sections.length == 4 && event.transitions.length == 3 && near(event.tempo, 480) && event.finishTo == 'outro');
+            check('a section goes to the next one', event.sections[1].name == 'explore' && event.sections[1].loop && near(event.sections[1].start, 1) && event.sectionIndex('battle') == 2);
+            check('a curve of a layer is read', event.layers[1].curves.length == 1 && event.layers[1].curves[0].param == 'intensity');
+            check('the sounds of the layers are loaded once', audio().bank('music').soundNames().length == 1 && audio().bank('music').sound('sounds/music') != null);
+
+            // An intro, then a loop on the second that follows it
+            var completed = false;
+            final music = audio().play(Banks.MUSIC.SIMPLE);
+            music.onceComplete(this, () -> completed = true);
+            check('plays', music.state == PLAYING && music.player != null);
+
+            var highest = 0.0;
+            var lowestAfterWrap = 10.0;
+            var before = 0.0;
+            var wrapped = false;
+            sample(2.7, () -> {
+                final position = music.position;
+                if (position > highest) highest = position;
+                if (position < before - 0.3) wrapped = true;
+                if (wrapped && position < lowestAfterWrap) lowestAfterWrap = position;
+                before = position;
+                return position;
+            }, _ -> {
+                check('intro then loop: the intro is played, then the sound stays in its loop (up to $highest)', highest > 1.5 && highest <= 2.0 + 0.001);
+                check('intro then loop: it goes back to the start of the loop, not to the intro ($lowestAfterWrap)', wrapped && lowestAfterWrap >= 1.0 - 0.001);
+
+                final from = music.position;
+                music.finish();
+                check('finish: still playing', music.finishing && music.state == PLAYING && !completed);
+
+                var waited = 0.0;
+                var passedLoop = false;
+                var handler:Float->Void = null;
+                handler = delta -> {
+                    waited += delta;
+                    if (!music.destroyed && music.position > 2.2) passedLoop = true;
+                    if (completed || waited > 5.0) {
+                        App.app.offUpdate(handler);
+                        final expected = 4.0 - from;
+                        check('finish: the sound leaves its loop and plays what follows', passedLoop);
+                        check('finish: it completes at the end of the sound (after $waited, expected about $expected)', completed && Math.abs(waited - expected) < 0.35);
+                        next();
+                    }
+                };
+                App.app.onUpdate(this, handler);
+            });
+        });
+        assets().load();
+
+    }
+
+    var music:AudioEventInstance = null;
+
+    var sectionsSeen:Array<String> = [];
+
+    var beatsSeen:Int = 0;
+
+    var musicCompleted:Bool = false;
+
+    var outroPlayers:String = '';
+
+    /** The level of the second section alone, with one layer: what the others are compared to */
+    var exploreLevel:Float = 0;
+
+    function musicSections(next:()->Void):Void {
+
+        sectionsSeen = [];
+        beatsSeen = 0;
+        musicCompleted = false;
+        var beatsInOrder = true;
+        var lastBeat = -1;
+
+        audio().setParam('intensity', 0);
+
+        music = audio().play(Banks.MUSIC.LEVEL);
+        music.onSection(this, name -> sectionsSeen.push(name));
+        music.onBeat(this, index -> {
+            beatsSeen++;
+            if (index == lastBeat) beatsInOrder = false;
+            lastBeat = index;
+        });
+        music.onceComplete(this, () -> musicCompleted = true);
+
+        check('a layered event has a player for each layer', music.players.length == 2 && music.player == music.players[0] && music.sounds.length == 2);
+        check('it starts in its first section', music.currentSection == 'intro');
+
+        // Through the intro, then some time in the section that loops
+        var highest = 0.0;
+        sample(2.6, () -> {
+            if (music.position > highest) highest = music.position;
+            return music.position;
+        }, _ -> {
+            check('sections: the intro, then the next section by itself (${sectionsSeen.join(',')})', sectionsSeen.join(',') == 'intro,explore' && music.currentSection == 'explore');
+            check('sections: a section that loops keeps the sound in it (up to $highest)', highest > 1.5 && highest <= 2.0 + 0.001 && music.position >= 1.0 - 0.001);
+            check('beats are told, each one once ($beatsSeen)', beatsSeen > 15 && beatsInOrder);
+
+            measure(0, 0.3, (high, low) -> {
+                exploreLevel = high;
+                if (masterLevel() >= 0) {
+                    check('levels: one layer is heard, at the level of its section ($high)', high > 0.005 && low > high * 0.9);
+                }
+
+                // Asked in the middle of a bar: the change waits for the next one
+                final askedAt = music.position;
+                music.goTo('battle');
+                check('goTo with a rule that waits: not there yet', music.currentSection == 'explore' && music.nextSection == 'battle');
+
+                var changedAt = -1.0;
+                var positionAtChange = -1.0;
+                var waited = 0.0;
+                var lowest = 10.0;
+                var highestLevel = 0.0;
+                var reads = 0;
+                var handler:Float->Void = null;
+                handler = delta -> {
+                    waited += delta;
+                    final level = masterLevel();
+                    reads++;
+                    if (reads > 6) {
+                        if (level < lowest) lowest = level;
+                        if (level > highestLevel) highestLevel = level;
+                    }
+                    if (changedAt < 0 && music.currentSection == 'battle') {
+                        changedAt = waited;
+                        positionAtChange = music.position;
+                    }
+                    if (waited > 1.3) {
+                        App.app.offUpdate(handler);
+
+                        // The bars of this event are half a second long
+                        var toBar = 0.5 - (askedAt % 0.5);
+                        check('transition at the bar: the change comes at the next bar (after $changedAt, the bar was $toBar away)', changedAt >= toBar - 0.02 && changedAt < toBar + 0.5 + 0.12);
+                        check('transition at the bar: the new section starts at its start ($positionAtChange)', positionAtChange >= 2.0 - 0.001 && positionAtChange < 2.2);
+                        check('transition at the bar: told, and nothing waits anymore (${sectionsSeen.join(',')})', sectionsSeen.join(',') == 'intro,explore,battle' && music.nextSection == null);
+                        check('transition at the bar: the new section loops too (${music.position})', music.position >= 2.0 - 0.001 && music.position <= 3.0 + 0.001);
+                        if (masterLevel() >= 0) {
+                            check('levels: no hole and no pile-up at the change (from ${lowest / exploreLevel} to ${highestLevel / exploreLevel} of the first section)', lowest > exploreLevel * 0.9 && highestLevel < exploreLevel * 1.5 * 1.1);
+                        }
+
+                        measure(0, 0.3, (high, low) -> {
+                            if (masterLevel() >= 0) {
+                                check('levels: the new section is the one that is heard (${high / exploreLevel} of the first one)', close(high / exploreLevel, 1.5, 0.12) && low > high * 0.9);
+                            }
+
+                            // Back, with a rule that fades at once
+                            music.goTo('explore');
+                            check('transition with a fade: at once', music.currentSection == 'explore' && music.nextSection == null && sectionsSeen[sectionsSeen.length - 1] == 'explore');
+                            Timer.delay(this, 0.6, () -> {
+                                check('transition with a fade: the section that was left is gone', music.players.length == 2 && audio().players.length == 2);
+                                check('transition with a fade: in the new section (${music.position})', music.position >= 1.0 - 0.001 && music.position <= 2.0 + 0.001);
+                                measure(0, 0.3, (high, low) -> {
+                                    if (masterLevel() >= 0) {
+                                        check('levels: back at the level of the first section (${high / exploreLevel})', close(high / exploreLevel, 1, 0.1));
+                                    }
+                                    check('an unknown section is refused', !music.goTo('nope'));
+                                    next();
+                                });
+                            });
+                        });
+                    }
+                };
+                App.app.onUpdate(this, handler);
+            });
+        });
+
+    }
+
+    function musicLayersAndPause(next:()->Void):Void {
+
+        // The second layer comes in with the parameter: the same tone, so the level doubles if the layers are together
+        audio().setParam('intensity', 1);
+
+        measure(0.15, 0.3, (high, low) -> {
+            check('layers: the parameter brought the second layer in', near(music.players[1].volume, music.players[0].volume) && music.players[0].volume > 0);
+            if (masterLevel() >= 0) {
+                check('levels: two layers of the same sound add up exactly, so they are together (${high / exploreLevel} of one layer)', close(high / exploreLevel, 2, 0.12) && low > high * 0.9);
+            }
+
+            audio().setParam('intensity', 0);
+
+            final before = music.position;
+            music.pause();
+            check('paused', music.paused && music.state == PAUSED);
+            Timer.delay(this, 0.4, () -> {
+                check('paused: the position does not move (${music.position}, was $before)', Math.abs(music.position - before) < 0.05);
+                check('paused: nothing is added to what plays', audio().players.length == 2);
+
+                music.goTo('battle');
+                check('asked while paused: not done yet', music.currentSection == 'explore');
+
+                music.resume();
+                check('resumed', !music.paused && music.state == PLAYING && music.players.length == 2);
+
+                var changed = false;
+                sample(1.2, () -> {
+                    if (music.currentSection == 'battle') changed = true;
+                    return music.position;
+                }, positions -> {
+                    check('resumed: goes on from where it was (${positions[2]}, was $before)', Math.abs(positions[2] - before) < 0.15);
+                    check('resumed: what was asked while paused is done', changed && music.currentSection == 'battle');
+                    next();
+                });
+            });
+        });
+
+    }
+
+    function musicFinish(next:()->Void):Void {
+
+        check('no player is left from the sections that were played before (${audio().players.length})', audio().players.length == 2);
+
+        final from = music.position;
+        final seenBefore = sectionsSeen.length;
+        music.finish();
+        check('finish: goes to the section the event finishes with, at the end of the one it is in', music.finishing && music.nextSection == 'outro' && music.currentSection == 'battle');
+
+        var waited = 0.0;
+        var outroAt = -1.0;
+        var outroLevel = 0.0;
+        var reads = 0;
+        var handler:Float->Void = null;
+        handler = delta -> {
+            waited += delta;
+            if (outroAt < 0 && !music.destroyed && music.currentSection == 'outro') {
+                outroAt = waited;
+                reads = 0;
+            }
+            if (outroAt >= 0 && !musicCompleted) {
+                final level = masterLevel();
+                reads++;
+                if (reads > 6 && level > outroLevel) outroLevel = level;
+                if (reads == 12) {
+                    // What plays during the ending, for when its level is not the expected one
+                    outroPlayers = [for (player in audio().players) 'volume ${player.volume} at ${player.position} loop ${player.loop} end ${player.endPosition}'].join(' | ');
+                }
+            }
+            if (musicCompleted || waited > 4.0) {
+                App.app.offUpdate(handler);
+                var toEnd = 3.0 - from;
+                // Asked too close to the end of the section for the engine to
+                // get the change in time: it comes at the end of the next loop
+                if (toEnd < 0.08 && outroAt > toEnd + 0.5) toEnd += 1.0;
+                check('finish: the ending starts when the section ends (after $outroAt, its end was $toEnd away)', outroAt >= toEnd - 0.02 && outroAt < toEnd + 0.12);
+                check('finish: told (${sectionsSeen.slice(seenBefore).join(',')})', sectionsSeen.slice(seenBefore).join(',') == 'outro');
+                check('finish: completes at the end of the ending (after $waited)', musicCompleted && Math.abs(waited - (toEnd + 1.0)) < 0.2);
+                check('finish: over, nothing is left playing', music.destroyed && audio().players.length == 0 && audio().instances.length == 0);
+                if (masterLevel() >= 0) {
+                    check('levels: the ending is what was heard (${outroLevel / exploreLevel} of the first section; asked at $from; playing: $outroPlayers)', close(outroLevel / exploreLevel, 2, 0.15));
+                }
+                next();
+            }
+        };
+        App.app.onUpdate(this, handler);
+
+    }
+
+    /**
+     * A change asked right before the end of the loop: too late for that
+     * end, so it must come at the next bar, after the sound went back to
+     * the start of its loop, and not a whole loop later.
+     */
+    function musicNearLoopEnd(next:()->Void):Void {
+
+        audio().setParam('intensity', 0);
+        final level = audio().play(Banks.MUSIC.LEVEL);
+
+        var waited = 0.0;
+        var askedAt = -1.0;
+        var askedAfter = 0.0;
+        var changedAfter = -1.0;
+        var lowest = 10.0;
+        var reads = 0;
+        var handler:Float->Void = null;
+        handler = delta -> {
+            waited += delta;
+            final position = level.position;
+
+            if (askedAt < 0) {
+                // In the section that loops (from 1 to 2 seconds), less than 45 ms before its end
+                if (level.currentSection == 'explore' && position >= 1.955 && position < 1.995) {
+                    askedAt = position;
+                    askedAfter = waited;
+                    level.goTo('battle');
+                }
+            }
+            else {
+                final value = masterLevel();
+                reads++;
+                if (reads > 6 && value < lowest) lowest = value;
+                if (changedAfter < 0 && level.currentSection == 'battle') changedAfter = waited - askedAfter;
+            }
+
+            if ((askedAt >= 0 && waited - askedAfter > 1.3) || waited > 8.0) {
+                App.app.offUpdate(handler);
+                check('near the end of a loop: the moment was caught', askedAt >= 0);
+                if (askedAt >= 0) {
+                    // The end of the loop, then the first bar of the loop, half a second in
+                    final expected = (2.0 - askedAt) + 0.5;
+                    check('near the end of a loop: the change comes at the next bar after the loop started over (after $changedAfter, expected about $expected)', changedAfter >= expected - 0.02 && changedAfter < expected + 0.12);
+                    check('near the end of a loop: in the new section (${level.position})', level.currentSection == 'battle' && level.position >= 2.0 - 0.001 && level.position <= 3.0 + 0.001);
+                    if (masterLevel() >= 0) {
+                        check('levels: no hole while waiting for it (lowest ${lowest / exploreLevel} of the first section)', lowest > exploreLevel * 0.9);
+                    }
+                }
+                level.stop(0);
+                next();
+            }
+        };
+        App.app.onUpdate(this, handler);
+
+    }
+
+    function musicChain(next:()->Void):Void {
+
+        final seen:Array<String> = [];
+        var completed = false;
+        var positionAtC = -1.0;
+        final chain = audio().play(Banks.MUSIC.CHAIN);
+        chain.onSection(this, name -> {
+            seen.push(name);
+            if (name == 'c') positionAtC = chain.position;
+        });
+        chain.onceComplete(this, () -> completed = true);
+        check('the first section is told to who listens right after play', chain.currentSection == 'a');
+
+        var waited = 0.0;
+        var handler:Float->Void = null;
+        handler = delta -> {
+            waited += delta;
+            if (completed || waited > 5.0) {
+                App.app.offUpdate(handler);
+                check('a section can name the one that follows it: the one in between is skipped (${seen.join(',')})', seen.join(',') == 'a,c,d');
+                check('it starts at its start ($positionAtC)', positionAtC >= 2.0 - 0.001 && positionAtC < 2.2);
+                check('then the sound goes on to its end (after $waited)', completed && Math.abs(waited - 3.0) < 0.3);
+
+                assets().bankAsset(Banks.MUSIC).destroy();
+                check('the music bank is unloaded', audio().banks.length == 0 && audio().players.length == 0);
+                next();
+            }
+        };
+        App.app.onUpdate(this, handler);
 
     }
 

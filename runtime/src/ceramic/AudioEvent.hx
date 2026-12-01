@@ -162,6 +162,77 @@ class AudioEvent {
     public var sounds:Array<AudioEventSound> = [];
 
     /**
+     * The layers of this event: sounds that play together on the same
+     * timeline. When there is none, `sounds` is all the event plays.
+     */
+    public var layers:Array<AudioEventLayer> = [];
+
+    /**
+     * Start of the part of the sound the event loops on, in seconds, when
+     * `loop` is `true` and the event has no section.
+     */
+    public var loopStart:Float = 0;
+
+    /**
+     * End of the part of the sound the event loops on, in seconds. `0` is
+     * the end of the sound. What comes after it in the sound is only heard
+     * once the instance is told to `finish()`.
+     */
+    public var loopEnd:Float = 0;
+
+    /**
+     * Tempo of the event, in beats per minute. `0` when it has none. It
+     * gives the beats and the bars transitions can wait for, and the
+     * `beat` event of an instance.
+     */
+    public var tempo:Float = 0;
+
+    /**
+     * How many beats a bar has.
+     */
+    public var beatsPerBar:Int = 4;
+
+    /**
+     * The sections of the timeline, sorted by their start.
+     */
+    public var sections:Array<AudioEventSection> = [];
+
+    /**
+     * When the event goes from a section to another one. The first one
+     * that matches is used. Without a match the change is immediate.
+     */
+    public var transitions:Array<AudioEventTransition> = [];
+
+    /**
+     * The name of the section `finish()` goes to, the ending of a music
+     * for instance. `null` when `finish()` only leaves the loop and lets
+     * the sound play on to its end.
+     */
+    public var finishTo:String = null;
+
+    /**
+     * Whether the event has a timeline: layers, sections, a tempo or a
+     * part it loops on.
+     */
+    public var hasTimeline(get, never):Bool;
+    function get_hasTimeline():Bool {
+        return layers.length > 0 || sections.length > 0 || tempo > 0 || loopStart > 0 || loopEnd > 0;
+    }
+
+    /**
+     * Gets the index of a section from its name.
+     * @return The index in `sections`, or `-1`
+     */
+    public function sectionIndex(name:String):Int {
+
+        for (i in 0...sections.length) {
+            if (sections[i].name == name) return i;
+        }
+        return -1;
+
+    }
+
+    /**
      * The parameters of this event: each instance has its own value of
      * them, set with `instance.set()`.
      */
@@ -239,16 +310,9 @@ class AudioEvent {
      */
     public function play():AudioEventInstance {
 
-        final index = canPlay() ? pickIndex() : -1;
-        var sound:Sound = null;
-        if (index != -1 && bank != null) {
-            sound = bank.sound(sounds[index].sound);
-            if (sound == null) {
-                log.warning('Audio event ${bank.name}/$name: sound ${sounds[index].sound} is not loaded');
-            }
-        }
+        final picked:Array<Sound> = canPlay() ? pickSounds() : null;
 
-        if (sound == null) {
+        if (picked == null) {
             return new AudioEventInstance(this, null, 1, 1, 0);
         }
 
@@ -258,7 +322,57 @@ class AudioEvent {
         final pitchFactor = pitchMin + (pitchMax - pitchMin) * random();
         final startOffset = startOffsetMin + (startOffsetMax - startOffsetMin) * random();
 
-        return new AudioEventInstance(this, sound, volumeFactor, pitchFactor, startOffset);
+        return new AudioEventInstance(this, picked, volumeFactor, pitchFactor, startOffset);
+
+    }
+
+    /**
+     * Picks what an instance plays: one sound, or one sound for each layer.
+     * @return The sounds, or `null` when one of them is not loaded
+     */
+    function pickSounds():Null<Array<Sound>> {
+
+        final result:Array<Sound> = [];
+        if (bank == null) return null;
+
+        if (layers.length == 0) {
+            final index = pickIndex();
+            if (index == -1) return null;
+            final sound = bank.sound(sounds[index].sound);
+            if (sound == null) {
+                log.warning('Audio event ${bank.name}/$name: sound ${sounds[index].sound} is not loaded');
+                return null;
+            }
+            result.push(sound);
+            return result;
+        }
+
+        for (i in 0...layers.length) {
+            final list = layers[i].sounds;
+            if (list.length == 0) {
+                log.warning('Audio event ${bank.name}/$name: layer ${layers[i].name} has no sound');
+                return null;
+            }
+            var total = 0.0;
+            for (j in 0...list.length) total += list[j].weight > 0 ? list[j].weight : 0;
+            var index = 0;
+            if (list.length > 1 && total > 0) {
+                var value = random() * total;
+                for (j in 0...list.length) {
+                    index = j;
+                    value -= list[j].weight > 0 ? list[j].weight : 0;
+                    if (value < 0) break;
+                }
+            }
+            final sound = bank.sound(list[index].sound);
+            if (sound == null) {
+                log.warning('Audio event ${bank.name}/$name: sound ${list[index].sound} is not loaded');
+                return null;
+            }
+            result.push(sound);
+        }
+
+        return result;
 
     }
 
@@ -283,7 +397,7 @@ class AudioEvent {
      */
     function canPlay():Bool {
 
-        if (sounds.length == 0) return false;
+        if (sounds.length == 0 && layers.length == 0) return false;
 
         if (cooldown > 0 && lastPlayTime >= 0 && Timer.now - lastPlayTime < cooldown) {
             return false;
@@ -467,24 +581,70 @@ class AudioEvent {
         startOffsetMin = rangeOf(data, 'startOffset', 0, 0);
         startOffsetMax = rangeOf(data, 'startOffset', 1, 0);
 
-        final newSounds:Array<AudioEventSound> = [];
-        final rawSounds:Dynamic = Reflect.field(data, 'sounds');
-        if (rawSounds != null && Std.isOfType(rawSounds, Array)) {
-            final list:Array<Dynamic> = rawSounds;
+        final newSounds = soundsOf(Reflect.field(data, 'sounds'));
+
+        loopStart = floatOf(data, 'loopStart', 0);
+        loopEnd = floatOf(data, 'loopEnd', 0);
+        tempo = floatOf(data, 'tempo', 0);
+        beatsPerBar = Std.int(floatOf(data, 'beatsPerBar', 4));
+        if (beatsPerBar < 1) beatsPerBar = 1;
+        finishTo = stringOf(data, 'finishTo', null);
+
+        final newLayers:Array<AudioEventLayer> = [];
+        final rawLayers:Dynamic = Reflect.field(data, 'layers');
+        if (rawLayers != null && Std.isOfType(rawLayers, Array)) {
+            final list:Array<Dynamic> = rawLayers;
             for (i in 0...list.length) {
                 final item:Dynamic = list[i];
                 if (item == null) continue;
-                if (Std.isOfType(item, String)) {
-                    newSounds.push(new AudioEventSound(item));
-                }
-                else {
-                    final soundName = stringOf(item, 'sound', null);
-                    if (soundName != null) {
-                        newSounds.push(new AudioEventSound(soundName, floatOf(item, 'weight', 1)));
-                    }
-                }
+                final layer = new AudioEventLayer(stringOf(item, 'name', 'layer' + (i + 1)));
+                layer.volume = floatOf(item, 'volume', 1);
+                layer.sounds = soundsOf(Reflect.field(item, 'sounds'));
+                layer.curves = curvesOf(Reflect.field(item, 'curves'), false);
+                newLayers.push(layer);
             }
         }
+        layers = newLayers;
+
+        final newSections:Array<AudioEventSection> = [];
+        final rawSections:Dynamic = Reflect.field(data, 'sections');
+        if (rawSections != null && Std.isOfType(rawSections, Array)) {
+            final list:Array<Dynamic> = rawSections;
+            for (i in 0...list.length) {
+                final item:Dynamic = list[i];
+                final sectionName = stringOf(item, 'name', null);
+                if (sectionName == null) continue;
+                final section = new AudioEventSection(sectionName, floatOf(item, 'start', 0), Reflect.field(item, 'loop') == true);
+                section.then = stringOf(item, 'then', null);
+                // Kept sorted by start
+                var at = newSections.length;
+                while (at > 0 && newSections[at - 1].start > section.start) at--;
+                newSections.insert(at, section);
+            }
+        }
+        sections = newSections;
+
+        final newTransitions:Array<AudioEventTransition> = [];
+        final rawTransitions:Dynamic = Reflect.field(data, 'transitions');
+        if (rawTransitions != null && Std.isOfType(rawTransitions, Array)) {
+            final list:Array<Dynamic> = rawTransitions;
+            for (i in 0...list.length) {
+                final item:Dynamic = list[i];
+                if (item == null) continue;
+                final transition = new AudioEventTransition();
+                transition.from = stringOf(item, 'from', '*');
+                transition.to = stringOf(item, 'to', '*');
+                transition.when = switch stringOf(item, 'when', 'now') {
+                    case 'beat': 'beat';
+                    case 'bar': 'bar';
+                    case 'end': 'end';
+                    default: 'now';
+                };
+                transition.fade = floatOf(item, 'fade', 0);
+                newTransitions.push(transition);
+            }
+        }
+        transitions = newTransitions;
 
         final newParams:Array<AudioParam> = [];
         final rawParams:Dynamic = Reflect.field(data, 'params');
@@ -500,20 +660,7 @@ class AudioEvent {
         }
         params = newParams;
 
-        final newCurves:Array<AudioEventCurve> = [];
-        final rawCurves:Dynamic = Reflect.field(data, 'curves');
-        if (rawCurves != null && Std.isOfType(rawCurves, Array)) {
-            final list:Array<Dynamic> = rawCurves;
-            for (i in 0...list.length) {
-                final paramName = stringOf(list[i], 'param', null);
-                final target = stringOf(list[i], 'target', 'volume');
-                final curve = AudioCurve.fromData(list[i] != null ? Reflect.field(list[i], 'points') : null);
-                if (paramName == null || curve == null) continue;
-                if (target != 'volume' && target != 'pitch' && target != 'pan') continue;
-                newCurves.push(new AudioEventCurve(paramName, target, curve));
-            }
-        }
-        curves = newCurves;
+        curves = curvesOf(Reflect.field(data, 'curves'), true);
 
         final position:Dynamic = Reflect.field(data, 'position');
         panAmount = position != null ? floatOf(position, 'pan', 1) : 1;
@@ -544,8 +691,50 @@ class AudioEvent {
 
     }
 
+    static function soundsOf(rawSounds:Dynamic):Array<AudioEventSound> {
+
+        final result:Array<AudioEventSound> = [];
+        if (rawSounds != null && Std.isOfType(rawSounds, Array)) {
+            final list:Array<Dynamic> = rawSounds;
+            for (i in 0...list.length) {
+                final item:Dynamic = list[i];
+                if (item == null) continue;
+                if (Std.isOfType(item, String)) {
+                    result.push(new AudioEventSound(item));
+                }
+                else {
+                    final soundName = stringOf(item, 'sound', null);
+                    if (soundName != null) {
+                        result.push(new AudioEventSound(soundName, floatOf(item, 'weight', 1)));
+                    }
+                }
+            }
+        }
+        return result;
+
+    }
+
+    static function curvesOf(rawCurves:Dynamic, allowPitch:Bool):Array<AudioEventCurve> {
+
+        final result:Array<AudioEventCurve> = [];
+        if (rawCurves != null && Std.isOfType(rawCurves, Array)) {
+            final list:Array<Dynamic> = rawCurves;
+            for (i in 0...list.length) {
+                final paramName = stringOf(list[i], 'param', null);
+                final target = stringOf(list[i], 'target', 'volume');
+                final curve = AudioCurve.fromData(list[i] != null ? Reflect.field(list[i], 'points') : null);
+                if (paramName == null || curve == null) continue;
+                if (target != 'volume' && target != 'pan' && !(allowPitch && target == 'pitch')) continue;
+                result.push(new AudioEventCurve(paramName, target, curve));
+            }
+        }
+        return result;
+
+    }
+
     static function floatOf(data:Dynamic, field:String, fallback:Float):Float {
 
+        if (data == null) return fallback;
         final value:Dynamic = Reflect.field(data, field);
         if (value == null) return fallback;
         if (Std.isOfType(value, Float) || Std.isOfType(value, Int)) {

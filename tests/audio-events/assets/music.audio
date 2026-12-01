@@ -1,0 +1,50 @@
+{
+    "version": 1,
+    "events": [
+        {
+            "name": "simple",
+            "volume": 1,
+            "loop": true,
+            "loopStart": 1,
+            "loopEnd": 2,
+            "sounds": ["sounds/music"]
+        },
+        {
+            "name": "level",
+            "volume": 1,
+            "tempo": 480,
+            "beatsPerBar": 4,
+            "finishTo": "outro",
+            "layers": [
+                { "name": "low", "sounds": ["sounds/music"] },
+                {
+                    "name": "high",
+                    "sounds": ["sounds/music"],
+                    "curves": [ { "param": "intensity", "target": "volume", "points": [[0, 0], [1, 1]] } ]
+                }
+            ],
+            "sections": [
+                { "name": "intro", "start": 0 },
+                { "name": "explore", "start": 1, "loop": true },
+                { "name": "battle", "start": 2, "loop": true },
+                { "name": "outro", "start": 3 }
+            ],
+            "transitions": [
+                { "from": "explore", "to": "battle", "when": "bar" },
+                { "from": "battle", "to": "explore", "when": "now", "fade": 0.3 },
+                { "from": "*", "to": "outro", "when": "end" }
+            ]
+        },
+        {
+            "name": "chain",
+            "volume": 1,
+            "sections": [
+                { "name": "a", "start": 0, "then": "c" },
+                { "name": "b", "start": 1 },
+                { "name": "c", "start": 2 },
+                { "name": "d", "start": 3 }
+            ],
+            "sounds": ["sounds/music"]
+        }
+    ]
+}

@@ -765,7 +765,8 @@ class Audio implements spec.Audio {
     function handleAudioEnd(handle:clay.audio.AudioHandle):Void {
 
         if (complete == null) return;
-        if (Clay.app.audio.loopOf(handle)) return;
+        // A sound that loops can end too, when it has an end position
+        if (!Clay.app.audio.isOver(handle)) return;
 
         complete(handle);
 
