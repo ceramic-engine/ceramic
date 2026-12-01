@@ -170,3 +170,6 @@
 	path = git/haxe-language-server
 	url = https://github.com/jeremyfa/haxe-language-server.git
 	branch = next
+[submodule "git/reflaxe.Burst"]
+	path = git/reflaxe.Burst
+	url = https://github.com/jeremyfa/reflaxe.Burst.git
