@@ -43,9 +43,13 @@ class AudioHandleImpl {
 
     #if !no_backend_docs
     /**
-     * The volume set on each bus (1.0 when never set). Unity mixes the
-     * busses side by side, so a bus volume is applied to each voice of the
-     * bus, with the volume of the master bus (0) on top.
+     * The volume set on each bus (1.0 when never set).
+     *
+     * The volume of the master bus (0) is applied to the final mix, next
+     * to the audio listener. The volume of a bus with filters is applied to
+     * what leaves its filters. A bus without filters has nothing between
+     * its voices and the mixer: its volume is applied to each voice, which
+     * gives the same result.
      */
     #end
     static var _busVolumes:Array<Float> = [];
@@ -63,19 +67,70 @@ class AudioHandleImpl {
         if (busIndex < 0) return;
         while (_busVolumes.length <= busIndex) _busVolumes.push(1.0);
         _busVolumes[busIndex] = volume;
+
+        if (_audioSources == null) {
+            _audioSources = AudioSources.shared;
+        }
+
+        if (busIndex == 0) {
+            final master = _audioSources.masterOutput();
+            if (master != null) master.outputVolume = volume;
+            return;
+        }
+
+        if (_audioSources.hasMiniLoudObject(busIndex)) {
+            _audioSources.miniLoudObject(busIndex).outputVolume = volume;
+        }
         for (i in 0..._live.length) {
             final handle = _live[i];
-            // The master bus applies to every voice
-            if (busIndex == 0 || handle.busIndex == busIndex) {
+            if (handle.busIndex == busIndex) {
                 handle.applyVolume();
             }
         }
     }
 
+    #if !no_backend_docs
+    /**
+     * A bus that had no filter gets its first one: its volume moves to the
+     * output of its filters, and the voices that are playing on it move to
+     * the mixer these filters process, from where they are.
+     */
+    #end
+    static function busGotFilters(busIndex:Int):Void {
+        if (busIndex <= 0) return;
+
+        if (_audioSources == null) {
+            _audioSources = AudioSources.shared;
+        }
+
+        _audioSources.miniLoudObject(busIndex).outputVolume = busVolume(busIndex);
+
+        for (i in 0..._live.length) {
+            final handle = _live[i];
+            if (handle.busIndex == busIndex && !handle.useMiniLoud && !handle.stopped) {
+                handle.moveToMiniLoud();
+            }
+        }
+    }
+
+    function moveToMiniLoud():Void {
+        if (audioSource != null) {
+            updateAudioSourceOnSetPosition = false;
+            position = audioSource.time;
+            updateAudioSourceOnSetPosition = true;
+            audioSource.Stop();
+            recycleAudioSource();
+        }
+        useMiniLoud = true;
+        final miniLoud = _audioSources.miniLoudObject(busIndex).miniLoudAudio;
+        miniLoudHandle = miniLoud.Play(resource.miniLoudAudioResource, effectiveVolume(), pan, pitch, position, loop);
+        if (paused) miniLoud.Pause(miniLoudHandle);
+    }
+
     inline function effectiveVolume():Float {
-        var result = volume * busVolume(busIndex);
-        if (busIndex != 0) result *= busVolume(0);
-        return result;
+        // The volume of the master bus, and the one of a bus with filters,
+        // are applied further down
+        return (useMiniLoud || busIndex == 0) ? volume : volume * busVolume(busIndex);
     }
 
     function applyVolume():Void {
@@ -193,12 +248,7 @@ class AudioHandleImpl {
                     audioSource.loop = loop;
             }
             else if (miniLoudHandle != null && !stopped) {
-                // No way to change it on a voice that is playing: start a
-                // new voice from the same position
-                final miniLoud = _audioSources.miniLoudObject(busIndex).miniLoudAudio;
-                miniLoud.Stop(miniLoudHandle);
-                miniLoudHandle = miniLoud.Play(resource.miniLoudAudioResource, effectiveVolume(), pan, pitch, position, loop);
-                if (paused) miniLoud.Pause(miniLoudHandle);
+                _audioSources.miniLoudObject(busIndex).miniLoudAudio.SetLoop(miniLoudHandle, loop);
             }
         }
         return loop;
@@ -287,32 +337,34 @@ class AudioHandleImpl {
                     _ended.push(handle);
                 }
                 else {
-                    handle.updateAudioSourceOnSetPosition = false;
-                    handle.position = handle.audioSource.time;
-                    handle.updateAudioSourceOnSetPosition = true;
-                    if (!handle.paused && !handle.audioSource.isPlaying) {
-                        // The source stopped by itself: the sound reached its
-                        // end (a looping source keeps playing)
+                    final time:Float = handle.audioSource.time;
+                    // A source that reached its end is not playing anymore
+                    // and its time is back to zero (a looping source keeps
+                    // playing). A source that is not playing with its time
+                    // where it was is only held by Unity (audio listener
+                    // paused, app in the background): it is not over.
+                    if (!handle.paused && !handle.audioSource.isPlaying && (time <= 0 || time >= handle.length)) {
                         _ended.push(handle);
+                    }
+                    else {
+                        handle.updateAudioSourceOnSetPosition = false;
+                        handle.position = time;
+                        handle.updateAudioSourceOnSetPosition = true;
                     }
                 }
             }
-            else if (!handle.paused) {
-                // Nothing tells when a voice of the C# mixer is over: its
-                // position follows the time of the app
-                var position = handle.position + delta * handle.pitch;
-                if (position >= handle.length) {
-                    if (handle.loop && handle.length > 0) {
-                        while (position >= handle.length) position -= handle.length;
-                    }
-                    else {
-                        _ended.push(handle);
-                        continue;
-                    }
+            else if (handle.miniLoudHandle != null) {
+                final miniLoud = _audioSources.miniLoudObject(handle.busIndex).miniLoudAudio;
+                if (!handle.miniLoudHandle.isValid || miniLoud.HasEnded(handle.miniLoudHandle)) {
+                    // The voice could not be played, or the mixer freed it
+                    // because it reached its end
+                    _ended.push(handle);
                 }
-                handle.updateAudioSourceOnSetPosition = false;
-                handle.position = position;
-                handle.updateAudioSourceOnSetPosition = true;
+                else {
+                    handle.updateAudioSourceOnSetPosition = false;
+                    handle.position = miniLoud.GetPosition(handle.miniLoudHandle);
+                    handle.updateAudioSourceOnSetPosition = true;
+                }
             }
         }
 

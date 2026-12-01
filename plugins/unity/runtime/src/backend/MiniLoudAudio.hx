@@ -186,6 +186,24 @@ extern class MiniLoudAudio {
 
     #if !no_backend_docs
     /**
+     * Changes whether a voice that is playing or paused loops.
+     * @param handle The audio handle
+     * @param loop Whether playback restarts when reaching the end
+     */
+    #end
+    function SetLoop(handle:MiniLoudAudioHandle, loop:Bool):Void;
+
+    #if !no_backend_docs
+    /**
+     * Whether the voice of a handle that was not stopped is over: it
+     * reached its end, or it could not be played.
+     * @param handle The audio handle
+     */
+    #end
+    function HasEnded(handle:MiniLoudAudioHandle):Bool;
+
+    #if !no_backend_docs
+    /**
      * Processes audio data through MiniLoud's mixing engine.
      * Called by Unity's audio thread to fill audio buffers.
      * 

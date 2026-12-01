@@ -327,7 +327,9 @@ class Audio implements spec.Audio {
     #end
     public function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, bus:Int = 0):AudioHandle {
 
-        var handle = new AudioHandleImpl(audio, bus, busHasFilter[bus] == true);
+        // The filters of the master bus (0) process the final mix: only the
+        // sounds of another bus with filters go through the mixer of that bus
+        var handle = new AudioHandleImpl(audio, bus, bus != 0 && busHasFilter[bus] == true);
 
         handle.volume = volume;
         handle.pan = pan;
@@ -454,11 +456,9 @@ class Audio implements spec.Audio {
     /**
      * Set the volume of a bus.
      *
-     * The mixer of the project has its groups (`Bus_N`) side by side, and
-     * its groups are not driven from here: the volume of a bus is applied
-     * to each voice of that bus, and the volume of the master bus (0) to
-     * every voice. For a bus with filters, it is therefore applied before
-     * the filters, not after like on the other backends.
+     * The volume of the master bus (0) is applied to the final mix, and
+     * the volume of a bus with filters to what leaves these filters: like
+     * on the other backends, a bus volume comes after the filters.
      *
      * @param bus The audio bus index (0 for the master bus)
      * @param volume The new volume of the bus
@@ -472,14 +472,18 @@ class Audio implements spec.Audio {
 
     #if !no_backend_docs
     /**
-     * Release a bus that is not used anymore: its volume is reset for the
-     * next bus that gets this index.
+     * Release a bus that is not used anymore: its volume and what is known
+     * of its filters are reset for the next bus that gets this index.
      * @param bus The audio bus index
      */
     #end
     public function destroyBus(bus:Int):Void {
 
         @:privateAccess AudioHandleImpl.setBusVolume(bus, 1.0);
+
+        // The next bus that gets this index starts without filters: its
+        // sounds are played by Unity until it gets one
+        busHasFilter[bus] = false;
 
     }
 
@@ -529,6 +533,7 @@ class Audio implements spec.Audio {
     #end
     public function addFilter(bus:Int, filter:ceramic.AudioFilter, onReady:(bus:Int)->Void):Void {
 
+        final firstFilterOfBus = (busHasFilter[bus] != true);
         busHasFilter[bus] = true;
 
         // Everything that allocates is built before a lock is taken
@@ -587,6 +592,11 @@ class Audio implements spec.Audio {
             AudioSources.shared.createBusFilter(
                 bus
             );
+        }
+
+        if (firstFilterOfBus) {
+            // The sounds that are already playing on this bus get filtered too
+            @:privateAccess AudioHandleImpl.busGotFilters(bus);
         }
 
         audioFiltersLock.acquire();

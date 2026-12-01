@@ -241,11 +241,66 @@ class AudioSources {
         busIndex:Int
     ):Void {
 
+        if (busIndex == 0) {
+            // The filters of the master bus process the final mix
+            final master = masterOutput();
+            if (master != null) {
+                untyped __cs__('{0}.OnAudioProcess += (float[] planarBuffer, int samplesPerChannel, int channels, int sampleRate, double currentTime) => {
+                    global::backend.Audio._unityFilterProcess(0, 0, planarBuffer, samplesPerChannel, channels, sampleRate, currentTime);
+                }', master);
+            }
+            return;
+        }
+
         untyped __cs__('{0}.OnAudioProcess += (float[] planarBuffer, int samplesPerChannel, int channels, int sampleRate, double currentTime) => {
             global::backend.Audio._unityFilterProcess({1}, {2}, planarBuffer, samplesPerChannel, channels, sampleRate, currentTime);
         }', miniLoudObject(busIndex), busIndex, busIndex);
 
     }
+
+    #if !no_backend_docs
+    /**
+     * Whether a MiniLoud component exists for the given bus.
+     */
+    #end
+    public function hasMiniLoudObject(busIndex:Int):Bool {
+
+        return miniLoudComponentByBus[busIndex] != null;
+
+    }
+
+    #if !no_backend_docs
+    /**
+     * Gets the component of the master bus, created next to the audio
+     * listener of the scene when first needed. It gets the final mix:
+     * the volume and the filters of the master bus apply to everything.
+     *
+     * @return The component, or null if the scene has no audio listener
+     */
+    #end
+    public function masterOutput():CeramicAudioMaster {
+
+        if (masterComponent == null && !masterNotFound) {
+            masterComponent = untyped __cs__('UnityEngine.Object.FindAnyObjectByType<CeramicAudioMaster>()');
+            if (masterComponent == null) {
+                final listener:unityengine.Behaviour = untyped __cs__('(UnityEngine.Behaviour)UnityEngine.Object.FindAnyObjectByType<UnityEngine.AudioListener>()');
+                if (listener != null) {
+                    masterComponent = untyped __cs__('{0}.gameObject.AddComponent<CeramicAudioMaster>()', listener);
+                }
+                else {
+                    masterNotFound = true;
+                    ceramic.Shortcuts.log.warning('No AudioListener in the scene: the volume and the filters of the master audio bus cannot be applied');
+                }
+            }
+        }
+
+        return masterComponent;
+
+    }
+
+    var masterComponent:CeramicAudioMaster = null;
+
+    var masterNotFound:Bool = false;
 
     #if !no_backend_docs
     /**

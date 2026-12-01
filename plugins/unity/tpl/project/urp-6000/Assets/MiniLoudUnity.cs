@@ -55,6 +55,16 @@ public class MiniLoudUnity : MonoBehaviour
     public int channels;
     public int sampleRate;
 
+    /// <summary>
+    /// Volume applied to what leaves this component, after the audio
+    /// processing hook: the volume of a bus comes after its filters.
+    /// </summary>
+    [System.NonSerialized]
+    public volatile float outputVolume = 1f;
+
+    // The volume the last block ended with (audio thread)
+    private float appliedVolume = 1f;
+
     // Buffers for planar conversion to avoid allocations
     private float[] planarBuffer;
     private float[] interleavedBuffer;
@@ -141,8 +151,44 @@ public class MiniLoudUnity : MonoBehaviour
             // Convert back from planar to interleaved
             PlanarToInterleaved(planarBuffer, data, samplesPerChannel, channels);
 
+            // Output volume, brought to its new value over the block
+            appliedVolume = ApplyVolume(data, samplesPerChannel, channels, appliedVolume, outputVolume);
+
             lastDspTime = currentDspTime;
         }
+    }
+
+    /// <summary>
+    /// Multiplies interleaved audio data by a volume that goes from one
+    /// value to another over the block, and returns the volume reached.
+    /// </summary>
+    public static float ApplyVolume(float[] interleaved, int samplesPerChannel, int channels, float from, float to)
+    {
+        if (from == 1f && to == 1f)
+            return to;
+
+        if (from == to)
+        {
+            int total = samplesPerChannel * channels;
+            for (int i = 0; i < total; i++)
+            {
+                interleaved[i] *= to;
+            }
+            return to;
+        }
+
+        float step = (to - from) / samplesPerChannel;
+        float volume = from;
+        int index = 0;
+        for (int i = 0; i < samplesPerChannel; i++)
+        {
+            volume += step;
+            for (int ch = 0; ch < channels; ch++)
+            {
+                interleaved[index++] *= volume;
+            }
+        }
+        return to;
     }
 
     /// <summary>
@@ -152,7 +198,7 @@ public class MiniLoudUnity : MonoBehaviour
     /// <param name="planar">Output planar data [L0,L1,L2,...,R0,R1,R2,...]</param>
     /// <param name="samplesPerChannel">Number of samples per channel</param>
     /// <param name="channels">Number of channels</param>
-    private static void InterleavedToPlanar(float[] interleaved, float[] planar, int samplesPerChannel, int channels)
+    public static void InterleavedToPlanar(float[] interleaved, float[] planar, int samplesPerChannel, int channels)
     {
         for (int ch = 0; ch < channels; ch++)
         {
@@ -171,7 +217,7 @@ public class MiniLoudUnity : MonoBehaviour
     /// <param name="interleaved">Output interleaved data [L0,R0,L1,R1,...]</param>
     /// <param name="samplesPerChannel">Number of samples per channel</param>
     /// <param name="channels">Number of channels</param>
-    private static void PlanarToInterleaved(float[] planar, float[] interleaved, int samplesPerChannel, int channels)
+    public static void PlanarToInterleaved(float[] planar, float[] interleaved, int samplesPerChannel, int channels)
     {
         for (int ch = 0; ch < channels; ch++)
         {

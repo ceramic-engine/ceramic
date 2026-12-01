@@ -43,16 +43,25 @@ class AudioResourceImpl {
     #if !no_backend_docs
     /**
      * MiniLoud-compatible version of the audio resource.
-     * Created automatically from the AudioClip for buses that use filters.
+     * Created from the AudioClip when first needed, for buses that use filters.
      * MiniLoud provides more advanced DSP capabilities than Unity's built-in audio.
      */
     #end
-    public var miniLoudAudioResource:MiniLoudAudio.MiniLoudAudioResource;
+    public var miniLoudAudioResource(get, never):MiniLoudAudio.MiniLoudAudioResource;
+    function get_miniLoudAudioResource():MiniLoudAudio.MiniLoudAudioResource {
+        // Created when a sound first plays on a bus with filters: a project
+        // that has none does not keep a second copy of its samples
+        if (_miniLoudAudioResource == null) {
+            _miniLoudAudioResource = MiniLoudUnity.AudioResourceFromAudioClip(unityResource);
+        }
+        return _miniLoudAudioResource;
+    }
+
+    var _miniLoudAudioResource:MiniLoudAudio.MiniLoudAudioResource = null;
 
     #if !no_backend_docs
     /**
      * Create a new audio resource wrapping a Unity AudioClip.
-     * Automatically creates the MiniLoud-compatible version.
      * 
      * @param path The path or identifier for this resource
      * @param unityResource The loaded Unity AudioClip
@@ -62,7 +71,6 @@ class AudioResourceImpl {
 
         this.path = path;
         this.unityResource = unityResource;
-        this.miniLoudAudioResource = MiniLoudUnity.AudioResourceFromAudioClip(unityResource);
 
     }
 

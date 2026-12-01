@@ -59,6 +59,14 @@ extern class MiniLoudUnity extends MonoBehaviour {
 
     #if !no_backend_docs
     /**
+     * Volume applied to what leaves this component, after the filters of
+     * the bus.
+     */
+    #end
+    var outputVolume:Single;
+
+    #if !no_backend_docs
+    /**
      * Converts a Unity AudioClip to a MiniLoud audio resource.
      * Extracts the raw sample data from the AudioClip for use
      * with MiniLoud's audio processing pipeline.

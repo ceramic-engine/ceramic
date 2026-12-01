@@ -64,7 +64,10 @@ namespace MiniLoud
         CLIP_ROUNDOFF = 1,
         ENABLE_VISUALIZATION = 2,
         LEFT_HANDED_3D = 4,
-        NO_FPU_REGISTER_CHANGE = 8
+        NO_FPU_REGISTER_CHANGE = 8,
+        // The mix is given as it is, without clipping nor post clip scaling:
+        // for a mixer whose output goes on through another mixer
+        NO_CLIP = 16
     }
 
     public class AlignedFloatBuffer
@@ -450,7 +453,16 @@ namespace MiniLoud
                 float left = 1.0f;
                 float right = 1.0f;
 
-                if (pan > 0)
+                if (mVoice[voiceHandle].mChannels == 1)
+                {
+                    // A mono sound is placed with the square root law that
+                    // Unity uses for its own audio sources: the sound keeps
+                    // its level when it moves from one to the other
+                    float p = pan < -1.0f ? -1.0f : (pan > 1.0f ? 1.0f : pan);
+                    left = (float)Math.Sqrt((1.0f - p) * 0.5f);
+                    right = (float)Math.Sqrt((1.0f + p) * 0.5f);
+                }
+                else if (pan > 0)
                     left = 1.0f - pan;
                 else if (pan < 0)
                     right = 1.0f + pan;
@@ -496,6 +508,27 @@ namespace MiniLoud
                 mVoice[voiceHandle].mFlags &= ~AudioSourceInstance.FLAGS.PAUSED;
 
             mActiveVoiceDirty = true;
+        }
+
+        public void SetVoiceLooping(int voiceHandle, bool looping)
+        {
+            lock (mAudioMutex)
+            {
+                if (voiceHandle < 0 || voiceHandle >= VOICE_COUNT || mVoice[voiceHandle] == null)
+                    return;
+
+                if (looping)
+                    mVoice[voiceHandle].mFlags |= AudioSourceInstance.FLAGS.LOOPING;
+                else
+                    mVoice[voiceHandle].mFlags &= ~AudioSourceInstance.FLAGS.LOOPING;
+            }
+        }
+
+        public AudioSourceInstance GetVoice(int voiceHandle)
+        {
+            if (voiceHandle < 0 || voiceHandle >= VOICE_COUNT)
+                return null;
+            return mVoice[voiceHandle];
         }
 
         public void StopVoice(int voiceHandle)
@@ -607,6 +640,14 @@ namespace MiniLoud
                         mVoice[i].mActiveFader = 0;
                         mVoice[i].mStreamTime += buffertime;
                         mVoice[i].mStreamPosition += buffertime * mVoice[i].mOverallRelativePlaySpeed;
+
+                        // The position of a looping voice stays within the sound
+                        if ((mVoice[i].mFlags & AudioSourceInstance.FLAGS.LOOPING) != 0 && mVoice[i].mAudioData != null)
+                        {
+                            double duration = mVoice[i].mAudioDataLength / (double)(mVoice[i].mChannels * mVoice[i].mSamplerate);
+                            if (duration > 0 && mVoice[i].mStreamPosition >= duration)
+                                mVoice[i].mStreamPosition -= duration * Math.Floor(mVoice[i].mStreamPosition / duration);
+                        }
 
                         UpdateVoiceVolume_internal(i);
                     }
@@ -1635,8 +1676,20 @@ namespace MiniLoud
             float v = aVolume0;
             int samplequads = (aSamples + 3) / 4; // rounded up
 
+            if ((mFlags & MiniloudFlags.NO_CLIP) != 0)
+            {
+                int c = 0;
+                for (int j = 0; j < mChannels; j++)
+                {
+                    v = aVolume0;
+                    for (int i = 0; i < samplequads * 4; i++)
+                    {
+                        aDestBuffer.mData[c] = aBuffer.mData[c] * v; c++; v += vd;
+                    }
+                }
+            }
             // Clip
-            if ((mFlags & MiniloudFlags.CLIP_ROUNDOFF) != 0)
+            else if ((mFlags & MiniloudFlags.CLIP_ROUNDOFF) != 0)
             {
                 int c = 0;
                 int d = 0;
@@ -1740,15 +1793,20 @@ namespace MiniLoud
     public class AudioMixer
     {
         private Miniloud mMiniloud;
-        private float[] mTempBuffer;
         private Dictionary<int, int> mHandleToVoice;
+        // The mixer frees the slot of a voice that reached its end, and gives
+        // it to the next sound: a handle is only good for the instance it
+        // was given for
+        private Dictionary<int, AudioSourceInstance> mHandleToInstance;
         private int mNextHandle;
 
         public AudioMixer(int sampleRate = 44100, int channels = 2)
         {
             mMiniloud = new Miniloud();
-            mMiniloud.Init(sampleRate, 2048, channels, 16, MiniloudFlags.CLIP_ROUNDOFF);
+            // Not clipped: what is mixed here goes on through the mixer of Unity
+            mMiniloud.Init(sampleRate, 2048, channels, 16, MiniloudFlags.NO_CLIP);
             mHandleToVoice = new Dictionary<int, int>();
+            mHandleToInstance = new Dictionary<int, AudioSourceInstance>();
             mNextHandle = 1;
         }
 
@@ -1765,6 +1823,7 @@ namespace MiniLoud
             {
                 int handle = mNextHandle++;
                 mHandleToVoice[handle] = voiceHandle;
+                mHandleToInstance[handle] = audioSource;
                 return handle;
             }
             return -1;
@@ -1776,75 +1835,116 @@ namespace MiniLoud
             mMiniloud.Mix(data, samples);
         }
 
-        public void SetVolume(int handle, float volume)
+        /// <summary>
+        /// The slot of the voice of a handle, or -1 once that voice is over
+        /// (stopped, or at its end).
+        /// </summary>
+        private int Voice(int handle)
         {
             if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            {
+                if (mMiniloud.GetVoice(voiceHandle) == mHandleToInstance[handle])
+                    return voiceHandle;
+
+                mHandleToVoice.Remove(handle);
+                mHandleToInstance.Remove(handle);
+            }
+            return -1;
+        }
+
+        public bool IsAlive(int handle)
+        {
+            return Voice(handle) >= 0;
+        }
+
+        public void SetVolume(int handle, float volume)
+        {
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoiceVolume(voiceHandle, volume);
         }
 
         public void SetPan(int handle, float pan)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoicePan(voiceHandle, pan);
         }
 
         public void SetPitch(int handle, float pitch)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoiceRelativePlaySpeed(voiceHandle, pitch);
         }
 
         public void SetPosition(int handle, double position)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoicePosition(voiceHandle, position);
+        }
+
+        public void SetLooping(int handle, bool looping)
+        {
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
+                mMiniloud.SetVoiceLooping(voiceHandle, looping);
         }
 
         public void Pause(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoicePause(voiceHandle, true);
         }
 
         public void Resume(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 mMiniloud.SetVoicePause(voiceHandle, false);
         }
 
         public void Stop(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
             {
                 mMiniloud.StopVoice(voiceHandle);
                 mHandleToVoice.Remove(handle);
+                mHandleToInstance.Remove(handle);
             }
         }
 
         public float GetVolume(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 return mMiniloud.GetVoiceVolume(voiceHandle);
             return 0.0f;
         }
 
         public float GetPan(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 return mMiniloud.GetVoicePan(voiceHandle);
             return 0.0f;
         }
 
         public float GetPitch(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 return mMiniloud.GetVoiceRelativePlaySpeed(voiceHandle);
             return 1.0f;
         }
 
         public double GetPosition(int handle)
         {
-            if (mHandleToVoice.TryGetValue(handle, out int voiceHandle))
+            int voiceHandle = Voice(handle);
+            if (voiceHandle >= 0)
                 return mMiniloud.GetVoicePosition(voiceHandle);
             return 0.0;
         }
@@ -1882,6 +1982,7 @@ namespace MiniLoud
         SetPan,
         SetPitch,
         SetPosition,
+        SetLoop,
         StopAll
     }
 
@@ -2250,6 +2351,36 @@ namespace MiniLoud
         }
 
         /// <summary>
+        /// Changes whether a voice that is playing or paused loops.
+        /// </summary>
+        public void SetLoop(AudioHandle handle, bool loop)
+        {
+            if (handle?.isValid != true) return;
+
+            var command = new AudioCommand
+            {
+                Type = CommandType.SetLoop,
+                Handle = handle.internalHandle,
+                BoolParam1 = loop
+            };
+            commandQueue.TryEnqueue(ref command);
+        }
+
+        /// <summary>
+        /// Whether the voice of a handle that was not stopped is over: it
+        /// reached its end, or it could not be played.
+        /// </summary>
+        public bool HasEnded(AudioHandle handle)
+        {
+            if (handle?.isValid != true) return false;
+
+            lock (stateLock)
+            {
+                return !voiceStates.ContainsKey(handle.internalHandle);
+            }
+        }
+
+        /// <summary>
         /// This should be called from so called "audio thread"
         /// </summary>
         public void ProcessAudio(float[] data, int channels)
@@ -2392,6 +2523,18 @@ namespace MiniLoud
                             }
                         }
                         break;
+
+                    case CommandType.SetLoop:
+                        {
+                            lock (stateLock)
+                            {
+                                if (voiceStates.TryGetValue(command.Handle, out var state))
+                                {
+                                    mixer.SetLooping(state.voiceHandle, command.BoolParam1);
+                                }
+                            }
+                        }
+                        break;
                 }
             }
         }
@@ -2412,17 +2555,16 @@ namespace MiniLoud
                     if (state.audioSource == null)
                         continue;
 
-                    // Get current position from mixer (now returns stream position)
-                    double position = mixer.GetPosition(state.voiceHandle);
-                    state.position = position;
-
-                    // Check if voice has ended
-                    if (position >= state.audioSource.mAudioDataLength / (state.audioSource.mChannels * state.audioSource.mSamplerate) &&
-                        (state.audioSource.mFlags & AudioSourceInstance.FLAGS.LOOPING) == 0)
+                    // The mixer frees a voice that reached its end
+                    if (!mixer.IsAlive(state.voiceHandle))
                     {
                         hasVoiceStatesToRemove = true;
                         voiceStatesToRemove.Add(handle);
+                        continue;
                     }
+
+                    // Get current position from mixer (now returns stream position)
+                    state.position = mixer.GetPosition(state.voiceHandle);
                 }
 
                 // Remove ended voices
