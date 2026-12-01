@@ -272,16 +272,16 @@ class SoundPlayer extends Entity {
 
     inline function effectivePan():Float {
 
-        var result = pan + bus.pan;
-        if (!bus.isMaster) result += audio.master.pan;
+        var result = pan + bus.totalPan();
+        if (!bus.isMaster) result += audio.master.totalPan();
         return result < -1 ? -1 : (result > 1 ? 1 : result);
 
     }
 
     inline function effectivePitch():Float {
 
-        var result = pitch * bus.pitch;
-        if (!bus.isMaster) result *= audio.master.pitch;
+        var result = pitch * bus.totalPitch();
+        if (!bus.isMaster) result *= audio.master.totalPitch();
         return result;
 
     }

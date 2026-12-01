@@ -120,6 +120,7 @@ class AssetsMacro {
             case 'database': ['csv'];
             case 'fragments': ['fragments'];
             case 'bank': ['audio'];
+            case 'mixer': ['mixer'];
             default: [];
         });
 

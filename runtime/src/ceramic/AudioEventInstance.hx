@@ -123,6 +123,28 @@ class AudioEventInstance extends Entity {
     /** Time left before the sound starts, when the event has a delay */
     var delayLeft:Float = 0;
 
+    /**
+     * The visual this instance follows, if any (see `follow()`).
+     */
+    public var followed(default, null):Visual = null;
+
+    /** The values of this instance for the parameters of its event */
+    var localParams:Array<AudioParam> = null;
+
+    /** What the curves of the event give now */
+    var curveVolume:Float = 1;
+
+    var curvePan:Float = 0;
+
+    var curvePitch:Float = 1;
+
+    /** What the position of the followed visual gives now */
+    var positionVolume:Float = 1;
+
+    var positionPan:Float = 0;
+
+    static var _point:Point = new Point();
+
     @:allow(ceramic.AudioEvent)
     private function new(event:AudioEvent, sound:Sound, volumeFactor:Float, pitchFactor:Float, startOffset:Float) {
 
@@ -175,6 +197,9 @@ class AudioEventInstance extends Entity {
 
         if (event.fadeIn > 0) fadeGain = 0;
 
+        // So that the sound starts where its parameters and its position put it
+        computeDynamics();
+
         var offset = startOffset;
         if (offset < 0) offset = 0;
 
@@ -193,6 +218,180 @@ class AudioEventInstance extends Entity {
         if (paused) newPlayer.pause();
 
         if (event.fadeIn > 0) fadeTo(1, event.fadeIn, false);
+
+    }
+
+    /**
+     * Sets a parameter for this instance only. For a parameter of the
+     * mixer, this instance stops following the value everything else
+     * shares and keeps its own.
+     *
+     * ```haxe
+     * var engine = audio.play(Banks.CAR.ENGINE);
+     * engine.set('rpm', 0.6);
+     * ```
+     */
+    public function set(name:String, value:Float):Void {
+
+        if (destroyed) return;
+
+        var param = localParam(name);
+        if (param == null) {
+            param = new AudioParam(name);
+            var model:AudioParam = null;
+            for (i in 0...event.params.length) {
+                if (event.params[i].name == name) model = event.params[i];
+            }
+            if (model == null) model = audio.param(name);
+            if (model != null) {
+                param.min = model.min;
+                param.max = model.max;
+                param.speed = model.speed;
+                param.defaultValue = model.defaultValue;
+                param.jump(model.current);
+            }
+            if (localParams == null) localParams = [];
+            localParams.push(param);
+            // The first value given before the sound starts is where the parameter starts
+            if (player == null) param.jump(value);
+        }
+        param.value = value;
+
+    }
+
+    /**
+     * Gets the value of a parameter for this instance: its own if it has
+     * one, the default of its event or the value of the mixer otherwise.
+     */
+    public function get(name:String):Float {
+
+        final param = resolveParam(name);
+        return param != null ? param.value : 0;
+
+    }
+
+    /**
+     * Makes this instance follow a visual: its pan comes from how far to
+     * the left or to the right of the listener the visual is on screen, and
+     * its volume from its distance to the listener (see `audio.listener`
+     * and the position settings of the event).
+     *
+     * The sound keeps its last pan and volume if the visual is destroyed.
+     */
+    public function follow(visual:Visual):Void {
+
+        followed = visual;
+        if (player != null) {
+            computeDynamics();
+            applyAll();
+        }
+
+    }
+
+    /**
+     * Stops following a visual: the instance gets back the pan and the
+     * volume it has without a position.
+     */
+    public function unfollow():Void {
+
+        followed = null;
+        positionVolume = 1;
+        positionPan = 0;
+        applyVolume();
+        applyPan();
+
+    }
+
+    function localParam(name:String):Null<AudioParam> {
+
+        if (localParams == null) return null;
+        for (i in 0...localParams.length) {
+            if (localParams[i].name == name) return localParams[i];
+        }
+        return null;
+
+    }
+
+    /**
+     * The parameter a curve reads: the one of this instance, else the one
+     * of its event, else the one of the mixer.
+     */
+    function resolveParam(name:String):Null<AudioParam> {
+
+        final own = localParam(name);
+        if (own != null) return own;
+        for (i in 0...event.params.length) {
+            if (event.params[i].name == name) return event.params[i];
+        }
+        return audio.param(name);
+
+    }
+
+    @:allow(ceramic.Audio)
+    function update(delta:Float):Void {
+
+        if (destroyed || player == null) return;
+        if (localParams == null && followed == null && event.curves.length == 0) return;
+
+        if (localParams != null) {
+            for (i in 0...localParams.length) localParams[i].update(delta);
+        }
+
+        final previousVolume = curveVolume * positionVolume;
+        final previousPan = curvePan + positionPan;
+        final previousPitch = curvePitch;
+
+        computeDynamics();
+
+        if (curveVolume * positionVolume != previousVolume) applyVolume();
+        if (curvePan + positionPan != previousPan) applyPan();
+        if (curvePitch != previousPitch) applyPitch();
+
+    }
+
+    function computeDynamics():Void {
+
+        curveVolume = 1;
+        curvePan = 0;
+        curvePitch = 1;
+
+        final curves = event.curves;
+        for (i in 0...curves.length) {
+            final entry = curves[i];
+            final param = resolveParam(entry.param);
+            if (param == null) continue;
+            final value = entry.curve.evaluate(param.current);
+            switch entry.target {
+                case 'pan': curvePan += value;
+                case 'pitch': curvePitch *= value;
+                default: curveVolume *= value;
+            }
+        }
+
+        if (followed != null && !followed.destroyed) {
+            final listener = audio.listener;
+            followed.visualToScreen(followed.width * followed.anchorX, followed.height * followed.anchorY, _point);
+            final dx = _point.x - listener.x;
+            final dy = _point.y - listener.y;
+
+            final half = screen.width * 0.5;
+            var side = half > 0 ? dx / half : 0;
+            if (side < -1) side = -1;
+            if (side > 1) side = 1;
+            positionPan = side * event.panAmount;
+
+            if (event.silentDistance > event.fullVolumeDistance) {
+                final distance = Math.sqrt(dx * dx + dy * dy);
+                var t = (distance - event.fullVolumeDistance) / (event.silentDistance - event.fullVolumeDistance);
+                if (t < 0) t = 0;
+                if (t > 1) t = 1;
+                positionVolume = event.falloff != null ? event.falloff.evaluate(t) : 1 - t;
+                if (positionVolume < 0) positionVolume = 0;
+            }
+            else {
+                positionVolume = 1;
+            }
+        }
 
     }
 
@@ -266,19 +465,19 @@ class AudioEventInstance extends Entity {
     @:allow(ceramic.AudioEvent)
     inline function effectiveVolume():Float {
 
-        return event.volume * volumeFactor * volume * fadeGain;
+        return event.volume * volumeFactor * volume * fadeGain * curveVolume * positionVolume;
 
     }
 
     inline function effectivePitch():Float {
 
-        return event.pitch * pitchFactor * pitch;
+        return event.pitch * pitchFactor * pitch * curvePitch;
 
     }
 
     inline function effectivePan():Float {
 
-        final result = event.pan + pan;
+        final result = event.pan + pan + curvePan + positionPan;
         return result < -1 ? -1 : (result > 1 ? 1 : result);
 
     }
@@ -310,6 +509,7 @@ class AudioEventInstance extends Entity {
      */
     function applyAll():Void {
 
+        computeDynamics();
         applyVolume();
         applyPitch();
         applyPan();

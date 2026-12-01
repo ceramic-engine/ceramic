@@ -110,6 +110,109 @@ class AudioBanksMacro {
 
     }
 
+    /**
+     * Generates the constants of what the mixer files of a project name:
+     * `buses`, `snapshots` or `params`. Each constant is the name itself,
+     * as a string.
+     *
+     * ```haxe
+     * audio.bus(Buses.MUSIC).volume = 0.5;
+     * audio.snapshot(Snapshots.PAUSED).apply();
+     * audio.setParam(Params.INTENSITY, 0.8);
+     * ```
+     *
+     * `params` also takes the parameters the events of the `.audio` files
+     * declare.
+     */
+    macro static public function buildMixerNames(kind:String):Array<Field> {
+
+        var fields = Context.getBuildFields();
+        var pos = Context.currentPos();
+
+        var assetsPath = DefinesMacro.jsonDefinedValue('assets_path');
+        var ceramicPluginsAssetsPathsRaw = Context.definedValue('ceramic_extra_assets_paths');
+        var ceramicPluginsAssetsPaths:Array<String> = [];
+        if (ceramicPluginsAssetsPathsRaw != null) {
+            ceramicPluginsAssetsPaths = Json.parse(Json.parse(ceramicPluginsAssetsPathsRaw));
+        }
+        var ceramicAssetsPath = DefinesMacro.jsonDefinedValue('ceramic_assets_path');
+
+        AssetsMacro.initData(assetsPath, ceramicPluginsAssetsPathsRaw, ceramicAssetsPath);
+
+        var roots:Array<String> = [];
+        if (assetsPath != null) roots.push(assetsPath);
+        for (pluginAssetsPath in ceramicPluginsAssetsPaths) roots.push(pluginAssetsPath);
+        if (ceramicAssetsPath != null) roots.push(ceramicAssetsPath);
+
+        var names:Array<String> = [];
+        if (kind == 'buses') names.push('master');
+
+        function add(name:Dynamic) {
+            if (name != null && Std.isOfType(name, String) && names.indexOf(name) == -1) names.push(name);
+        }
+
+        function listOf(data:Dynamic, field:String):Array<Dynamic> {
+            var raw:Dynamic = data != null ? Reflect.field(data, field) : null;
+            return raw != null && Std.isOfType(raw, Array) ? raw : [];
+        }
+
+        for (file in AssetsMacro.allAssets) {
+            var lower = file.toLowerCase();
+            var isMixer = lower.endsWith('.mixer');
+            var isBank = lower.endsWith('.audio');
+            if (!isMixer && !(isBank && kind == 'params')) continue;
+
+            var filePath:String = null;
+            for (root in roots) {
+                var candidate = Path.join([root, file]);
+                if (FileSystem.exists(candidate)) {
+                    filePath = candidate;
+                    break;
+                }
+            }
+            if (filePath == null) continue;
+
+            Context.registerModuleDependency(Context.getLocalModule(), filePath);
+
+            try {
+                var data:Dynamic = Json.parse(File.getContent(filePath));
+                if (isMixer) {
+                    for (item in listOf(data, kind)) {
+                        if (item != null) add(Reflect.field(item, 'name'));
+                    }
+                }
+                else {
+                    for (event in listOf(data, 'events')) {
+                        for (item in listOf(event, 'params')) {
+                            if (item != null) add(Reflect.field(item, 'name'));
+                        }
+                    }
+                }
+            }
+            catch (e:Dynamic) {
+                Context.warning('Failed to read ' + file + ': ' + e, pos);
+            }
+        }
+
+        var used = new Map<String, Bool>();
+        for (name in names) {
+            var constName = AssetsMacro.toAssetConstName(name);
+            if (constName == null || constName.length == 0 || used.exists(constName)) continue;
+            used.set(constName, true);
+            fields.push({
+                pos: pos,
+                name: constName,
+                kind: FProp('default', 'null', macro :String, { expr: EConst(CString(name)), pos: pos }),
+                access: [AStatic, APublic],
+                doc: name,
+                meta: []
+            });
+        }
+
+        return fields;
+
+    }
+
     static function stringOf(expr:Expr):String {
 
         return switch expr.expr {

@@ -89,6 +89,28 @@ class Audio extends Entity {
      */
     public var maxVoices:Int = 64;
 
+    /**
+     * The mixer of the project, once its `.mixer` file is loaded.
+     */
+    public var mixer(default, null):AudioMixer = null;
+
+    /**
+     * The point of the screen sounds that follow a visual are heard from:
+     * its center, unless the listener was told to follow a visual.
+     */
+    public var listener(default, null):AudioListener;
+
+    /**
+     * The parameters the code can set: those the mixer declares, and those
+     * that were set without being declared.
+     */
+    public var params(get, never):ReadOnlyArray<AudioParam>;
+    inline function get_params():ReadOnlyArray<AudioParam> {
+        return _params;
+    }
+
+    var _params:Array<AudioParam> = [];
+
     var _banks:Array<AudioBank> = [];
 
     @:allow(ceramic.AudioEventInstance)
@@ -123,6 +145,8 @@ class Audio extends Entity {
         master = new AudioBus('master', 0);
         _buses.push(master);
 
+        listener = new AudioListener();
+
     }
 
     @:allow(ceramic.App)
@@ -131,6 +155,8 @@ class Audio extends Entity {
         ready = true;
 
         app.backend.audio.bindComplete(handleBackendComplete);
+
+        app.onUpdate(this, update);
 
         // What was set on the busses before the backend could be used
         for (i in 0..._buses.length) {
@@ -241,6 +267,130 @@ class Audio extends Entity {
 
     }
 
+    /**
+     * Gets a parameter from its name.
+     * @return The parameter, or `null` if it was neither declared by the
+     *         mixer nor set
+     */
+    public function param(name:String):Null<AudioParam> {
+
+        for (i in 0..._params.length) {
+            if (_params[i].name == name) return _params[i];
+        }
+        return null;
+
+    }
+
+    /**
+     * Sets a parameter: what follows it (the level of a layer, the cutoff
+     * of a filter...) moves to its new value, at the speed the mixer gives
+     * to the parameter. A parameter the mixer does not declare is created,
+     * from 0 to 1.
+     *
+     * ```haxe
+     * audio.setParam(Params.INTENSITY, 0.8);
+     * ```
+     */
+    public function setParam(name:String, value:Float):Void {
+
+        var found = param(name);
+        if (found == null) found = createParam(name);
+        found.value = value;
+
+    }
+
+    /**
+     * Gets the value a parameter was given.
+     * @return The value, or `0` if the parameter does not exist
+     */
+    public function getParam(name:String):Float {
+
+        final found = param(name);
+        return found != null ? found.value : 0;
+
+    }
+
+    /**
+     * Gets a snapshot of the mixer from its name.
+     *
+     * ```haxe
+     * audio.snapshot(Snapshots.PAUSED).apply();
+     * ```
+     *
+     * @return The snapshot. When the mixer is not loaded or has no snapshot
+     *         with that name, a snapshot that changes nothing, so the call
+     *         can be chained without a check.
+     */
+    public function snapshot(name:String):AudioSnapshot {
+
+        final found = mixer != null ? mixer.snapshot(name) : null;
+        if (found != null) return found;
+
+        log.warning('Audio snapshot not found: $name' + (mixer == null ? ' (no mixer is loaded)' : ''));
+        return @:privateAccess new AudioSnapshot(name);
+
+    }
+
+    @:allow(ceramic.AudioMixer)
+    function createParam(name:String):AudioParam {
+
+        final created = new AudioParam(name);
+        _params.push(created);
+        return created;
+
+    }
+
+    @:allow(ceramic.AudioMixer)
+    function removeParam(name:String):Void {
+
+        final found = param(name);
+        if (found != null) _params.remove(found);
+
+    }
+
+    @:allow(ceramic.AudioMixer)
+    function mixerCreated(mixer:AudioMixer):Void {
+
+        if (this.mixer != null && this.mixer != mixer) {
+            log.warning('An audio mixer is loaded already: the new one (${mixer.name}) takes its place');
+            final previous = this.mixer;
+            this.mixer = null;
+            previous.destroy();
+        }
+        this.mixer = mixer;
+
+    }
+
+    @:allow(ceramic.AudioMixer)
+    function mixerDestroyed(mixer:AudioMixer):Void {
+
+        if (this.mixer == mixer) this.mixer = null;
+
+    }
+
+    /**
+     * Every frame: parameters move to their value, the mixer follows its
+     * snapshots and what is playing, events follow their parameters and
+     * the visual they are attached to.
+     */
+    function update(delta:Float):Void {
+
+        for (i in 0..._params.length) {
+            _params[i].update(delta);
+        }
+
+        if (mixer != null) mixer.update(delta);
+
+        var i = 0;
+        while (i < _instances.length) {
+            final instance = _instances[i];
+            @:privateAccess instance.update(delta);
+            // An instance can end during its update
+            if (i < _instances.length && _instances[i] == instance) i++;
+        }
+
+    }
+
     var _missingEvent:AudioEvent = null;
 
     /**
@@ -325,6 +475,12 @@ class Audio extends Entity {
         while (i >= 0) {
             if (i < _players.length) _players[i].stop();
             i--;
+        }
+
+        if (mixer != null) {
+            final toDestroy = mixer;
+            mixer = null;
+            toDestroy.destroy();
         }
 
         i = _banks.length - 1;

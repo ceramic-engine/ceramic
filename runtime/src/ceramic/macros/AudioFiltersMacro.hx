@@ -349,6 +349,8 @@ class AudioFiltersMacro {
 
         var paramIndex:Int = 0;
         var defaults:Array<String> = [];
+        var paramNames:Array<String> = [];
+        var paramKinds:Array<String> = [];
         for (field in workletFields) {
             if (field.meta.has('param')) {
                 switch field.kind {
@@ -418,6 +420,8 @@ class AudioFiltersMacro {
                                     }),
                                     access: [APrivate]
                                 });
+                                paramNames.push(field.name);
+                                paramKinds.push(paramType);
                                 paramIndex++;
                             case _:
                                 throw new Error("Invalid audio filter param type: " + varType, field.pos);
@@ -447,6 +451,26 @@ class AudioFiltersMacro {
         }
 
         if (paramIndex > 0) {
+            fields.push({
+                name: 'paramNames',
+                pos: Context.currentPos(),
+                kind: FFun({
+                    args: [],
+                    expr: macro return $v{paramNames},
+                    ret: macro :Array<String>
+                }),
+                access: [AOverride, APublic]
+            });
+            fields.push({
+                name: 'paramKinds',
+                pos: Context.currentPos(),
+                kind: FFun({
+                    args: [],
+                    expr: macro return $v{paramKinds},
+                    ret: macro :Array<String>
+                }),
+                access: [AOverride, APublic]
+            });
             fields.push({
                 name: 'numParams',
                 pos: Context.currentPos(),

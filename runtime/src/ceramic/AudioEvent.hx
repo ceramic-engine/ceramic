@@ -162,6 +162,44 @@ class AudioEvent {
     public var sounds:Array<AudioEventSound> = [];
 
     /**
+     * The parameters of this event: each instance has its own value of
+     * them, set with `instance.set()`.
+     */
+    public var params:Array<AudioParam> = [];
+
+    /**
+     * What the parameters do to the event.
+     */
+    public var curves:Array<AudioEventCurve> = [];
+
+    /**
+     * For an instance that follows a visual: how much of its pan comes from
+     * where the visual is, from 0 (none) to 1 (fully left or right at the
+     * edge of the screen).
+     */
+    public var panAmount:Float = 1;
+
+    /**
+     * For an instance that follows a visual: the distance to the listener,
+     * in screen units, under which it is heard at full volume.
+     */
+    public var fullVolumeDistance:Float = 0;
+
+    /**
+     * For an instance that follows a visual: the distance to the listener
+     * from which it is not heard anymore. `0` when distance does not change
+     * the volume.
+     */
+    public var silentDistance:Float = 0;
+
+    /**
+     * How the volume goes down between the two distances: from 0 (at
+     * `fullVolumeDistance`) to 1 (at `silentDistance`), gives the volume.
+     * A straight line when `null`.
+     */
+    public var falloff:AudioCurve = null;
+
+    /**
      * The instances of this event that are playing, paused or waiting for
      * their delay, the oldest first.
      */
@@ -448,6 +486,41 @@ class AudioEvent {
             }
         }
 
+        final newParams:Array<AudioParam> = [];
+        final rawParams:Dynamic = Reflect.field(data, 'params');
+        if (rawParams != null && Std.isOfType(rawParams, Array)) {
+            final list:Array<Dynamic> = rawParams;
+            for (i in 0...list.length) {
+                final paramName = stringOf(list[i], 'name', null);
+                if (paramName == null) continue;
+                final param = new AudioParam(paramName);
+                param.apply(list[i], true);
+                newParams.push(param);
+            }
+        }
+        params = newParams;
+
+        final newCurves:Array<AudioEventCurve> = [];
+        final rawCurves:Dynamic = Reflect.field(data, 'curves');
+        if (rawCurves != null && Std.isOfType(rawCurves, Array)) {
+            final list:Array<Dynamic> = rawCurves;
+            for (i in 0...list.length) {
+                final paramName = stringOf(list[i], 'param', null);
+                final target = stringOf(list[i], 'target', 'volume');
+                final curve = AudioCurve.fromData(list[i] != null ? Reflect.field(list[i], 'points') : null);
+                if (paramName == null || curve == null) continue;
+                if (target != 'volume' && target != 'pitch' && target != 'pan') continue;
+                newCurves.push(new AudioEventCurve(paramName, target, curve));
+            }
+        }
+        curves = newCurves;
+
+        final position:Dynamic = Reflect.field(data, 'position');
+        panAmount = position != null ? floatOf(position, 'pan', 1) : 1;
+        fullVolumeDistance = position != null ? floatOf(position, 'full', 0) : 0;
+        silentDistance = position != null ? floatOf(position, 'silent', 0) : 0;
+        falloff = position != null ? AudioCurve.fromData(Reflect.field(position, 'falloff')) : null;
+
         // The memory of what was played refers to the sounds by their index
         var sameSounds = newSounds.length == sounds.length;
         if (sameSounds) {
@@ -485,6 +558,7 @@ class AudioEvent {
 
     static function stringOf(data:Dynamic, field:String, fallback:String):String {
 
+        if (data == null) return fallback;
         final value:Dynamic = Reflect.field(data, field);
         if (value == null || !Std.isOfType(value, String)) return fallback;
         final result:String = value;

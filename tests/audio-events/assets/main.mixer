@@ -1,0 +1,43 @@
+{
+    "version": 1,
+    "buses": [
+        { "name": "master" },
+        {
+            "name": "music",
+            "volume": 0.7,
+            "filters": [
+                { "id": "lowpass", "type": "LowPass", "params": { "cutoffFrequency": 12000 } }
+            ],
+            "duck": { "by": ["voices", "sfx"], "to": 0.35, "attack": 0.2, "release": 0.4 }
+        },
+        { "name": "sfx", "volume": 0.9 },
+        { "name": "voices", "pan": 0.25, "pitch": 1.5 },
+        { "name": "ambience", "volume": 0.5, "mute": true }
+    ],
+    "params": [
+        { "name": "intensity", "min": 0, "max": 1, "value": 0, "speed": 2 },
+        { "name": "health", "min": 0, "max": 100, "value": 100 }
+    ],
+    "curves": [
+        { "param": "intensity", "bus": "voices", "target": "volume", "points": [[0, 1], [1, 0.5]] },
+        { "param": "health", "bus": "music", "target": "lowpass.cutoffFrequency", "points": [[0, 400], [100, 12000]] }
+    ],
+    "snapshots": [
+        {
+            "name": "paused",
+            "fadeIn": 0.4,
+            "fadeOut": 0.2,
+            "buses": [
+                { "bus": "music", "volume": 0.2 },
+                { "bus": "sfx", "mute": true }
+            ]
+        },
+        {
+            "name": "underwater",
+            "buses": [
+                { "bus": "music", "volume": 0.5, "pitch": 0.8 },
+                { "bus": "ambience", "mute": false }
+            ]
+        }
+    ]
+}

@@ -1,12 +1,19 @@
 package;
 
 import assets.Banks;
+import assets.Buses;
+import assets.Mixers;
+import assets.Params;
+import assets.Snapshots;
 import ceramic.App;
 import ceramic.AudioBank;
 import ceramic.AudioEvent;
 import ceramic.AudioEventId;
 import ceramic.AudioEventInstance;
+import ceramic.AudioBus;
+import ceramic.AudioMixer;
 import ceramic.Entity;
+import ceramic.Quad;
 import ceramic.InitSettings;
 import ceramic.SoundPlayerState;
 import ceramic.Timer;
@@ -30,6 +37,8 @@ class Project extends Entity {
     var bank:AudioBank;
 
     var seed:Int = 12345;
+
+    var stepIndex:Int = 0;
 
     function new(settings:InitSettings) {
 
@@ -63,6 +72,14 @@ class Project extends Entity {
             voices,
             instanceSettings,
             reload,
+            mixerLoading,
+            snapshots,
+            ducking,
+            mixerParams,
+            eventParams,
+            position,
+            mixerReload,
+            mixerUnloading,
             unloading
         ];
 
@@ -89,6 +106,8 @@ class Project extends Entity {
         }
 
         final step = steps.shift();
+        stepIndex++;
+        App.app.logger.info('step $stepIndex');
         try {
             step(() -> App.app.onceImmediate(runNext));
         }
@@ -458,6 +477,408 @@ class Project extends Entity {
         next();
 
     }
+
+/// Mixer
+
+    inline function mixVolume(name:String):Float return @:privateAccess audio().bus(name).mixVolume;
+
+    inline function mixPan(name:String):Float return @:privateAccess audio().bus(name).mixPan;
+
+    inline function mixPitch(name:String):Float return @:privateAccess audio().bus(name).mixPitch;
+
+    inline function close(a:Float, b:Float, tolerance:Float = 0.02):Bool return Math.abs(a - b) <= tolerance;
+
+    /**
+     * Reads a value at every frame for a while. Fixed delays are no way to
+     * catch a value on its way: frames are not that regular.
+     */
+    function sample(seconds:Float, read:()->Float, done:(values:Array<Float>)->Void):Void {
+
+        final values:Array<Float> = [read()];
+        var left = seconds;
+        var handler:Float->Void = null;
+        handler = delta -> {
+            left -= delta;
+            values.push(read());
+            if (left <= 0) {
+                App.app.offUpdate(handler);
+                done(values);
+            }
+        };
+        App.app.onUpdate(this, handler);
+
+    }
+
+    /** A parameter that changed is followed at the next frame: lets a few of them pass */
+    function afterFrames(frames:Int, done:()->Void):Void {
+
+        var left = frames;
+        var handler:Float->Void = null;
+        handler = delta -> {
+            left--;
+            if (left <= 0) {
+                App.app.offUpdate(handler);
+                done();
+            }
+        };
+        App.app.onUpdate(this, handler);
+
+    }
+
+    /** Whether one of the values is strictly between the two given ones */
+    function passedBetween(values:Array<Float>, a:Float, b:Float):Bool {
+
+        final low = Math.min(a, b) + 0.0005;
+        final high = Math.max(a, b) - 0.0005;
+        for (value in values) {
+            if (value > low && value < high) return true;
+        }
+        return false;
+
+    }
+
+    /** Whether the values only go one way, from the first to the last */
+    function oneWay(values:Array<Float>):Bool {
+
+        final up = values[values.length - 1] >= values[0];
+        for (i in 1...values.length) {
+            if (up && values[i] < values[i - 1] - 0.0001) return false;
+            if (!up && values[i] > values[i - 1] + 0.0001) return false;
+        }
+        return true;
+
+    }
+
+    function cutoff():Float {
+        final filter = audio().mixer.filter('music', 'lowpass');
+        return filter != null ? filter.getParam('cutoffFrequency') : -1;
+    }
+
+    function mixerLoading(next:()->Void):Void {
+
+        check('no mixer before loading', audio().mixer == null && audio().bus('voices') == null);
+        check('sfx and music exist already: events created them', audio().bus('sfx') != null && audio().bus('music') != null);
+        check('a snapshot without a mixer changes nothing', !audio().snapshot('paused').active);
+
+        check('constants of the mixer', Buses.MUSIC == 'music' && Buses.MASTER == 'master' && Snapshots.PAUSED == 'paused' && Snapshots.UNDERWATER == 'underwater');
+        check('constants of the parameters, those of events included', Params.INTENSITY == 'intensity' && Params.HEALTH == 'health' && Params.RPM == 'rpm');
+
+        // Set by the code before the mixer is loaded: kept
+        audio().setParam(Params.INTENSITY, 0.25);
+
+        assets().add(Mixers.MAIN);
+        assets().add(Banks.WORLD);
+        assets().onceComplete(this, success -> {
+
+            check('the mixer and a second bank load', success && audio().banks.length == 2);
+
+            final mixer = audio().mixer;
+            check('the mixer is there', mixer != null && assets().mixer(Mixers.MAIN) == mixer && mixer.name == 'main');
+            if (mixer == null) {
+                finish();
+                return;
+            }
+
+            check('its busses exist', audio().bus(Buses.MUSIC) != null && audio().bus('voices') != null && audio().bus('ambience') != null && mixer.busNames.length == 5);
+            check('levels of the file', near(mixVolume('music'), 0.7) && near(mixVolume('sfx'), 0.9) && near(mixVolume('master'), 1));
+            check('a muted bus of the file is silent', near(mixVolume('ambience'), 0));
+            check('pan and pitch of the file', near(mixPan('voices'), 0.25) && near(mixPitch('voices'), 1.5));
+            check('the volume of a bus stays to the code', near(audio().bus('music').volume, 1));
+
+            #if headless
+            final volumes = App.app.backend.audio.busVolumes;
+            audio().bus('music').volume = 0.5;
+            check('what is heard is both volumes multiplied', near(volumes[audio().bus('music').index], 0.35));
+            audio().bus('music').volume = 1;
+            #end
+
+            check('filters of the file', audio().bus('music').filters.length == 1 && mixer.filter('music', 'lowpass') == audio().bus('music').filters[0]);
+            check('params of a filter (${cutoff()})', near(cutoff(), 12000));
+
+            check('parameters are declared', audio().param('intensity') != null && audio().param('health') != null && mixer.paramNames.length == 2);
+            check('a parameter has its default', near(audio().getParam(Params.HEALTH), 100));
+            check('a parameter set before the mixer keeps its value', near(audio().getParam(Params.INTENSITY), 0.25));
+            audio().setParam(Params.HEALTH, 500);
+            check('a parameter stays in its range', near(audio().getParam(Params.HEALTH), 100));
+            audio().param('intensity').jump(0);
+
+            check('snapshots are there', mixer.snapshots.length == 2 && mixer.snapshot('paused') != null && audio().snapshot(Snapshots.PAUSED) == mixer.snapshot('paused'));
+
+            final sound = audio().play(Banks.WORLD.VOICE);
+            check('a sound on a bus of the mixer gets its pan and pitch', near(sound.player.pan, 0) && sound.state == PLAYING);
+            sound.stop(0);
+
+            Timer.delay(this, 0.1, next);
+        });
+        assets().load();
+
+    }
+
+    function snapshots(next:()->Void):Void {
+
+        final paused = audio().snapshot(Snapshots.PAUSED);
+        final underwater = audio().snapshot(Snapshots.UNDERWATER);
+
+        paused.apply();
+        check('applied: active, on its way', paused.active && paused.weight < 1);
+
+        var followed = true;
+        sample(0.6, () -> {
+            // At every frame the busses are where the weight of the snapshot puts them
+            if (!close(mixVolume('music'), 0.7 + (0.2 - 0.7) * paused.weight, 0.001) || !close(mixVolume('sfx'), 0.9 * (1 - paused.weight), 0.001)) followed = false;
+            return paused.weight;
+        }, weights -> {
+            check('its weight goes from 0 to 1 over its blend in time', passedBetween(weights, 0, 1) && oneWay(weights));
+            check('the busses follow its weight', followed);
+
+            App.app.onceImmediate(() -> {
+                check('fully applied: its volume and its mute', near(paused.weight, 1) && near(mixVolume('music'), 0.2) && near(mixVolume('sfx'), 0));
+                check('what it does not name is left alone', near(mixVolume('ambience'), 0) && near(mixPitch('voices'), 1.5));
+
+                underwater.apply(0);
+                afterFrames(3, () -> {
+                    check('a second snapshot on top: the later one of the file wins where both speak', near(mixVolume('music'), 0.5) && near(mixPitch('music'), 0.8) && near(mixVolume('sfx'), 0));
+                    check('a snapshot can unmute a bus', near(mixVolume('ambience'), 0.5));
+
+                    paused.release();
+                    check('released: not active anymore', !paused.active);
+                    Timer.delay(this, 0.35, () -> {
+                        check('released in any order: the other one stays', near(paused.weight, 0) && near(mixVolume('music'), 0.5) && near(mixVolume('sfx'), 0.9));
+
+                        underwater.release(0);
+                        afterFrames(3, () -> {
+                            check('everything released: back to the file', near(mixVolume('music'), 0.7) && near(mixPitch('music'), 1) && near(mixVolume('ambience'), 0));
+                            check('an unknown snapshot does nothing', !audio().snapshot('nope').active);
+                            next();
+                        });
+                    });
+                });
+            });
+        });
+
+    }
+
+    function ducking(next:()->Void):Void {
+
+        final voice = audio().play(Banks.WORLD.VOICE);
+
+        sample(0.45, () -> mixVolume('music'), down -> {
+            check('ducking: goes down over its attack', passedBetween(down, 0.7, 0.7 * 0.35) && oneWay(down));
+
+            App.app.onceImmediate(() -> {
+                check('ducking: down while a sound plays on the other bus (${mixVolume('music')})', near(mixVolume('music'), 0.7 * 0.35));
+
+                voice.pause();
+                Timer.delay(this, 0.6, () -> {
+                    check('ducking: a paused sound does not hold it down', near(mixVolume('music'), 0.7));
+
+                    // A short sound on the other bus that commands it
+                    final step = audio().play(Banks.PLAYER.FOOTSTEP);
+                    check('a sound plays on sfx', step.state == PLAYING && step.player.bus == audio().bus('sfx'));
+                    sample(0.15, () -> mixVolume('music'), dip -> {
+                        check('ducking: any of the busses that command it', passedBetween(dip, 0.7, 0.7 * 0.35));
+                        step.stop(0);
+                        voice.resume();
+                        Timer.delay(this, 0.45, () -> {
+                        check('ducking: down again with the first bus', near(mixVolume('music'), 0.7 * 0.35));
+                        voice.stop(0);
+
+                        sample(0.7, () -> mixVolume('music'), up -> {
+                            check('ducking: goes back up over its release', passedBetween(up, 0.7, 0.7 * 0.35) && oneWay(up));
+                            check('ducking: back up', near(mixVolume('music'), 0.7));
+                            next();
+                        });
+                        });
+                    });
+                });
+            });
+        });
+
+    }
+
+    function mixerParams(next:()->Void):Void {
+
+        check('curve at the start of the parameter', near(mixVolume('voices'), 1));
+
+        audio().setParam(Params.INTENSITY, 1);
+        check('a parameter with a speed does not jump', near(audio().getParam(Params.INTENSITY), 1) && audio().param('intensity').current < 0.5);
+
+        var followed = true;
+        sample(0.75, () -> {
+            final current = audio().param('intensity').current;
+            if (!close(mixVolume('voices'), 1 - current * 0.5, 0.001)) followed = false;
+            return current;
+        }, currents -> {
+            check('the parameter moves to its value at its speed', passedBetween(currents, 0, 1) && oneWay(currents));
+            check('the bus follows the curve', followed);
+
+            App.app.onceImmediate(() -> {
+                check('the parameter arrived', near(audio().param('intensity').current, 1) && near(mixVolume('voices'), 0.5));
+
+                audio().setParam(Params.HEALTH, 0);
+                afterFrames(3, () -> {
+                    check('a curve drives a param of a filter (${cutoff()})', near(cutoff(), 400));
+                    audio().setParam(Params.HEALTH, 50);
+                    afterFrames(3, () -> {
+                        check('half way on the curve (${cutoff()})', close(cutoff(), 6200, 1));
+                        audio().setParam(Params.HEALTH, 100);
+                        audio().param('intensity').jump(0);
+                        afterFrames(3, next);
+                    });
+                });
+            });
+        });
+
+    }
+
+    function eventParams(next:()->Void):Void {
+
+        final engine = audio().play(Banks.WORLD.ENGINE);
+        check('a parameter of the event at its default: start of the curves', near(engine.player.volume, 0.2) && near(engine.player.pitch, 0.5) && near(engine.get(Params.RPM), 0));
+
+        engine.set(Params.RPM, 1);
+        final other = audio().play(Banks.WORLD.ENGINE);
+
+        final tension = audio().play(Banks.WORLD.TENSION);
+        final apart = audio().play(Banks.WORLD.TENSION);
+        check('a parameter of the mixer drives an event', near(tension.player.volume, 0));
+        apart.set(Params.INTENSITY, 0.5);
+        audio().setParam(Params.INTENSITY, 1);
+
+        Timer.delay(this, 0.7, () -> {
+            check('set on an instance: its volume and pitch follow', near(engine.player.volume, 1) && near(engine.player.pitch, 2) && near(engine.get(Params.RPM), 1));
+            check('another instance keeps its own value', near(other.player.volume, 0.2) && near(other.player.pitch, 0.5));
+            check('an event follows a parameter of the mixer (${tension.player.volume})', near(tension.player.volume, 1));
+            check('an instance that was given its own value keeps it (${apart.player.volume})', near(apart.player.volume, 0.5) && near(apart.get(Params.INTENSITY), 0.5));
+
+            engine.stop(0);
+            other.stop(0);
+            tension.stop(0);
+            apart.stop(0);
+            audio().param('intensity').jump(0);
+            next();
+        });
+
+    }
+
+    function position(next:()->Void):Void {
+
+        final screen = App.app.screen;
+        final cx = screen.width * 0.5;
+        final cy = screen.height * 0.5;
+
+        final enemy = new Quad();
+        enemy.size(10, 10);
+        enemy.anchor(0.5, 0.5);
+        enemy.pos(cx, cy);
+
+        final hero = new Quad();
+        hero.size(10, 10);
+        hero.anchor(0.5, 0.5);
+        hero.pos(cx + screen.width * 0.25, cy);
+
+        final growl = audio().play(Banks.WORLD.GROWL);
+        check('without a position: plain', near(growl.player.volume, 1) && near(growl.player.pan, 0));
+
+        growl.follow(enemy);
+        check('at the listener: full volume, centered', near(growl.player.volume, 1) && near(growl.player.pan, 0) && growl.followed == enemy);
+
+        enemy.pos(cx + screen.width * 0.25, cy);
+        Timer.delay(this, 0.1, () -> {
+            final distance = screen.width * 0.25;
+            var expected = 1 - (distance - 20) / 100;
+            if (expected < 0) expected = 0;
+            if (expected > 1) expected = 1;
+            check('to the right: pan from the side, by the amount of the event (${growl.player.pan})', close(growl.player.pan, 0.5 * 0.5));
+            check('further: volume from the distance (${growl.player.volume}, expected $expected)', close(growl.player.volume, expected));
+
+            audio().listener.follow(hero);
+            Timer.delay(this, 0.1, () -> {
+                check('the listener follows a visual: heard from there', close(growl.player.pan, 0) && close(growl.player.volume, 1));
+
+                audio().listener.pos(cx - screen.width * 0.25, cy);
+                Timer.delay(this, 0.1, () -> {
+                    check('the listener at a position: far to the right, silent (${growl.player.pan}, ${growl.player.volume})', close(growl.player.pan, 0.5) && close(growl.player.volume, 0));
+
+                    audio().listener.reset();
+                    growl.unfollow();
+                    check('not following anymore: plain again', near(growl.player.volume, 1) && near(growl.player.pan, 0) && growl.followed == null);
+
+                    growl.stop(0);
+                    enemy.destroy();
+                    hero.destroy();
+                    next();
+                });
+            });
+        });
+
+    }
+
+    function mixerReload(next:()->Void):Void {
+
+        final mixer = audio().mixer;
+        final revision = mixer.revision;
+        final paused = mixer.snapshot('paused');
+        final song = audio().play(Banks.WORLD.SONG);
+        audio().setParam(Params.HEALTH, 40);
+        paused.apply(0);
+
+        // What a changed file would bring
+        mixer.apply({
+            version: 1,
+            buses: ([
+                { name: 'master' },
+                { name: 'music', volume: 0.3, filters: ([
+                    { id: 'highpass', type: 'HighPass' },
+                    { id: 'lowpass', type: 'LowPass', params: { cutoffFrequency: 5000 } },
+                    { id: 'off', type: 'LowPass', active: false }
+                ] : Array<Dynamic>) },
+                { name: 'sfx' },
+                { name: 'voices' }
+            ] : Array<Dynamic>),
+            params: ([ { name: 'health', min: 0, max: 100, value: 100 } ] : Array<Dynamic>),
+            snapshots: ([ { name: 'paused', buses: ([ { bus: 'music', volume: 0.1 } ] : Array<Dynamic>) } ] : Array<Dynamic>)
+        });
+
+        check('reload: the revision goes up', mixer.revision == revision + 1);
+        check('reload: a snapshot keeps its identity and stays applied', mixer.snapshot('paused') == paused && paused.active && mixer.snapshots.length == 1);
+        check('reload: what the snapshot says now is heard at once', near(mixVolume('music'), 0.1));
+        check('reload: a parameter keeps its value, one that left is gone', near(audio().getParam(Params.HEALTH), 40) && audio().param('intensity') == null);
+        check('reload: a bus that left the file is gone', audio().bus('ambience') == null && mixer.busNames.length == 4);
+        check('reload: a sound keeps playing', song.state == PLAYING);
+
+        final filters = audio().bus('music').filters;
+        check('reload: filters in the order of the file, without the inactive one', filters.length == 2 && filters[0] == mixer.filter('music', 'highpass') && filters[1] == mixer.filter('music', 'lowpass'));
+        check('reload: a filter has its new params (${cutoff()})', near(cutoff(), 5000));
+        check('reload: levels', near(mixVolume('sfx'), 1) && near(mixPitch('voices'), 1));
+
+        paused.release(0);
+        song.stop(0);
+        afterFrames(3, () -> {
+            check('reload: released, the new level of the file', near(mixVolume('music'), 0.3));
+            next();
+        });
+
+    }
+
+    function mixerUnloading(next:()->Void):Void {
+
+        final mixer = audio().mixer;
+        assets().mixerAsset(Mixers.MAIN).destroy();
+
+        check('unload: the mixer is gone', audio().mixer == null && mixer.destroyed && assets().mixerAsset(Mixers.MAIN) == null);
+        check('unload: the busses it created are gone', audio().bus('voices') == null);
+        check('unload: a bus that was there before stays, plain again and without the filters of the mixer', audio().bus('sfx') != null && near(mixVolume('sfx'), 1) && audio().bus('music') != null && near(mixVolume('music'), 1) && audio().bus('music').filters.length == 0);
+        check('unload: its parameters are gone', audio().param('health') == null);
+
+        assets().bankAsset(Banks.WORLD).destroy();
+        check('unload: the second bank is gone', audio().banks.length == 1 && audio().bank('world') == null);
+
+        next();
+
+    }
+
+/// End
 
     function unloading(next:()->Void):Void {
 

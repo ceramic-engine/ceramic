@@ -1,0 +1,32 @@
+{
+    "version": 1,
+    "events": [
+        {
+            "name": "engine",
+            "loop": true,
+            "volume": 1,
+            "params": [ { "name": "rpm", "min": 0, "max": 1, "value": 0 } ],
+            "curves": [
+                { "param": "rpm", "target": "volume", "points": [[0, 0.2], [1, 1]] },
+                { "param": "rpm", "target": "pitch", "points": [[0, 0.5], [1, 2]] }
+            ],
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "tension",
+            "loop": true,
+            "volume": 1,
+            "curves": [ { "param": "intensity", "target": "volume", "points": [[0, 0], [1, 1]] } ],
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "growl",
+            "loop": true,
+            "volume": 1,
+            "position": { "pan": 0.5, "full": 20, "silent": 120 },
+            "sounds": ["sounds/tone"]
+        },
+        { "name": "voice", "bus": "voices", "loop": true, "sounds": ["sounds/tone"] },
+        { "name": "song", "bus": "music", "loop": true, "sounds": ["sounds/tone"] }
+    ]
+}

@@ -322,6 +322,62 @@ abstract class AudioFilter extends Entity {
         return 0;
     }
 
+    /**
+     * The names of the parameters of this filter, in the order of their
+     * index. Generated from the `@param` fields of the worklet.
+     */
+    public function paramNames():Array<String> {
+        return [];
+    }
+
+    /**
+     * The type of each parameter, in the same order as `paramNames()`:
+     * `Float`, `Int` or `Bool`.
+     */
+    public function paramKinds():Array<String> {
+        return [];
+    }
+
+    /**
+     * Gets the index of a parameter from its name.
+     * @return The index, or `-1` if the filter has no such parameter
+     */
+    public function paramIndex(name:String):Int {
+        final names = paramNames();
+        for (i in 0...names.length) {
+            if (names[i] == name) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Gets the value of a parameter from its name, as a number: a boolean
+     * parameter gives `1` or `0`.
+     * @return The value, or `0` if the filter has no such parameter
+     */
+    public function getParam(name:String):Float {
+        final index = paramIndex(name);
+        return index == -1 ? 0 : getFloat(index);
+    }
+
+    /**
+     * Sets the value of a parameter from its name, as a number: a boolean
+     * parameter is `true` for any value that is not `0`, an integer one
+     * takes the rounded value. Same as setting the typed field of the
+     * filter, for what only knows the name (a mixer file, a tool).
+     * @return `false` if the filter has no such parameter
+     */
+    public function setParam(name:String, value:Float):Bool {
+        final index = paramIndex(name);
+        if (index == -1) return false;
+        switch paramKinds()[index] {
+            case 'Bool': setBool(index, value != 0);
+            case 'Int': setInt(index, Math.round(value));
+            default: setFloat(index, value);
+        }
+        return true;
+    }
+
     override function destroy() {
         if (bus != null) {
             bus.removeFilter(this);

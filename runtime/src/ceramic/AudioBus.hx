@@ -141,6 +141,52 @@ class AudioBus extends Entity {
         return _players;
     }
 
+    /**
+     * What the mixer of the project adds to this bus: the level set in the
+     * mixer file, snapshots, ducking and parameter curves. Kept apart from
+     * `volume`, `pan` and `pitch`, which stay to the code of the app.
+     */
+    var mixVolume:Float = 1;
+
+    var mixPan:Float = 0;
+
+    var mixPitch:Float = 1;
+
+    /**
+     * The pan given to the sounds of this bus: its own and the one of the mixer.
+     */
+    @:allow(ceramic.SoundPlayer)
+    inline function totalPan():Float {
+        return pan + mixPan;
+    }
+
+    @:allow(ceramic.SoundPlayer)
+    inline function totalPitch():Float {
+        return pitch * mixPitch;
+    }
+
+    @:allow(ceramic.AudioMixer)
+    function setMix(volume:Float, pan:Float, pitch:Float):Void {
+
+        if (destroyed) return;
+
+        if (volume < 0) volume = 0;
+
+        if (mixVolume != volume) {
+            mixVolume = volume;
+            applyVolume();
+        }
+        if (mixPan != pan) {
+            mixPan = pan;
+            applyToPlayers(true, false, false);
+        }
+        if (mixPitch != pitch) {
+            mixPitch = pitch;
+            applyToPlayers(false, true, false);
+        }
+
+    }
+
     var _filters:Array<AudioFilter> = [];
 
     @:allow(ceramic.SoundPlayer)
@@ -287,7 +333,7 @@ class AudioBus extends Entity {
         if (destroyed) return;
         if (!audio.ready) return;
 
-        app.backend.audio.setBusVolume(index, mute ? 0.0 : volume);
+        app.backend.audio.setBusVolume(index, mute ? 0.0 : volume * mixVolume);
 
     }
 
@@ -296,7 +342,7 @@ class AudioBus extends Entity {
      */
     function backendReady():Void {
 
-        if (mute || volume != 1) {
+        if (mute || volume != 1 || mixVolume != 1) {
             applyVolume();
         }
 

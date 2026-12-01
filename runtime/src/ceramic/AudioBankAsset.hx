@@ -179,6 +179,13 @@ class AudioBankAsset extends Asset {
             load();
         }
 
+        // The sounds of the bank are not watched by themselves: the change is passed on
+        if (assets != null) {
+            for (asset in assets) {
+                @:privateAccess asset.assetFilesDidChange(newFiles, previousFiles);
+            }
+        }
+
     }
 
     override function destroy():Void {

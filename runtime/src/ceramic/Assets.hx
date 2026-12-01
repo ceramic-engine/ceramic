@@ -287,6 +287,7 @@ class Assets extends Entity {
             case 'database': addDatabase(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'fragments': addFragments(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'bank': addBank(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            case 'mixer': addMixer(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'font': addFont(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'atlas': addAtlas(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'shader': addShader(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
@@ -326,6 +327,7 @@ class Assets extends Entity {
         var databaseExtensions = ['csv'];
         var fragmentsExtensions = ['fragments'];
         var bankExtensions = ['audio'];
+        var mixerExtensions = ['mixer'];
 
         var customKindsExtensions = [];
         var customKindsAdd = [];
@@ -436,6 +438,16 @@ class Assets extends Entity {
             }
 
             if (!didAdd) {
+                for (i in 0...mixerExtensions.length) {
+                    if (mixerExtensions.unsafeGet(i) == assetExtension) {
+                        addMixer(name);
+                        didAdd = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!didAdd) {
                 for (j in 0...customKindsExtensions.length) {
                     var extensions = customKindsExtensions.unsafeGet(j);
                     for (i in 0...extensions.length) {
@@ -529,6 +541,17 @@ class Assets extends Entity {
         var realName:String = Std.isOfType(name, String) ? cast name : cast Reflect.field(name, '_id');
         if (realName.startsWith('bank:')) realName = realName.substr(5);
         addAsset(new AudioBankAsset(realName, variant, options #if ceramic_debug_entity_allocs , pos #end));
+
+    }
+
+    /**
+     * Add the audio mixer of the project (a `.mixer` file) to load.
+     * @param name The mixer name or asset id
+     */
+    public function addMixer(name:String, ?variant:String, ?options:AssetOptions #if ceramic_debug_entity_allocs , ?pos:haxe.PosInfos #end):Void {
+
+        if (name.startsWith('mixer:')) name = name.substr(6);
+        addAsset(new AudioMixerAsset(name, variant, options #if ceramic_debug_entity_allocs , pos #end));
 
     }
 
@@ -636,6 +659,14 @@ class Assets extends Entity {
      */
     public function bankAsset(name:Dynamic, ?variant:String):AudioBankAsset {
         return cast asset(name, 'bank', variant);
+    }
+
+    /**
+     * Get the asset of an audio mixer.
+     * @param name The mixer name or asset id (`Mixers.MAIN`)
+     */
+    public function mixerAsset(name:Either<String,AssetId<String>>, ?variant:String):AudioMixerAsset {
+        return cast asset(name, 'mixer', variant);
     }
 
     #if plugin_shade
@@ -1257,6 +1288,19 @@ class Assets extends Entity {
 
         final asset = bankAsset(name, variant);
         return asset != null ? asset.bank : null;
+
+    }
+
+    /**
+     * Get a loaded audio mixer.
+     * @param name The mixer name or asset id (`Mixers.MAIN`)
+     * @param variant Optional variant suffix
+     * @return The mixer, or null if not found
+     */
+    public function mixer(name:Either<String,AssetId<String>>, ?variant:String):AudioMixer {
+
+        final asset = mixerAsset(name, variant);
+        return asset != null ? asset.mixer : null;
 
     }
 
