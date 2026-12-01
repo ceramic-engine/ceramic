@@ -80,9 +80,11 @@ abstract class AudioFilter extends Entity {
     // When worklets run through the haxe runtime on the audio thread
     // (native, without the standalone audio worklets library), that thread
     // copies `params` itself and these locks keep it away from a batch of
-    // changes being written. With the standalone library, `params` is only
-    // used by the main thread, which hands a copy over: no lock is needed.
-    #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+    // changes being written. When the worklets are compiled on their own
+    // (the standalone library of native targets, Burst C# on Unity),
+    // `params` is only used by the main thread, which hands a copy over:
+    // no lock is needed.
+    #if (sys && !ceramic_standalone_audio_worklets)
     private final paramsLock = new ceramic.SpinLock();
     private final paramsAcquireLock = new ceramic.SpinLock();
     #end
@@ -127,11 +129,11 @@ abstract class AudioFilter extends Entity {
     }
 
     private function setBool(index:Int, value:Bool):Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.acquire();
         #end
         var selfAcquireParams = !paramsAcquired;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.release();
         #end
         if (selfAcquireParams) {
@@ -149,11 +151,11 @@ abstract class AudioFilter extends Entity {
     }
 
     private function setInt(index:Int, value:Int):Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.acquire();
         #end
         var selfAcquireParams = !paramsAcquired;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.release();
         #end
         if (selfAcquireParams) {
@@ -171,11 +173,11 @@ abstract class AudioFilter extends Entity {
     }
 
     private function setFloat(index:Int, value:Float):Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.acquire();
         #end
         var selfAcquireParams = !paramsAcquired;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.release();
         #end
         if (selfAcquireParams) {
@@ -202,18 +204,18 @@ abstract class AudioFilter extends Entity {
      * the audio thread waits for its end.
      */
     public function acquireParams():Void {
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsLock.acquire();
         paramsAcquireLock.acquire();
         #end
         paramsChanged = false;
         paramsAcquired = true;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.release();
         #end
     }
 
-    #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+    #if (sys && !ceramic_standalone_audio_worklets)
 
     /**
      * Audio thread: takes the lock of the params to copy them, unless a
@@ -248,12 +250,12 @@ abstract class AudioFilter extends Entity {
      */
     public function releaseParams(notifyChanges:Bool = true):Bool {
         var paramsDidChange = paramsChanged;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.acquire();
         #end
         paramsChanged = false;
         paramsAcquired = false;
-        #if (sys && !(cpp && ceramic_standalone_audio_worklets))
+        #if (sys && !ceramic_standalone_audio_worklets)
         paramsAcquireLock.release();
         paramsLock.release();
         #end

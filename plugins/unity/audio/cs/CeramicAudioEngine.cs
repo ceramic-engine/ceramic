@@ -1,0 +1,643 @@
+// The audio engine of ceramic for Unity. Unmanaged C#, compiled by Burst:
+// nothing here is an object of the garbage collector, so the audio thread
+// can run it without ever being held by a collection.
+//
+// The engine does the whole mix:
+//
+//   voices (resampling, pitch, volume, pan)
+//     -> summed per bus -> filter worklets of the bus -> volume of the bus
+//     -> summed in the master bus (0) -> worklets of master -> volume of master
+//     -> output
+//
+// Threads. The audio thread is the only one that touches the state of the
+// mix (voices, busses, chains of worklets). The main thread talks to it
+// through a ring of commands that the audio thread empties at the start of
+// each block, and hears from it through a ring of events (a voice reached
+// its end, a filter processed its first block). Each ring has one writer and
+// one reader: no lock, and neither thread ever waits for the other.
+//
+// What the main thread frees (the samples of a sound, the memory of a
+// worklet) is freed two blocks after the command that makes the audio
+// thread let go of it was sent, when no block can still be using it.
+
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Reflaxe.Burst;
+using Unity.Burst;
+
+namespace CeramicAudio
+{
+    public enum CommandType : int
+    {
+        Play = 1,
+        Stop = 2,
+        SetVolume = 3,
+        SetPan = 4,
+        SetPitch = 5,
+        SetPosition = 6,
+        SetLoop = 7,
+        Pause = 8,
+        Resume = 9,
+        BusVolume = 10,
+        AddFilter = 11,
+        RemoveFilter = 12,
+        SetParams = 13,
+    }
+
+    public enum EventType : int
+    {
+        VoiceEnded = 1,
+        FilterReady = 2,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct Command
+    {
+        public int type;
+        public int slot;
+        public int generation;
+        public int bus;
+        public int intValue;
+        public int channels;
+        public int frames;
+        public float sampleRate;
+        public float volume;
+        public float pan;
+        public float pitch;
+        public double position;
+        public void* pointer;
+        public void* pointer2;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AudioEvent
+    {
+        public int type;
+        public int id;
+        public int generation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct Voice
+    {
+        public int active;
+        public int generation;
+        public int paused;
+        public int loop;
+        public int bus;
+
+        // The samples of the sound: 32 bit floats, interleaved
+        public float* data;
+        public int frames;
+        public int channels;
+        public float sampleRate;
+
+        // Where the voice is in its sound, in frames of the sound
+        public double position;
+
+        public float volume;
+        public float pan;
+        public float pitch;
+
+        // The gains the last block ended with: a change of volume or of pan
+        // is brought in over a block
+        public float gainLeft;
+        public float gainRight;
+        public int gainsSet;
+
+        // Position in seconds, for the main thread
+        public double shadowPosition;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct FilterEntry
+    {
+        public int filterId;
+        public int announced;
+        public global::CeramicAudio.Worklets.ceramic.AudioFilterWorklet* worklet;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct Bus
+    {
+        public float volume;
+        public float appliedVolume;
+        public int filterCount;
+        public FilterEntry* filters;
+        // Set while a block is mixed: this bus has voices
+        public int hasVoices;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct Engine
+    {
+        public const int VoiceCount = 256;
+        public const int BusCount = 64;
+        public const int FiltersPerBus = 32;
+        public const int CommandCapacity = 8192;
+        public const int EventCapacity = 4096;
+        public const int MaxFrames = 4096;
+        public const int MaxChannels = 8;
+
+        public int sampleRate;
+
+        public Voice* voices;
+        public Bus* busses;
+
+        public Command* commands;
+        public int commandWrite;
+        public int commandRead;
+
+        public AudioEvent* events;
+        public int eventWrite;
+        public int eventRead;
+
+        // Planar buffers of MaxFrames * MaxChannels samples
+        public float* busBuffer;
+        public float* masterBuffer;
+
+        // Blocks mixed since the engine was created
+        public long blocks;
+        // Frames mixed since the engine was created
+        public long frames;
+        // 1 when the last block was mixed by the managed runtime: Burst did
+        // not compile the engine
+        public int ranManaged;
+    }
+
+    [BurstCompile(CompileSynchronously = true)]
+    public static unsafe class CeramicAudioEngine
+    {
+        // ------------------------------------------------------------
+        // Main thread
+
+        public static Engine* Create(int sampleRate)
+        {
+            Engine* e = (Engine*)HxMem.Alloc(sizeof(Engine));
+            e->sampleRate = sampleRate;
+            e->voices = (Voice*)HxMem.Alloc((long)sizeof(Voice) * Engine.VoiceCount);
+            e->busses = (Bus*)HxMem.Alloc((long)sizeof(Bus) * Engine.BusCount);
+            for (int i = 0; i < Engine.BusCount; i++)
+            {
+                e->busses[i].volume = 1f;
+                e->busses[i].appliedVolume = 1f;
+                e->busses[i].filters = (FilterEntry*)HxMem.Alloc((long)sizeof(FilterEntry) * Engine.FiltersPerBus);
+            }
+            e->commands = (Command*)HxMem.Alloc((long)sizeof(Command) * Engine.CommandCapacity);
+            e->events = (AudioEvent*)HxMem.Alloc((long)sizeof(AudioEvent) * Engine.EventCapacity);
+            e->busBuffer = (float*)HxMem.Alloc((long)sizeof(float) * Engine.MaxFrames * Engine.MaxChannels);
+            e->masterBuffer = (float*)HxMem.Alloc((long)sizeof(float) * Engine.MaxFrames * Engine.MaxChannels);
+            return e;
+        }
+
+        public static void Destroy(Engine* e)
+        {
+            if (e == null) return;
+            for (int i = 0; i < Engine.BusCount; i++)
+            {
+                HxMem.Free(e->busses[i].filters);
+            }
+            HxMem.Free(e->voices);
+            HxMem.Free(e->busses);
+            HxMem.Free(e->commands);
+            HxMem.Free(e->events);
+            HxMem.Free(e->busBuffer);
+            HxMem.Free(e->masterBuffer);
+            HxMem.Free(e);
+        }
+
+        /// <summary>
+        /// Main thread: hands a command to the audio thread. False when the
+        /// ring is full (the audio thread is not running).
+        /// </summary>
+        public static bool Send(Engine* e, ref Command command)
+        {
+            int write = e->commandWrite;
+            int next = (write + 1) % Engine.CommandCapacity;
+            if (next == Volatile.Read(ref e->commandRead)) return false;
+            e->commands[write] = command;
+            Volatile.Write(ref e->commandWrite, next);
+            return true;
+        }
+
+        /// <summary>
+        /// Main thread: the next event of the audio thread, if any.
+        /// </summary>
+        public static bool Poll(Engine* e, out AudioEvent result)
+        {
+            int read = e->eventRead;
+            if (read == Volatile.Read(ref e->eventWrite))
+            {
+                result = default;
+                return false;
+            }
+            result = e->events[read];
+            Volatile.Write(ref e->eventRead, (read + 1) % Engine.EventCapacity);
+            return true;
+        }
+
+        // ------------------------------------------------------------
+        // Audio thread
+
+        static void Emit(Engine* e, int type, int id, int generation)
+        {
+            int write = e->eventWrite;
+            int next = (write + 1) % Engine.EventCapacity;
+            // Full: the main thread is not reading. The event is lost
+            // rather than the audio thread held.
+            if (next == Volatile.Read(ref e->eventRead)) return;
+            e->events[write].type = type;
+            e->events[write].id = id;
+            e->events[write].generation = generation;
+            Volatile.Write(ref e->eventWrite, next);
+        }
+
+        [BurstDiscard]
+        static void MarkManaged(ref int flag)
+        {
+            flag = 1;
+        }
+
+        static void ApplyCommands(Engine* e)
+        {
+            int write = Volatile.Read(ref e->commandWrite);
+            int read = e->commandRead;
+            while (read != write)
+            {
+                Command* c = e->commands + read;
+                switch ((CommandType)c->type)
+                {
+                    case CommandType.Play:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            v->active = 1;
+                            v->generation = c->generation;
+                            v->paused = c->intValue & 1;
+                            v->loop = (c->intValue >> 1) & 1;
+                            v->bus = c->bus;
+                            v->data = (float*)c->pointer;
+                            v->frames = c->frames;
+                            v->channels = c->channels;
+                            v->sampleRate = c->sampleRate;
+                            v->volume = c->volume;
+                            v->pan = c->pan;
+                            v->pitch = c->pitch;
+                            v->position = c->position * c->sampleRate;
+                            if (v->position < 0) v->position = 0;
+                            v->gainsSet = 0;
+                            v->shadowPosition = c->position;
+                        }
+                        break;
+                    case CommandType.Stop:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->active = 0;
+                        }
+                        break;
+                    case CommandType.SetVolume:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->volume = c->volume;
+                        }
+                        break;
+                    case CommandType.SetPan:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->pan = c->pan;
+                        }
+                        break;
+                    case CommandType.SetPitch:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->pitch = c->pitch;
+                        }
+                        break;
+                    case CommandType.SetPosition:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation)
+                            {
+                                v->position = c->position * v->sampleRate;
+                                if (v->position < 0) v->position = 0;
+                                v->shadowPosition = c->position;
+                            }
+                        }
+                        break;
+                    case CommandType.SetLoop:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->loop = c->intValue;
+                        }
+                        break;
+                    case CommandType.Pause:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->paused = 1;
+                        }
+                        break;
+                    case CommandType.Resume:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation) v->paused = 0;
+                        }
+                        break;
+                    case CommandType.BusVolume:
+                        if (c->bus >= 0 && c->bus < Engine.BusCount)
+                        {
+                            e->busses[c->bus].volume = c->volume;
+                        }
+                        break;
+                    case CommandType.AddFilter:
+                        if (c->bus >= 0 && c->bus < Engine.BusCount)
+                        {
+                            Bus* b = e->busses + c->bus;
+                            if (b->filterCount < Engine.FiltersPerBus)
+                            {
+                                FilterEntry* f = b->filters + b->filterCount;
+                                f->filterId = c->intValue;
+                                f->announced = 0;
+                                f->worklet = (global::CeramicAudio.Worklets.ceramic.AudioFilterWorklet*)c->pointer;
+                                b->filterCount++;
+                            }
+                        }
+                        break;
+                    case CommandType.RemoveFilter:
+                        if (c->bus >= 0 && c->bus < Engine.BusCount)
+                        {
+                            Bus* b = e->busses + c->bus;
+                            for (int i = 0; i < b->filterCount; i++)
+                            {
+                                if (b->filters[i].filterId == c->intValue)
+                                {
+                                    for (int k = i; k < b->filterCount - 1; k++)
+                                    {
+                                        b->filters[k] = b->filters[k + 1];
+                                    }
+                                    b->filterCount--;
+                                    break;
+                                }
+                            }
+                        }
+                        break;
+                    case CommandType.SetParams:
+                        {
+                            // Every param of a filter at once: a block never
+                            // sees only some of the changes of a batch
+                            var w = (global::CeramicAudio.Worklets.ceramic.AudioFilterWorklet*)c->pointer;
+                            double* values = (double*)c->pointer2;
+                            int count = c->intValue;
+                            if (count > w->@params.length) count = w->@params.length;
+                            for (int i = 0; i < count; i++)
+                            {
+                                w->@params.ptr[i] = values[i];
+                            }
+                        }
+                        break;
+                }
+                read = (read + 1) % Engine.CommandCapacity;
+            }
+            Volatile.Write(ref e->commandRead, read);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void TargetGains(Voice* v, out float left, out float right)
+        {
+            float pan = v->pan < -1f ? -1f : (v->pan > 1f ? 1f : v->pan);
+            if (v->channels == 1)
+            {
+                // Square root law, the one Unity applies to a mono source
+                left = v->volume * (float)System.Math.Sqrt((1f - pan) * 0.5f);
+                right = v->volume * (float)System.Math.Sqrt((1f + pan) * 0.5f);
+            }
+            else
+            {
+                // A stereo sound is balanced
+                left = v->volume * (pan > 0f ? 1f - pan : 1f);
+                right = v->volume * (pan < 0f ? 1f + pan : 1f);
+            }
+        }
+
+        /// <summary>
+        /// Adds a voice to a planar buffer and moves it forward. Returns
+        /// false once the voice reached its end.
+        /// </summary>
+        static bool MixVoice(Engine* e, Voice* v, float* dest, int frames, int channels)
+        {
+            float targetLeft, targetRight;
+            TargetGains(v, out targetLeft, out targetRight);
+            if (v->gainsSet == 0)
+            {
+                v->gainLeft = targetLeft;
+                v->gainRight = targetRight;
+                v->gainsSet = 1;
+            }
+            float gainLeft = v->gainLeft;
+            float gainRight = v->gainRight;
+            float stepLeft = (targetLeft - gainLeft) / frames;
+            float stepRight = (targetRight - gainRight) / frames;
+
+            double step = (double)v->sampleRate / e->sampleRate * v->pitch;
+            if (step < 0) step = 0;
+            double position = v->position;
+            int length = v->frames;
+            float* data = v->data;
+            int sourceChannels = v->channels;
+            bool loop = v->loop != 0;
+            bool alive = true;
+
+            float* destLeft = dest;
+            float* destRight = channels > 1 ? dest + frames : null;
+
+            for (int i = 0; i < frames; i++)
+            {
+                if (position >= length)
+                {
+                    if (loop && length > 0)
+                    {
+                        position -= length * System.Math.Floor(position / length);
+                    }
+                    else
+                    {
+                        alive = false;
+                        break;
+                    }
+                }
+
+                int index = (int)position;
+                float fraction = (float)(position - index);
+                int next = index + 1;
+                if (next >= length) next = loop ? 0 : index;
+
+                float left, right;
+                if (sourceChannels == 1)
+                {
+                    float a = data[index];
+                    left = a + (data[next] - a) * fraction;
+                    right = left;
+                }
+                else
+                {
+                    float a = data[index * sourceChannels];
+                    left = a + (data[next * sourceChannels] - a) * fraction;
+                    float b = data[index * sourceChannels + 1];
+                    right = b + (data[next * sourceChannels + 1] - b) * fraction;
+                }
+
+                gainLeft += stepLeft;
+                gainRight += stepRight;
+
+                if (destRight != null)
+                {
+                    destLeft[i] += left * gainLeft;
+                    destRight[i] += right * gainRight;
+                }
+                else
+                {
+                    destLeft[i] += (left * gainLeft + right * gainRight) * 0.5f;
+                }
+
+                position += step;
+            }
+
+            v->gainLeft = targetLeft;
+            v->gainRight = targetRight;
+            v->position = position;
+            v->shadowPosition = v->sampleRate > 0 ? position / v->sampleRate : 0;
+            return alive;
+        }
+
+        static void MixBusVoices(Engine* e, int bus, float* dest, int frames, int channels)
+        {
+            for (int i = 0; i < Engine.VoiceCount; i++)
+            {
+                Voice* v = e->voices + i;
+                if (v->active == 0 || v->paused != 0 || v->bus != bus) continue;
+                if (!MixVoice(e, v, dest, frames, channels))
+                {
+                    v->active = 0;
+                    Emit(e, (int)EventType.VoiceEnded, i, v->generation);
+                }
+            }
+        }
+
+        static void RunFilters(Engine* e, Bus* b, float* buffer, int frames, int channels, double time)
+        {
+            for (int i = 0; i < b->filterCount; i++)
+            {
+                FilterEntry* f = b->filters + i;
+                global::CeramicAudio.Worklets.ceramic.AudioFilterWorklet.process__d(f->worklet, buffer, frames, channels, e->sampleRate, time);
+                if (f->announced == 0)
+                {
+                    f->announced = 1;
+                    Emit(e, (int)EventType.FilterReady, f->filterId, 0);
+                }
+            }
+        }
+
+        static void ApplyVolume(Bus* b, float* buffer, int frames, int channels)
+        {
+            float from = b->appliedVolume;
+            float to = b->volume;
+            b->appliedVolume = to;
+            if (from == 1f && to == 1f) return;
+            float step = (to - from) / frames;
+            for (int c = 0; c < channels; c++)
+            {
+                float* p = buffer + c * frames;
+                float volume = from;
+                for (int i = 0; i < frames; i++)
+                {
+                    volume += step;
+                    p[i] *= volume;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Audio thread: mixes one block into `masterBuffer` (planar,
+        /// `frames` samples per channel, at most Engine.MaxFrames).
+        /// </summary>
+        public static void MixBlock(Engine* e, int frames, int channels)
+        {
+            ApplyCommands(e);
+
+            int mixChannels = channels > 2 ? 2 : channels;
+            long count = (long)frames * channels;
+            float* master = e->masterBuffer;
+            for (long i = 0; i < count; i++) master[i] = 0f;
+
+            double time = e->sampleRate > 0 ? (double)e->frames / e->sampleRate : 0;
+
+            for (int i = 0; i < Engine.BusCount; i++) e->busses[i].hasVoices = 0;
+            for (int i = 0; i < Engine.VoiceCount; i++)
+            {
+                Voice* v = e->voices + i;
+                if (v->active != 0 && v->paused == 0 && v->bus >= 0 && v->bus < Engine.BusCount)
+                {
+                    e->busses[v->bus].hasVoices = 1;
+                }
+            }
+
+            // Every bus but master: its voices, its filters, its volume,
+            // then into master. A bus with filters is processed even when
+            // nothing plays on it: a filter may give sound of its own.
+            float* busBuffer = e->busBuffer;
+            for (int bus = 1; bus < Engine.BusCount; bus++)
+            {
+                Bus* b = e->busses + bus;
+                if (b->hasVoices == 0 && b->filterCount == 0)
+                {
+                    b->appliedVolume = b->volume;
+                    continue;
+                }
+                for (long i = 0; i < count; i++) busBuffer[i] = 0f;
+                if (b->hasVoices != 0) MixBusVoices(e, bus, busBuffer, frames, mixChannels);
+                RunFilters(e, b, busBuffer, frames, channels, time);
+                ApplyVolume(b, busBuffer, frames, channels);
+                for (long i = 0; i < count; i++) master[i] += busBuffer[i];
+            }
+
+            // Master: its own voices join what the other busses gave, then
+            // its filters and its volume apply to everything
+            Bus* masterBus = e->busses;
+            if (masterBus->hasVoices != 0) MixBusVoices(e, 0, master, frames, mixChannels);
+            RunFilters(e, masterBus, master, frames, channels, time);
+            ApplyVolume(masterBus, master, frames, channels);
+
+            e->frames += frames;
+            Volatile.Write(ref e->blocks, e->blocks + 1);
+
+            int managed = 0;
+            MarkManaged(ref managed);
+            e->ranManaged = managed;
+        }
+
+        /// <summary>
+        /// Audio thread, from managed code: mixes into an interleaved buffer.
+        /// </summary>
+        [BurstCompile(CompileSynchronously = true)]
+        public static void MixInterleaved(Engine* e, float* output, int frames, int channels)
+        {
+            if (channels > Engine.MaxChannels) channels = Engine.MaxChannels;
+            int done = 0;
+            while (done < frames)
+            {
+                int chunk = frames - done;
+                if (chunk > Engine.MaxFrames) chunk = Engine.MaxFrames;
+                MixBlock(e, chunk, channels);
+                float* master = e->masterBuffer;
+                for (int c = 0; c < channels; c++)
+                {
+                    float* source = master + c * chunk;
+                    float* target = output + (long)done * channels + c;
+                    for (int i = 0; i < chunk; i++)
+                    {
+                        target[(long)i * channels] = source[i];
+                    }
+                }
+                done += chunk;
+            }
+        }
+    }
+}

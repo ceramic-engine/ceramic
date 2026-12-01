@@ -202,6 +202,10 @@ class UnitySetup extends tools.Task {
 
             finalHxml.push('-D ceramic_pending_finish_draw');
 
+            // Audio filter worklets are compiled on their own to Burst C#
+            // (see UnityBuild): the app only keeps the main thread side
+            finalHxml.push('-D ceramic_standalone_audio_worklets');
+
             if (variant == 'tasks') {
                 finalHxml.push('--macro include("tasks", true)');
             }

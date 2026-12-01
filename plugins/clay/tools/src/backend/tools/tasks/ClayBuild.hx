@@ -439,56 +439,16 @@ class ClayBuild extends tools.Task {
                             max: Int
                         }> = audioFilters.worklets;
 
-                        final copiedFiles:Map<String,Bool> = new Map();
                         final filtersHaxePath = Path.join([outTargetPath, 'audio-filters', 'haxe']);
-                        if (FileSystem.exists(filtersHaxePath)) {
-                            Files.deleteRecursive(filtersHaxePath);
-                        }
-                        FileSystem.createDirectory(filtersHaxePath);
-                        for (ref in workletReferences) {
-                            if (!hasStandaloneFiltersToProcess) {
-                                hasStandaloneFiltersToProcess = true;
-                                if (target.name == 'web') {
-                                    print('Compile web audio worklets');
-                                }
-                                else {
-                                    print('Transpile cpp audio worklets');
-                                }
+                        workletIncludes = tools.AudioWorkletsExtract.writeWorklets(workletReferences, filtersHaxePath);
+                        if (workletIncludes.length > 0) {
+                            hasStandaloneFiltersToProcess = true;
+                            if (target.name == 'web') {
+                                print('Compile web audio worklets');
                             }
-
-                            var pack = [].concat(ref.pack ?? []);
-                            while (pack.length > 0 && pack[pack.length-1].charAt(0) != pack[pack.length-1].charAt(0).toLowerCase()) {
-                                pack.pop();
+                            else {
+                                print('Transpile cpp audio worklets');
                             }
-                            final destPath = Path.join([filtersHaxePath].concat(pack).concat([ref.name + '.hx']));
-
-                            var toInclude = ref.name;
-                            if (pack.length > 0) {
-                                toInclude = pack.join('.') + '.' + toInclude;
-                            }
-                            workletIncludes.push(toInclude);
-
-                            if (!FileSystem.exists(Path.directory(destPath))) {
-                                FileSystem.createDirectory(Path.directory(destPath));
-                            }
-
-                            var packDecl = '';
-                            if (pack.length > 0) {
-                                packDecl = 'package ' + pack.join('.') + ';' + #if windows '\r\n' #else '\n' #end;
-                            }
-
-                            File.saveContent(
-                                destPath,
-                                '$packDecl
-import ceramic.AudioFilterWorklet;
-import ceramic.AudioFilterBuffer;
-import ceramic.Float32Array;
-import ceramic.UInt8Array;
-import haxe.ds.Vector;
-
-${File.getContent(ref.filePath).substring(ref.min, ref.max)}
-                                '
-                            );
                         }
                         if (!hasStandaloneFiltersToProcess && target.name != 'web') {
                             // No worklet anymore: what was transpiled for the
@@ -499,65 +459,7 @@ ${File.getContent(ref.filePath).substring(ref.min, ref.max)}
                             }
                         }
                         if (hasStandaloneFiltersToProcess) {
-                            if (!FileSystem.exists(Path.join([filtersHaxePath, 'ceramic']))) {
-                                FileSystem.createDirectory(Path.join([filtersHaxePath, 'ceramic']));
-                            }
-                            if (!FileSystem.exists(Path.join([filtersHaxePath, 'ceramic', 'macros']))) {
-                                FileSystem.createDirectory(Path.join([filtersHaxePath, 'ceramic', 'macros']));
-                            }
-                            // The runtime files the worklets depend on
-                            for (runtimeFile in workletRuntimeFiles) {
-                                File.copy(
-                                    Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile]),
-                                    Path.join([filtersHaxePath, 'ceramic', runtimeFile])
-                                );
-                            }
-
-                            var workletIncludesStr = '';
-                            var workletResolveClassCases = '';
-                            var workletFactoryCases = '';
-                            for (toInclude in workletIncludes) {
-                                workletIncludesStr += 'import ' + toInclude + ';' + #if windows '\r\n' #else '\n' #end;
-                                workletResolveClassCases += '        case "' + toInclude + '": ' + toInclude + ';' + #if windows '\r\n' #else '\n' #end;
-                                workletFactoryCases += '        case "' + toInclude + '": new ' + toInclude + '(filterId, bus);' + #if windows '\r\n' #else '\n' #end;
-                            }
-
-                            File.saveContent(
-                                Path.join([filtersHaxePath, 'Main.hx']),
-                                '
-$workletIncludesStr
-function main() {
-    #if reflaxe
-    backend.Audio.init(createWorkletInstance);
-    #else
-    backend.Audio.init(resolveWorkletClass);
-    #end
-}
-
-#if reflaxe
-
-// Standalone C++ context: worklet instances are created through this
-// generated factory (plain constructor calls), as reflection is not
-// available there
-function createWorkletInstance(className:String, filterId:Int, bus:Int):Null<ceramic.AudioFilterWorklet> {
-    return switch className {
-$workletFactoryCases
-        case _: null;
-    }
-}
-
-#else
-
-function resolveWorkletClass(className:String):Class<ceramic.AudioFilterWorklet> {
-    return switch className {
-$workletResolveClassCases
-        case _: ceramic.AudioFilterWorklet;
-    }
-}
-
-#end
-                                '
-                            );
+                            tools.AudioWorkletsExtract.writeRuntimeAndMain(workletIncludes, filtersHaxePath, context.ceramicRuntimePath);
 
                             if (target.name == 'web') {
 
@@ -998,13 +900,7 @@ $workletResolveClassCases
      * transpiled to C++ for the standalone library) is made of, next to the
      * `backend` classes of `plugins/clay/audio`.
      */
-    static final workletRuntimeFiles:Array<String> = [
-        'AudioFilterWorklet.hx',
-        'AudioFilterBuffer.hx',
-        'Float32Array.hx',
-        'UInt8Array.hx',
-        'macros/AudioFiltersMacro.hx'
-    ];
+    static final workletRuntimeFiles:Array<String> = tools.AudioWorkletsExtract.runtimeFiles;
 
     /**
      * Generates the two files that `linc_audio_worklets.xml` compiles with

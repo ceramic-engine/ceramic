@@ -1,23 +1,19 @@
 package backend;
 
-import unityengine.AudioClip;
-
 #if !no_backend_docs
 /**
  * Unity-specific implementation of an audio resource.
- * 
- * This class wraps Unity's AudioClip along with additional metadata needed
- * for Ceramic's audio system. It maintains references to both Unity's native
- * audio format and MiniLoud's format for compatibility with different playback
- * systems (standard Unity AudioSource vs filtered MiniLoud playback).
- * 
+ *
+ * The samples of a sound are kept by the audio engine (see `CeramicAudioApi`),
+ * decoded, in memory that the garbage collector does not manage. This object
+ * only holds the id the engine gave them.
+ *
  * Audio resources are cached and reference-counted by the Audio backend to
  * avoid loading the same audio file multiple times. The path is used as the
  * cache key to identify resources.
- * 
+ *
  * @see backend.Audio Manages the lifecycle of audio resources
  * @see AudioHandleImpl Uses these resources for playback
- * @see MiniLoudAudio Alternative audio system for filtered playback
  */
 #end
 class AudioResourceImpl {
@@ -34,43 +30,23 @@ class AudioResourceImpl {
 
     #if !no_backend_docs
     /**
-     * The Unity AudioClip containing the actual audio data.
-     * This is used for standard Unity AudioSource playback.
+     * The id of the samples of this sound in the audio engine.
      */
     #end
-    public var unityResource:AudioClip;
+    public var soundId:Int;
 
     #if !no_backend_docs
     /**
-     * MiniLoud-compatible version of the audio resource.
-     * Created from the AudioClip when first needed, for buses that use filters.
-     * MiniLoud provides more advanced DSP capabilities than Unity's built-in audio.
+     * Duration of the sound in seconds.
      */
     #end
-    public var miniLoudAudioResource(get, never):MiniLoudAudio.MiniLoudAudioResource;
-    function get_miniLoudAudioResource():MiniLoudAudio.MiniLoudAudioResource {
-        // Created when a sound first plays on a bus with filters: a project
-        // that has none does not keep a second copy of its samples
-        if (_miniLoudAudioResource == null) {
-            _miniLoudAudioResource = MiniLoudUnity.AudioResourceFromAudioClip(unityResource);
-        }
-        return _miniLoudAudioResource;
-    }
+    public var duration:Float;
 
-    var _miniLoudAudioResource:MiniLoudAudio.MiniLoudAudioResource = null;
-
-    #if !no_backend_docs
-    /**
-     * Create a new audio resource wrapping a Unity AudioClip.
-     * 
-     * @param path The path or identifier for this resource
-     * @param unityResource The loaded Unity AudioClip
-     */
-    #end
-    public function new(path:String, unityResource:AudioClip) {
+    public function new(path:String, soundId:Int) {
 
         this.path = path;
-        this.unityResource = unityResource;
+        this.soundId = soundId;
+        this.duration = CeramicAudioApi.SoundDuration(soundId);
 
     }
 
