@@ -48,8 +48,23 @@ unsafe static class EngineTest
     // engine keeps such commands in a queue of its own)
     static void Send(Engine* e, ref Command c)
     {
-        while (!CeramicAudioEngine.Send(e, ref c)) Thread.Yield();
+        if (!staging)
+        {
+            while (!CeramicAudioEngine.Send(e, ref c)) Thread.Yield();
+            return;
+        }
+        // Staged, the way the facade does: the audio thread gets a batch of
+        // commands at once. When the ring is full, what is staged is handed
+        // over to make room
+        while (!CeramicAudioEngine.Stage(e, ref c))
+        {
+            CeramicAudioEngine.Publish(e);
+            Thread.Yield();
+        }
     }
+
+    // When true, commands are staged and wait for a call of Publish
+    static bool staging;
 
     static void Play(Engine* e, int slot, int generation, float* data, int frames, int channels, float volume, float pan, float pitch, double position, bool loop, int bus)
     {
@@ -270,6 +285,7 @@ unsafe static class EngineTest
         int nextFilter = 1;
         long sent = 0, endedEvents = 0, staleEnded = 0, readyEvents = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        staging = true;
 
         while (watch.Elapsed.TotalSeconds < seconds)
         {
@@ -313,12 +329,21 @@ unsafe static class EngineTest
                             int id = 0;
                             foreach (var key in live.Keys) { id = key; break; }
                             for (int bus = 0; bus < 4; bus++) RemoveFilter(e, bus, id);
-                            retired.Add((live[id], Volatile.Read(ref e->blocks)));
+                            retired.Add((live[id], long.MaxValue));
                             live.Remove(id);
                         }
                         break;
                 }
                 sent++;
+            }
+
+            // The batch goes to the audio thread at once, and what was
+            // retired in it is counted from now
+            CeramicAudioEngine.Publish(e);
+            long published = Volatile.Read(ref e->blocks);
+            for (int i = 0; i < retired.Count; i++)
+            {
+                if (retired[i].blocks == long.MaxValue) retired[i] = (retired[i].arena, published);
             }
 
             AudioEvent ev;
@@ -336,7 +361,7 @@ unsafe static class EngineTest
             long now = Volatile.Read(ref e->blocks);
             for (int i = retired.Count - 1; i >= 0; i--)
             {
-                if (now >= retired[i].blocks + 2)
+                if (retired[i].blocks != long.MaxValue && now >= retired[i].blocks + 2)
                 {
                     HxArena.Destroy((HxArena*)retired[i].arena);
                     retired.RemoveAt(i);
@@ -347,6 +372,7 @@ unsafe static class EngineTest
 
         Volatile.Write(ref running, false);
         audio.Join();
+        staging = false;
 
         Console.WriteLine("stress: " + sent + " commands, " + mixed + " blocks, " + endedEvents + " sounds over, " + staleEnded + " ends of stopped sounds, " + readyEvents + " filters ready");
         Check("stress: no bad sample", !badSample);
@@ -374,10 +400,86 @@ unsafe static class EngineTest
         CeramicAudioEngine.Destroy(e);
     }
 
+    // Commands staged together reach the audio thread together: sounds
+    // played in the same frame start in the same block
+    static void Together()
+    {
+        const int Count = 40;
+        Engine* e = CeramicAudioEngine.Create(Rate);
+        float* output = (float*)HxMem.Alloc(Frames * 2 * sizeof(float));
+        float* mono = Sine(Rate, 1, 6000, 0.5f);
+        float l, r;
+        double center = 0.5 * Math.Sqrt(0.5);
+
+        staging = true;
+        for (int i = 0; i < Count / 2; i++) Play(e, i, 1, mono, Rate, 1, 1f / Count, 0f, 1f, 0, true, 1);
+        Mix(e, output, 8, out l, out r);
+        Check("together: staged commands are not applied before they are published (" + l + ")", l == 0 && r == 0);
+        for (int i = Count / 2; i < Count; i++) Play(e, i, 1, mono, Rate, 1, 1f / Count, 0f, 1f, 0, true, 1);
+        CeramicAudioEngine.Publish(e);
+        Mix(e, output, 8, out l, out r);
+        Check("together: " + Count + " sounds published together add up in phase (" + l + ")", About(l, center) && About(r, center));
+        for (int i = 0; i < Count; i++) Voice(e, CommandType.Stop, i, 1);
+        CeramicAudioEngine.Publish(e);
+        Mix(e, output, 8, out l, out r);
+
+        // Same with an audio thread that mixes as fast as it can while the
+        // commands are staged one by one: after each block, either none of
+        // the sounds plays or all of them do
+        bool running = true;
+        long partial = 0;
+        long full = 0;
+        Thread audio = new Thread(() =>
+        {
+            float* buffer = (float*)HxMem.Alloc(Frames * 2 * sizeof(float));
+            while (Volatile.Read(ref running))
+            {
+                CeramicAudioEngine.MixInterleaved(e, buffer, Frames, 2);
+                int active = 0;
+                for (int i = 0; i < Count; i++) active += e->voices[i].active;
+                if (active == Count) full++;
+                else if (active != 0) partial++;
+            }
+            HxMem.Free(buffer);
+        });
+        audio.Start();
+        int rounds = 0;
+        for (int generation = 2; generation < 2002; generation++)
+        {
+            for (int i = 0; i < Count; i++)
+            {
+                Play(e, i, generation, mono, Rate, 1, 1f / Count, 0f, 1f, 0, true, 1);
+                Thread.SpinWait(50);
+            }
+            CeramicAudioEngine.Publish(e);
+            long from = Volatile.Read(ref e->blocks);
+            while (Volatile.Read(ref e->blocks) < from + 3) Thread.Yield();
+            for (int i = 0; i < Count; i++)
+            {
+                Voice(e, CommandType.Stop, i, generation);
+                Thread.SpinWait(50);
+            }
+            CeramicAudioEngine.Publish(e);
+            from = Volatile.Read(ref e->blocks);
+            while (Volatile.Read(ref e->blocks) < from + 3) Thread.Yield();
+            rounds++;
+        }
+        Volatile.Write(ref running, false);
+        audio.Join();
+        staging = false;
+        Check("together: over " + rounds + " rounds with an audio thread running, the sounds were seen playing (" + full + " blocks)", full >= rounds);
+        Check("together: never only a part of them (" + partial + " blocks)", partial == 0);
+
+        HxMem.Free(output);
+        HxMem.Free(mono);
+        CeramicAudioEngine.Destroy(e);
+    }
+
     static int Main(string[] args)
     {
         double seconds = args.Length > 0 ? double.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 5.0;
         Levels();
+        Together();
         Stress(seconds);
         Console.WriteLine("engine: " + checks + " checks, " + failures + " failed");
         return failures == 0 ? 0 : 1;

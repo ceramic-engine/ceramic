@@ -246,7 +246,9 @@ class Backend implements tracker.Events implements spec.Backend {
     #end
     inline function didEmitUpdate(delta:Float) {
 
-        //
+        // What the app asked of its sounds during this update reaches the
+        // audio thread at once
+        audio.flush();
 
     }
 

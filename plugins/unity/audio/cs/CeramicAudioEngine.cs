@@ -149,6 +149,9 @@ namespace CeramicAudio
         public Command* commands;
         public int commandWrite;
         public int commandRead;
+        // Where the main thread writes its next command. The audio thread
+        // does not see what is beyond commandWrite: see Publish
+        public int commandStaged;
 
         public AudioEvent* events;
         public int eventWrite;
@@ -214,16 +217,37 @@ namespace CeramicAudio
         }
 
         /// <summary>
-        /// Main thread: hands a command to the audio thread. False when the
-        /// ring is full (the audio thread is not running).
+        /// Main thread: writes a command that the audio thread will only see
+        /// after Publish. False when the queue is full.
         /// </summary>
-        public static bool Send(Engine* e, ref Command command)
+        public static bool Stage(Engine* e, ref Command command)
         {
-            int write = e->commandWrite;
+            int write = e->commandStaged;
             int next = (write + 1) % Engine.CommandCapacity;
             if (next == Volatile.Read(ref e->commandRead)) return false;
             e->commands[write] = command;
-            Volatile.Write(ref e->commandWrite, next);
+            e->commandStaged = next;
+            return true;
+        }
+
+        /// <summary>
+        /// Main thread: hands every staged command to the audio thread at
+        /// once. It applies all of them at the start of the same block, so
+        /// sounds played together start on the same sample.
+        /// </summary>
+        public static void Publish(Engine* e)
+        {
+            Volatile.Write(ref e->commandWrite, e->commandStaged);
+        }
+
+        /// <summary>
+        /// Main thread: a command handed over right away, with what was
+        /// staged before it. False when the queue is full.
+        /// </summary>
+        public static bool Send(Engine* e, ref Command command)
+        {
+            if (!Stage(e, ref command)) return false;
+            Publish(e);
             return true;
         }
 

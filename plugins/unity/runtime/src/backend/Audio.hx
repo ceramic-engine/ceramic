@@ -505,6 +505,22 @@ class Audio implements spec.Audio {
 
     #if !no_backend_docs
     /**
+     * Hands to the audio thread, all at once, what was asked of the sounds
+     * since the last time: sounds played in the same update start on the
+     * same sample.
+     */
+    #end
+    @:allow(backend.Backend)
+    function flush():Void {
+
+        if (!inited) return;
+
+        CeramicAudioApi.Flush();
+
+    }
+
+    #if !no_backend_docs
+    /**
      * Follows the sounds that are playing and the filters: tells the sounds
      * that reached their end, the filters that started processing, and
      * gives the engine the params that changed.

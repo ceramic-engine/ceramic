@@ -33,6 +33,8 @@ extern class CeramicAudioApi {
 
     static function Update():Void;
 
+    static function Flush():Void;
+
     static function PollEnded():Int;
 
     static function PollFilterReady():Int;

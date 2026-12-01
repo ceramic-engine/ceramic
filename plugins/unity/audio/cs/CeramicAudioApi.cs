@@ -51,8 +51,12 @@ namespace CeramicAudio
         static readonly Dictionary<int, FilterInfo> filters = new Dictionary<int, FilterInfo>();
         static readonly List<PendingFree> pendingFrees = new List<PendingFree>();
         static readonly Queue<Command> overflow = new Queue<Command>();
-        // Commands had to wait since the last time everything was handed over
-        static bool overflowed;
+        // Voices whose position was set by a command that the audio thread
+        // has not been given yet
+        static readonly List<int> stagedPositions = new List<int>();
+        // In pendingUntil and PendingFree.blocks: the command is not with
+        // the audio thread yet
+        const long Staged = long.MaxValue - 1;
         static readonly Queue<int> endedHandles = new Queue<int>();
         static readonly Queue<int> readyFilters = new Queue<int>();
 
@@ -69,7 +73,7 @@ namespace CeramicAudio
             filters.Clear();
             pendingFrees.Clear();
             overflow.Clear();
-            overflowed = false;
+            stagedPositions.Clear();
             endedHandles.Clear();
             readyFilters.Clear();
             for (int i = 0; i < Engine.VoiceCount; i++)
@@ -162,16 +166,59 @@ namespace CeramicAudio
         {
             if (engine == null) return;
             // Kept in order: nothing overtakes a command that is waiting
-            if (overflow.Count > 0 || !CeramicAudioEngine.Send(engine, ref command))
+            // Staged: the audio thread gets the commands of a frame all at
+            // once (see Flush)
+            if (overflow.Count > 0 || !CeramicAudioEngine.Stage(engine, ref command))
             {
                 overflow.Enqueue(command);
-                overflowed = true;
             }
         }
 
         static void FreeLater(int kind, void* pointer)
         {
-            pendingFrees.Add(new PendingFree { kind = kind, pointer = pointer, blocks = engine != null ? System.Threading.Volatile.Read(ref engine->blocks) : 0 });
+            pendingFrees.Add(new PendingFree { kind = kind, pointer = pointer, blocks = Staged });
+        }
+
+        /// <summary>
+        /// To call at the end of a frame: hands the commands of that frame to
+        /// the audio thread, all at once. It applies them at the start of the
+        /// same block: sounds played in the same frame start on the same
+        /// sample, and a sound never plays a block without the settings that
+        /// came with it.
+        /// </summary>
+        public static void Flush()
+        {
+            if (engine == null) return;
+
+            while (overflow.Count > 0)
+            {
+                Command command = overflow.Peek();
+                if (!CeramicAudioEngine.Stage(engine, ref command)) break;
+                overflow.Dequeue();
+            }
+            CeramicAudioEngine.Publish(engine);
+
+            // Commands still waiting for room: what depends on them waits too
+            if (overflow.Count > 0) return;
+
+            // Now that the audio thread has every command, count from here
+            // the blocks after which it has applied them
+            long current = System.Threading.Volatile.Read(ref engine->blocks);
+            for (int i = 0; i < pendingFrees.Count; i++)
+            {
+                PendingFree p = pendingFrees[i];
+                if (p.blocks == Staged)
+                {
+                    p.blocks = current;
+                    pendingFrees[i] = p;
+                }
+            }
+            for (int i = 0; i < stagedPositions.Count; i++)
+            {
+                int slot = stagedPositions[i];
+                if (pendingUntil[slot] == Staged) pendingUntil[slot] = current + 2;
+            }
+            stagedPositions.Clear();
         }
 
         /// <summary>
@@ -182,26 +229,8 @@ namespace CeramicAudio
         {
             if (engine == null) return;
 
-            while (overflow.Count > 0)
-            {
-                Command command = overflow.Peek();
-                if (!CeramicAudioEngine.Send(engine, ref command)) break;
-                overflow.Dequeue();
-            }
-            if (overflowed && overflow.Count == 0)
-            {
-                // What waits to be freed was counted from when its command
-                // was asked, not from when it reached the audio thread:
-                // count again from now
-                overflowed = false;
-                long current = System.Threading.Volatile.Read(ref engine->blocks);
-                for (int i = 0; i < pendingFrees.Count; i++)
-                {
-                    PendingFree p = pendingFrees[i];
-                    p.blocks = current;
-                    pendingFrees[i] = p;
-                }
-            }
+            // Whatever was asked since the last Flush
+            Flush();
 
             AudioEvent audioEvent;
             while (CeramicAudioEngine.Poll(engine, out audioEvent))
@@ -223,13 +252,13 @@ namespace CeramicAudio
             }
 
             // Freed two blocks after the audio thread was told to let go
-            if (pendingFrees.Count > 0 && overflow.Count == 0)
+            if (pendingFrees.Count > 0)
             {
                 long blocks = System.Threading.Volatile.Read(ref engine->blocks);
                 for (int i = pendingFrees.Count - 1; i >= 0; i--)
                 {
                     PendingFree p = pendingFrees[i];
-                    if (blocks >= p.blocks + 2)
+                    if (p.blocks != Staged && blocks >= p.blocks + 2)
                     {
                         if (p.kind == 1) HxArena.Destroy((HxArena*)p.pointer);
                         else HxMem.Free(p.pointer);
@@ -414,7 +443,8 @@ namespace CeramicAudio
             SendVoice(handle, CommandType.SetPosition, 0, 0, 0, position, 0);
             // What is read back until the audio thread has applied it
             pendingPosition[slot] = position;
-            pendingUntil[slot] = System.Threading.Volatile.Read(ref engine->blocks) + 1;
+            pendingUntil[slot] = Staged;
+            stagedPositions.Add(slot);
         }
 
         public static bool IsValid(int handle)
