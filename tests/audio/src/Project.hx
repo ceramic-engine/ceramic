@@ -982,6 +982,12 @@ class Project extends Entity {
         App.app.logger.info('audio: $checks checks, $failures failed');
         #if (headless && nodejs)
         js.Node.process.exit(failures == 0 ? 0 : 1);
+        #elseif unity
+        // In a built player the app ends itself (in the editor, check.sh
+        // stops it once the result is printed)
+        Timer.delay(this, 0.2, () -> {
+            untyped __cs__('if (!UnityEngine.Application.isEditor) UnityEngine.Application.Quit({0})', failures == 0 ? 0 : 1);
+        });
         #elseif (web && clay)
         // In the Electron runner (see check.sh): the result is printed, the app can go
         Timer.delay(this, 0.2, () -> {

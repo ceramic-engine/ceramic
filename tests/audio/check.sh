@@ -24,6 +24,9 @@
 #   This one does play its tones on the audio output of the machine.
 #   (`ceramic unity build unity --variant filter_host` hosts the engine in
 #   OnAudioFilterRead instead of a scriptable generator.)
+#   With CERAMIC_UNITY_PLAYER=1 as well, on a mac: a player is built and
+#   run with the same checks (CERAMIC_UNITY_PLAYER_BACKEND=il2cpp for an
+#   IL2CPP one, which needs that module of the editor).
 #
 # Usage: tests/audio/check.sh [extra ceramic options, e.g. --allow-multiple]
 #
@@ -92,6 +95,39 @@ if [ -n "${CERAMIC_UNITY_EDITOR:-}" ]; then
     if ! grep -q "checks, 0 failed" "$UNITY_LOG"; then
         echo "unity: FAILED (log: $UNITY_LOG)"
         exit 1
+    fi
+
+    # A built player (with CERAMIC_UNITY_PLAYER=1, on a mac): there the
+    # Burst code is compiled ahead of time, and the app ends itself
+    if [ -n "${CERAMIC_UNITY_PLAYER:-}" ]; then
+        echo "==> unity player"
+        PLAYER_DIR="$PWD/out/unity-player"
+        mkdir -p "$PLAYER_DIR"
+        BUILD_LOG="$(mktemp -t ceramic-audio-unity-build)"
+        "$CERAMIC_UNITY_EDITOR" -batchmode -projectPath "$UNITY_PROJECT" -executeMethod CeramicBatchMode.BuildPlayer \
+            -ceramicBuildPath "$PLAYER_DIR/audio.app" -ceramicScriptingBackend "${CERAMIC_UNITY_PLAYER_BACKEND:-mono}" -logFile "$BUILD_LOG" || {
+            grep -E "CeramicBatchMode:|error" "$BUILD_LOG" | head -20 || true
+            echo "unity player: FAILED to build (log: $BUILD_LOG)"
+            exit 1
+        }
+        PLAYER_LOG="$(mktemp -t ceramic-audio-unity-player)"
+        "$PLAYER_DIR/audio.app/Contents/MacOS/audio" -batchmode -logFile "$PLAYER_LOG" &
+        PLAYER_PID=$!
+        WAITED=0
+        while kill -0 "$PLAYER_PID" 2>/dev/null; do
+            if [ "$WAITED" -ge 180 ]; then
+                echo "unity player: timed out"
+                kill "$PLAYER_PID" 2>/dev/null || true
+                break
+            fi
+            sleep 1
+            WAITED=$((WAITED + 1))
+        done
+        grep -E "audio: |FAILED" "$PLAYER_LOG" || true
+        if ! grep -q "checks, 0 failed" "$PLAYER_LOG"; then
+            echo "unity player: FAILED (log: $PLAYER_LOG)"
+            exit 1
+        fi
     fi
 fi
 
