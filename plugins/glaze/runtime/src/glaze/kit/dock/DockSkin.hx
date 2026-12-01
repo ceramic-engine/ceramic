@@ -191,6 +191,22 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Rounds the two top corners of the tabs of every group, by `radius`
+     * pixels. 0, the default, keeps them square. Port addition (KIT-068).
+     */
+    public function setTabTopRadius(radius:Float, cx:App):Void {
+        if (radius < 0.) radius = 0.;
+        if (shared.tabTopRadius == radius) return;
+        shared.tabTopRadius = radius;
+        shared.notify(cx);
+    }
+
+    /** The radius of the top corners of the tabs (see `setTabTopRadius`). */
+    public function tabTopRadius():Float {
+        return shared.tabTopRadius;
+    }
+
+    /**
      * Marks the active tab of every group with a line of `color` at its top,
      * for an application that shows an accent of its own (the color of a
      * mode). `null`, the default, draws no line. Port addition.

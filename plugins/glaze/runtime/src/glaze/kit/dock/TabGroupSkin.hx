@@ -490,6 +490,8 @@ class TabGroupSkin extends TabGroupRendererBase {
             if (ownStyle != null) tab.selectedBackground(ownStyle.background);
             // The application's accent, as a line along the top of the active tab (KIT-039)
             tab.topAccent(shared.activeTabAccent, shared.activeTabAccentWidth);
+            // Rounded top corners, when the application asks for them (KIT-068)
+            if (shared.tabTopRadius > 0.) tab.roundedTl(px(shared.tabTopRadius)).roundedTr(px(shared.tabTopRadius));
             final area = shared.area();
             final lastActiveIx = this.lastActiveIx;
             tab.onClick((_, window, cx) -> {

@@ -1096,6 +1096,42 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockWindowsTest.testTheUserClosesAWindowAndItsPanelsComeBack` (the handler is not called, even one that would refuse), `testTheUserClosesAWindowAndItsPanelsCloseWhenTheApplicationSaysSo` (each panel asked).
 - **Upstream.** Not proposed.
 
+
+### KIT-068: Dock, tabs with rounded top corners
+
+- **What.** `DockSkin.setTabTopRadius(radius, cx)` rounds the two top corners of the tabs of every group. 0, the default, keeps them square, as in the original. `tabTopRadius()` reads it back.
+- **Why.** An application that draws its tabs as rounded ones (the Ceramic editor, from its mockups) had no way to ask for it: the radius of a tab came from the variant of its bar, and the bars of a dock have the default one.
+- **How.** The radius is a setting of the skin shared by the areas of a family (`SkinShared.tabTopRadius`, taken over by `takeSettings`). `TabGroupSkin.renderTabs` gives it to each tab as its own top corners, which win over the corners of the variant.
+- **Tests.** `KitDockAdditionsTest.testTheTabsOfADockCanHaveRoundedTopCorners`.
+
+### KIT-069: Waveform, a new component
+
+- **What.** `glaze.kit.audio.Waveform` draws the shape of a sound: one column for each slice of the part shown, from the lowest to the highest sample of the slice. It asks `peaks(columns, start, end)` for what it shows, `start` and `end` being shares of the whole sound, so that a view that zooms and scrolls only changes `range(start, end)`. `bar` and `gap` turn the columns into spaced bars (the look of a small preview), `played` tints what is before a position, `reach` leaves room above and under.
+- **Why.** An audio tool shows sounds at every size, from a row of a list to a zoomable editor. The kit had no way to draw one, and each caller painted its own quads.
+- **How.** A canvas that paints one quad for each column. The component keeps no sample: the caller owns the peaks and their cache. `Waveform.columnsIn` and `Waveform.column` give the count of columns of a width and the place of a column in a height; a silent slice keeps a line one pixel high.
+- **Tests.** `KitAudioAdditionsTest`: `testAWaveformAsksForOneSliceForEachColumn`, `testAWaveformOfBarsLeavesAGapAndTintsWhatWasPlayed`, `testASilentSliceOfAWaveformStillShowsALine`.
+
+### KIT-070: TimeRuler, a new component
+
+- **What.** `glaze.kit.audio.TimeRuler` is a ruler of time above a view that scrolls and zooms: `start` is the time at its left edge, `scale` the pixels of a second. Without a tempo it names round times (a step of 1, 2 or 5 times a power of ten, minutes as `1:05`), each step cut by small marks. With `tempo` and `beatsPerBar` it counts bars, with a small mark at each beat while the beats have room. `onSeek` tells the time under the pointer on a press and while it is dragged.
+- **Why.** The editors of a sound and of a music need the same ruler, in seconds for one and in bars for the other.
+- **How.** `TimeRuler.ticks` computes the marks (place, time, name) from the scale alone, so the names never touch: the step between two names is the smallest that leaves `spacing` pixels (64 by default). The marks are painted by a canvas, the names are elements laid out from the width of the last frame.
+- **Tests.** `KitAudioAdditionsTest`: `testARulerOfSecondsNamesRoundTimes`, `testARulerWithATempoCountsBars`, `testAPressOnARulerTellsTheTimeUnderThePointer`.
+
+### KIT-071: LevelMeter, a new component
+
+- **What.** `glaze.kit.audio.LevelMeter` shows the level of a sound that plays: a bar that follows `level`, a line at `peak`, and a light that is on while `clipped`, with `onClipClick` to put it out. Vertical by default, `horizontal(true)` lays it down. The bar is in decibels (its empty end at `floor`, -48 dB by default, so half of it is 24 dB under full scale) unless `linear(true)`; it turns to a hot color 6 dB under full scale.
+- **Why.** A mixer shows a meter on each bus. `Progress` has neither the scale, nor the held peak, nor the light.
+- **How.** The component only shows what it is given: measuring the level, holding the peak and remembering that it clipped are the caller's, which knows the clock. `LevelMeter.share` maps an amplitude to a share of the bar.
+- **Tests.** `KitAudioAdditionsTest`: `testAMeterFillsByDecibels`, `testAMeterShowsTheLevelThePeakAndTheClipLight`, `testAMeterCanLieDown`.
+
+### KIT-072: Knob, a new component
+
+- **What.** `glaze.kit.audio.Knob` is a rotary knob for a value between two bounds: an arc of 270 degrees filled up to the value, and a mark that points at it. It is turned by dragging up and down (`travel` pixels for the whole range, 150 by default, ten times as much with Shift), a double click gives back `defaultValue`, `bipolar(true)` fills the arc from the middle of the range. `onChange` at each move, `onRelease` when the pointer is released, as a `Slider`.
+- **Why.** The settings of an effect are many small values side by side: sliders take too much room, and a number alone does not show where a value is in its range. `AngleDial` (KIT-037) is for an angle, without bounds.
+- **How.** The gesture follows `AngleDial`: a drag value of its own, the value of the gesture kept apart from the value shown so that a step does not eat small moves. The arcs are stroked paths of short straight pieces.
+- **Tests.** `KitAudioAdditionsTest`: `testAKnobHasTheSizeOfItsSize`, `testAKnobIsTurnedByDraggingUpAndDown`, `testAKnobSettlesOnItsStepAndInItsRange`, `testADisabledKnobDoesNotTurn`.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

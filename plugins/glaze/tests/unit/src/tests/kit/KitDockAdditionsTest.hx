@@ -436,6 +436,34 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(0, toolbarLines(bars(false)));
     }
 
+/// KIT-068
+
+    /** How many quads have their two top corners rounded by `radius` and their bottom ones square. */
+    function roundedTops(cx:VisualTestContext, radius:Float):Int {
+        var count = 0;
+        // The radii of a painted quad are in device pixels
+        final scale:Float = cx.update((window, _) -> window.scaleFactor());
+        for (entry in quads(cx)) {
+            final q = entry.quad;
+            if (q.cornerRadiusTopLeft == radius * scale && q.cornerRadiusTopRight == radius * scale && q.cornerRadiusBottomLeft == 0. && q.cornerRadiusBottomRight == 0.) count++;
+        }
+        return count;
+    }
+
+    function testTheTabsOfADockCanHaveRoundedTopCorners() {
+        final bars = (radius:Float) -> custom((area, skin, make, window, cx) -> {
+            skin.setTabTopRadius(radius, cx);
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx), window, acx);
+            });
+        });
+        // As in the original: square tabs
+        assertEquals(0, roundedTops(bars(0.), 6.));
+        // Asked for: the tab that shows its ground has its two top corners rounded
+        DockDebugBounds.clear();
+        assertTrue(roundedTops(bars(6.), 6.) >= 1);
+    }
+
 /// KIT-061
 
     function testAMiddleClickClosesATabAndARightClickOpensItsMenu() {

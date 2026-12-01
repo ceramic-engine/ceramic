@@ -38,6 +38,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** How thick that line is, in pixels. */
     @observe var activeTabAccentWidth:Float = 2.;
 
+    /** The radius of the two top corners of a tab, in pixels. 0 for square tabs. */
+    @observe var tabTopRadius:Float = 0.;
+
     /** The close button of a tab that is not the active one shows while the pointer is over the tab only. */
     @observe var closeButtonOnHover:Bool = false;
 
@@ -92,6 +95,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         closeButtonVisible = other.closeButtonVisible;
         activeTabAccent = other.activeTabAccent;
         activeTabAccentWidth = other.activeTabAccentWidth;
+        tabTopRadius = other.tabTopRadius;
         closeButtonOnHover = other.closeButtonOnHover;
         centerTabsAlways = other.centerTabsAlways;
         unfocusedTabForeground = other.unfocusedTabForeground;
