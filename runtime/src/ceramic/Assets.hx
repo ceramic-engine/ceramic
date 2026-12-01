@@ -286,6 +286,7 @@ class Assets extends Entity {
             case 'sound': addSound(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'database': addDatabase(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'fragments': addFragments(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            case 'bank': addBank(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'font': addFont(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'atlas': addAtlas(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'shader': addShader(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
@@ -324,6 +325,7 @@ class Assets extends Entity {
         var atlasExtensions = ['atlas'];
         var databaseExtensions = ['csv'];
         var fragmentsExtensions = ['fragments'];
+        var bankExtensions = ['audio'];
 
         var customKindsExtensions = [];
         var customKindsAdd = [];
@@ -424,6 +426,16 @@ class Assets extends Entity {
             }
 
             if (!didAdd) {
+                for (i in 0...bankExtensions.length) {
+                    if (bankExtensions.unsafeGet(i) == assetExtension) {
+                        addBank(name);
+                        didAdd = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!didAdd) {
                 for (j in 0...customKindsExtensions.length) {
                     var extensions = customKindsExtensions.unsafeGet(j);
                     for (i in 0...extensions.length) {
@@ -505,6 +517,18 @@ class Assets extends Entity {
 
         if (name.startsWith('fragments:')) name = name.substr(10);
         addAsset(new FragmentsAsset(name, variant, options #if ceramic_debug_entity_allocs , pos #end));
+
+    }
+
+    /**
+     * Add a bank of audio events (a `.audio` file) to load.
+     * @param name The bank name or asset id
+     */
+    public function addBank(name:Dynamic, ?variant:String, ?options:AssetOptions #if ceramic_debug_entity_allocs , ?pos:haxe.PosInfos #end):Void {
+
+        var realName:String = Std.isOfType(name, String) ? cast name : cast Reflect.field(name, '_id');
+        if (realName.startsWith('bank:')) realName = realName.substr(5);
+        addAsset(new AudioBankAsset(realName, variant, options #if ceramic_debug_entity_allocs , pos #end));
 
     }
 
@@ -604,6 +628,14 @@ class Assets extends Entity {
 
     public function fragmentsAsset(name:Either<String,AssetId<String>>, ?variant:String):FragmentsAsset {
         return cast asset(name, 'fragments', variant);
+    }
+
+    /**
+     * Get the asset of a bank of audio events.
+     * @param name The bank name or asset id (`Banks.PLAYER`)
+     */
+    public function bankAsset(name:Dynamic, ?variant:String):AudioBankAsset {
+        return cast asset(name, 'bank', variant);
     }
 
     #if plugin_shade
@@ -1212,6 +1244,19 @@ class Assets extends Entity {
         if (asset == null) return parent != null ? parent.fragments(name, variant) : null;
 
         return asset.fragments;
+
+    }
+
+    /**
+     * Get a loaded bank of audio events.
+     * @param name The bank name or asset id (`Banks.PLAYER`)
+     * @param variant Optional variant suffix
+     * @return The bank, or null if not found
+     */
+    public function bank(name:Dynamic, ?variant:String):AudioBank {
+
+        final asset = bankAsset(name, variant);
+        return asset != null ? asset.bank : null;
 
     }
 

@@ -223,6 +223,7 @@ class Asset extends Entity implements Observable {
                 case 'atlas': ['atlas'];
                 case 'database': ['csv'];
                 case 'fragments': ['fragments'];
+                case 'bank': ['audio'];
                 default: null;
             }
         }

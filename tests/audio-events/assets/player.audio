@@ -1,0 +1,74 @@
+{
+    "version": 1,
+    "events": [
+        {
+            "name": "footstep",
+            "bus": "sfx",
+            "volume": 0.8,
+            "pick": "randomNoRepeat",
+            "avoidLast": 2,
+            "volumeRange": [0.7, 1.0],
+            "pitchRange": [0.94, 1.06],
+            "sounds": [
+                { "sound": "sounds/step_1" },
+                { "sound": "sounds/step_2" },
+                { "sound": "sounds/step_3", "weight": 2 },
+                { "sound": "sounds/step_4" }
+            ]
+        },
+        {
+            "name": "jump",
+            "bus": "sfx",
+            "cooldown": 0.5,
+            "sounds": ["sounds/jump"]
+        },
+        {
+            "name": "sequence",
+            "pick": "sequence",
+            "sounds": ["sounds/step_1", "sounds/step_2", "sounds/step_3"]
+        },
+        {
+            "name": "shuffle",
+            "pick": "shuffle",
+            "sounds": ["sounds/step_1", "sounds/step_2", "sounds/step_3", "sounds/step_4"]
+        },
+        {
+            "name": "limited",
+            "maxInstances": 2,
+            "whenFull": "oldest",
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "refusing",
+            "maxInstances": 1,
+            "whenFull": "refuse",
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "quietest",
+            "maxInstances": 2,
+            "whenFull": "quietest",
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "drone",
+            "bus": "music",
+            "volume": 0.6,
+            "loop": true,
+            "delay": 0.2,
+            "fadeIn": 0.3,
+            "fadeOut": 0.3,
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "low",
+            "priority": -1,
+            "sounds": ["sounds/tone"]
+        },
+        {
+            "name": "high",
+            "priority": 5,
+            "sounds": ["sounds/tone"]
+        }
+    ]
+}

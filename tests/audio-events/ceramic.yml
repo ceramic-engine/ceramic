@@ -1,0 +1,6 @@
+app:
+    package: ceramic.tests.audioevents
+    name: audioevents
+    displayName: audioevents
+    author: Ceramic
+    version: '1.0'

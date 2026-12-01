@@ -63,6 +63,37 @@ class Audio extends Entity {
         return _players;
     }
 
+    /**
+     * The banks of audio events that are loaded.
+     */
+    public var banks(get, never):ReadOnlyArray<AudioBank>;
+    inline function get_banks():ReadOnlyArray<AudioBank> {
+        return _banks;
+    }
+
+    /**
+     * Every instance of an audio event that is playing, paused or waiting
+     * for the delay of its event, the oldest first.
+     */
+    public var instances(get, never):ReadOnlyArray<AudioEventInstance>;
+    inline function get_instances():ReadOnlyArray<AudioEventInstance> {
+        return _instances;
+    }
+
+    /**
+     * How many sounds can play at once. When that many are playing, an
+     * audio event only starts by stopping an instance of an event whose
+     * priority is not higher than its own, the oldest of the lowest
+     * priority first. Sounds played with `sound.play()` count, but are
+     * never refused nor stopped by this limit.
+     */
+    public var maxVoices:Int = 64;
+
+    var _banks:Array<AudioBank> = [];
+
+    @:allow(ceramic.AudioEventInstance)
+    var _instances:Array<AudioEventInstance> = [];
+
     var _buses:Array<AudioBus> = [];
 
     @:allow(ceramic.SoundPlayer)
@@ -156,6 +187,114 @@ class Audio extends Entity {
 
     }
 
+    /**
+     * Gets a loaded bank of audio events from its name.
+     * @param name The name of the bank, which is the name of its asset
+     * @return The bank, or `null` if none with that name is loaded
+     */
+    public function bank(name:String):Null<AudioBank> {
+
+        for (i in 0..._banks.length) {
+            final bank = _banks[i];
+            if (bank.name == name) return bank;
+        }
+
+        return null;
+
+    }
+
+    /**
+     * Gets an audio event from the name of its bank and its own name.
+     * @return The event, or `null` if the bank is not loaded or has no
+     *         event with that name
+     */
+    public function event(bank:String, name:String):Null<AudioEvent> {
+
+        final loaded = this.bank(bank);
+        return loaded != null ? loaded.event(name) : null;
+
+    }
+
+    /**
+     * Plays an audio event.
+     *
+     * ```haxe
+     * audio.play(Banks.PLAYER.FOOTSTEP);
+     * ```
+     *
+     * @param id The event, from the constants generated for the project or
+     *           from `new AudioEventId(bank, name)`
+     * @return The instance that plays. When nothing can play (the bank is
+     *         not loaded, the event does not exist or refuses to play now),
+     *         the instance is over already: its `state` is `STOPPED`.
+     */
+    public function play(id:AudioEventId):AudioEventInstance {
+
+        final found = event(id.bank, id.name);
+
+        if (found == null) {
+            log.warning('Audio event not found: ${id.bank}/${id.name}' + (bank(id.bank) == null ? ' (bank ${id.bank} is not loaded)' : ''));
+            return @:privateAccess new AudioEventInstance(missingEvent(), null, 1, 1, 0);
+        }
+
+        return found.play();
+
+    }
+
+    var _missingEvent:AudioEvent = null;
+
+    /**
+     * The event of an instance that plays nothing because its event was not found
+     */
+    function missingEvent():AudioEvent {
+
+        if (_missingEvent == null) _missingEvent = new AudioEvent('');
+        return _missingEvent;
+
+    }
+
+    @:allow(ceramic.AudioBank)
+    function bankCreated(bank:AudioBank):Void {
+
+        final previous = this.bank(bank.name);
+        if (previous != null) {
+            log.warning('An audio bank named "${bank.name}" is loaded already: the new one takes its place');
+            _banks.remove(previous);
+        }
+        _banks.push(bank);
+
+    }
+
+    @:allow(ceramic.AudioBank)
+    function bankDestroyed(bank:AudioBank):Void {
+
+        _banks.remove(bank);
+
+    }
+
+    /**
+     * Tells whether a sound of the given priority can start, and stops an
+     * instance of an event to make room for it when `maxVoices` sounds play.
+     */
+    @:allow(ceramic.AudioEvent)
+    function makeRoomForVoice(priority:Int):Bool {
+
+        if (maxVoices <= 0 || _players.length < maxVoices) return true;
+
+        var victim:AudioEventInstance = null;
+        for (i in 0..._instances.length) {
+            final instance = _instances[i];
+            if (instance.player == null) continue;
+            if (victim == null || instance.event.priority < victim.event.priority) victim = instance;
+        }
+
+        if (victim == null || victim.event.priority > priority) return false;
+
+        victim.stop(0);
+        return true;
+
+    }
+
     @:allow(ceramic.AudioBus)
     function busDestroyed(bus:AudioBus):Void {
 
@@ -185,6 +324,12 @@ class Audio extends Entity {
         var i = _players.length - 1;
         while (i >= 0) {
             if (i < _players.length) _players[i].stop();
+            i--;
+        }
+
+        i = _banks.length - 1;
+        while (i >= 0) {
+            if (i < _banks.length) _banks[i].destroy();
             i--;
         }
 

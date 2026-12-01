@@ -54,7 +54,55 @@ class Audio implements spec.Audio {
             });
         };
 
-        done(new AudioResourceImpl());
+        final resource = new AudioResourceImpl();
+        resource.duration = wavDuration(path);
+        done(resource);
+
+    }
+
+    /**
+     * The duration of a WAV file, read from its header, so that time passes
+     * for a loaded sound as it does for one created from samples. `0` for
+     * another format, or when the file can't be read.
+     */
+    function wavDuration(path:String):Float {
+
+        #if (!ceramic_no_fs && (sys || node || nodejs || hxnodejs))
+
+        if (path == null) return 0;
+        final query = path.indexOf('?');
+        if (query != -1) path = path.substring(0, query);
+        if (!StringTools.endsWith(path.toLowerCase(), '.wav')) return 0;
+
+        if (!Path.isAbsolute(path)) {
+            path = Path.join([ceramic.App.app.settings.assetsPath, path]);
+        }
+
+        try {
+            if (!sys.FileSystem.exists(path) || sys.FileSystem.isDirectory(path)) return 0;
+            final bytes = sys.io.File.getBytes(path);
+            if (bytes.length < 44 || bytes.getString(0, 4) != 'RIFF' || bytes.getString(8, 4) != 'WAVE') return 0;
+
+            var byteRate = 0;
+            var offset = 12;
+            while (offset + 8 <= bytes.length) {
+                final id = bytes.getString(offset, 4);
+                final size = bytes.getInt32(offset + 4);
+                if (id == 'fmt ' && offset + 20 <= bytes.length) {
+                    byteRate = bytes.getInt32(offset + 16);
+                }
+                else if (id == 'data') {
+                    return byteRate > 0 ? size / byteRate : 0;
+                }
+                if (size < 0) break;
+                offset += 8 + size + (size % 2);
+            }
+        }
+        catch (e:Dynamic) {}
+
+        #end
+
+        return 0;
 
     }
 

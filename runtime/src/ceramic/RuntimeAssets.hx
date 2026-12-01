@@ -227,6 +227,7 @@ class RuntimeAssets {
             case 'atlas': ['atlas'];
             case 'database': ['csv'];
             case 'fragments': ['fragments'];
+            case 'bank': ['audio'];
             default: [];
         });
 
