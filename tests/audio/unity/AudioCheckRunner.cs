@@ -15,6 +15,7 @@ public static class AudioCheckRunner
         // Entering play mode reloads the scripts: listen again
         if (SessionState.GetBool(Key, false))
         {
+            EditorUtility.audioMasterMute = false;
             Application.logMessageReceived += OnLog;
         }
     }
@@ -22,6 +23,10 @@ public static class AudioCheckRunner
     public static void Run()
     {
         SessionState.SetBool(Key, true);
+        // The levels are read where the sound leaves the audio listener:
+        // with "Mute Audio" on, a setting the editor keeps from a session to
+        // the next, nothing gets there
+        EditorUtility.audioMasterMute = false;
         Application.logMessageReceived += OnLog;
         EditorSceneManager.OpenScene("Assets/Scenes/CeramicScene.unity");
         EditorApplication.EnterPlaymode();

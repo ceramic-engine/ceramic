@@ -11,6 +11,8 @@ import ceramic.AudioEvent;
 import ceramic.AudioEventId;
 import ceramic.AudioEventInstance;
 import ceramic.AudioBus;
+import ceramic.AudioFilter;
+import ceramic.AudioFilterTypes;
 import ceramic.AudioMixer;
 import ceramic.Entity;
 import ceramic.Float32Array;
@@ -94,7 +96,11 @@ class Project extends Entity {
             musicLayersAndPause,
             musicFinish,
             musicNearLoopEnd,
-            musicChain
+            musicChain,
+            filterTypes,
+            busLevels,
+            effectsSteady,
+            effectsTails
         ];
 
         Timer.delay(this, #if unity 240.0 #else 180.0 #end, () -> {
@@ -1578,6 +1584,326 @@ class Project extends Entity {
             }
         };
         App.app.onUpdate(this, handler);
+
+    }
+
+/// Filters, levels and effects
+
+    function filterTypes(next:()->Void):Void {
+
+        final names = AudioFilterTypes.all();
+        check('the filters that come with ceramic are registered (${names.join(',')})', names.join(',') == 'LowPass,HighPass,Equalizer,Reverb,Echo,Compressor,Limiter,Distortion,Chorus,Tremolo');
+
+        var allCreated = true;
+        var allDescribed = true;
+        for (name in names) {
+            final filter = AudioFilterTypes.create(name);
+            final params = AudioFilterTypes.params(name);
+            if (filter == null) {
+                allCreated = false;
+                continue;
+            }
+            // Every param of the filter is described, in its order, with its starting value in its range
+            final paramNames = filter.paramNames();
+            if (params == null || params.length != paramNames.length || params.length == 0) allDescribed = false;
+            else {
+                for (i in 0...params.length) {
+                    final info = params[i];
+                    if (info.name != paramNames[i] || !near(info.defaultValue, filter.getParam(info.name)) || info.defaultValue < info.min || info.defaultValue > info.max) {
+                        App.app.logger.error('param $name.${info.name}: described as ${info.defaultValue} in ${info.min} to ${info.max}, the filter has ${filter.getParam(info.name)} for ${paramNames[i]}');
+                        allDescribed = false;
+                    }
+                }
+            }
+            filter.destroy();
+        }
+        check('each one can be created from its name', allCreated && AudioFilterTypes.create('Nope') == null);
+        check('each one describes its params: range, unit, starting value', allDescribed && AudioFilterTypes.params('Nope') == null);
+        check('a unit and a kind of scale', AudioFilterTypes.params('Echo')[0].unit == 's' && AudioFilterTypes.params('LowPass')[0].exponential && AudioFilterTypes.params('Reverb')[2].unit == '');
+
+        // A filter set by the name of its params
+        final echo = AudioFilterTypes.create('Echo');
+        check('a param set by its name', echo.setParam('time', 0.2) && near(echo.getParam('time'), 0.2) && !echo.setParam('nope', 1));
+        echo.destroy();
+
+        // Filters at a given place
+        final bus = audio().createBus('order');
+        final a = AudioFilterTypes.create('Tremolo');
+        final b = AudioFilterTypes.create('Distortion');
+        final c = AudioFilterTypes.create('Limiter');
+        bus.addFilter(a);
+        bus.addFilter(b);
+        bus.addFilter(c, 0);
+        check('a filter added at a place', bus.filters.length == 3 && bus.filters[0] == c && bus.filters[1] == a && bus.filters[2] == b);
+        bus.addFilter(b, 0);
+        check('a filter moved to a place', bus.filters.length == 3 && bus.filters[0] == b && bus.filters[1] == c && bus.filters[2] == a);
+        bus.addFilter(b, 9);
+        check('a place past the end is the end', bus.filters.length == 3 && bus.filters[2] == b && bus.filters[0] == c);
+        #if headless
+        check('the backend has them in that order', App.app.backend.audio.busFilterIds[bus.index].join(',') == [c.filterId, a.filterId, b.filterId].join(','));
+        #end
+        bus.destroy();
+
+        next();
+
+    }
+
+    /** The highest and the lowest level of a bus over a time, after letting what was just asked settle */
+    function measureBus(bus:AudioBus, settle:Float, seconds:Float, done:(highest:Float, lowest:Float)->Void):Void {
+
+        Timer.delay(this, settle, () -> {
+            bus.level;
+            var highest = 0.0;
+            var lowest = 10.0;
+            var skipped = 0;
+            sample(seconds, () -> {
+                final level = bus.level;
+                if (skipped < 6) {
+                    skipped++;
+                    return level;
+                }
+                if (level > highest) highest = level;
+                if (level < lowest) lowest = level;
+                return level;
+            }, _ -> done(highest, lowest));
+        });
+
+    }
+
+    var fxTone:Sound = null;
+
+    var fxBus:AudioBus = null;
+
+    var fxPlayer:SoundPlayer = null;
+
+    /** The level of the tone alone on its bus: what the effects are compared to */
+    var fxLevel:Float = 0;
+
+    function busLevels(next:()->Void):Void {
+
+        fxTone = makeTone(4.0);
+        fxBus = audio().createBus('fx');
+        final quiet = audio().createBus('quiet');
+
+        check('a bus where nothing plays has no level', near(fxBus.level, 0));
+
+        fxPlayer = fxTone.play(0, true, 0.4, null, null, fxBus);
+
+        #if headless
+        // Nothing is mixed here: the level is the volume of what plays
+        Timer.delay(this, 0.1, () -> {
+            check('level of a bus: what plays on it (${fxBus.level}, quiet ${quiet.level}, master ${audio().master.level})', near(fxBus.level, 0.4) && near(quiet.level, 0) && near(audio().master.level, 0.4));
+            fxBus.volume = 0.5;
+            Timer.delay(this, 0.1, () -> {
+                check('level of a bus: after its volume', near(fxBus.level, 0.2) && near(audio().master.level, 0.2));
+                fxBus.volume = 1;
+                fxLevel = 0.4;
+                quiet.destroy();
+                next();
+            });
+        });
+        #else
+        measure(0.3, 0.3, (masterHigh, masterLow) -> {
+            measureBus(fxBus, 0, 0.3, (high, low) -> {
+                fxLevel = high;
+                check('level of a bus: what plays on it, the same as what leaves the master bus ($high, master $masterHigh)', high > 0.02 && close(high / masterHigh, 1, 0.08) && low > high * 0.85);
+                check('level of a bus where nothing plays (${quiet.level})', quiet.level < high * 0.01);
+                // (the first read of a level only asks the engine to keep it)
+                audio().master.level;
+
+                fxBus.volume = 0.5;
+                measureBus(fxBus, 0.2, 0.3, (high, low) -> {
+                    check('level of a bus: after its volume (${high / fxLevel})', close(high / fxLevel, 0.5, 0.06));
+                    measureBus(audio().master, 0, 0.3, (masterHigh, masterLow) -> {
+                    check('level of the master bus (${masterHigh / fxLevel})', close(masterHigh / fxLevel, 0.5, 0.06));
+                    fxBus.volume = 1;
+
+                    // A filter that halves the sound: the level is read after it
+                    final half = AudioFilterTypes.create('LowPass');
+                    half.setParam('cutoffFrequency', 18000);
+                    half.setParam('gain', 0.5);
+                    fxBus.addFilter(half);
+                    measureBus(fxBus, 0.3, 0.3, (high, low) -> {
+                        check('level of a bus: after its filters (${high / fxLevel})', close(high / fxLevel, 0.5, 0.08));
+                        half.destroy();
+                        quiet.destroy();
+                        Timer.delay(this, 0.2, next);
+                    });
+                    });
+                });
+            });
+        });
+        #end
+
+    }
+
+    /** Puts a filter on the bus of the tone, measures what leaves the master bus, takes the filter off */
+    function withEffect(type:String, params:Array<Dynamic>, seconds:Float, done:(highest:Float, lowest:Float)->Void):Void {
+
+        final filter = AudioFilterTypes.create(type);
+        var i = 0;
+        while (i < params.length) {
+            if (!filter.setParam(params[i], params[i + 1])) fail('$type has no param ${params[i]}');
+            i += 2;
+        }
+        fxBus.addFilter(filter);
+        var ready = false;
+        filter.onceReady(this, _ -> ready = true);
+        measure(0.4, seconds, (highest, lowest) -> {
+            check('$type: the filter processes the bus', ready);
+            filter.destroy();
+            Timer.delay(this, 0.15, () -> done(highest, lowest));
+        });
+
+    }
+
+    function effectsSteady(next:()->Void):Void {
+
+        if (masterLevel() < 0) {
+            // Nothing is mixed on this target
+            next();
+            return;
+        }
+
+        final r = fxLevel;
+
+        // What a filter gets is not always at the scale of the output: an
+        // engine may scale what leaves the master bus. A limiter with a
+        // known ceiling tells by how much.
+        withEffect('Limiter', ['ceiling', 0.01], 0.4, (high, low) -> {
+            final scale = high / 0.01;
+            check('the scale between what a filter gets and the output is a plain one ($scale)', scale > 0.4 && scale < 1.1);
+            // The level of the tone, as its filters get it
+            final inner = r / scale;
+
+        withEffect('Tremolo', ['rate', 2, 'depth', 1], 1.2, (high, low) -> {
+            check('Tremolo: the level goes down to silence and back (from ${low / r} to ${high / r} of the sound)', high > r * 0.9 && high < r * 1.05 && low < r * 0.35);
+
+        withEffect('Distortion', ['drive', 20, 'mix', 1, 'level', 1], 0.4, (high, low) -> {
+            final expected = scale * 20 * inner / (1 + 20 * inner);
+            check('Distortion: the peaks are pushed into the clipper ($high, expected $expected)', close(high / expected, 1, 0.08));
+
+        withEffect('Limiter', ['ceiling', inner * 0.5], 0.4, (high, low) -> {
+            check('Limiter: the sound never goes past the ceiling (${high / r} of the sound for a ceiling at half of it)', high <= r * 0.5 * 1.02 && high > r * 0.5 * 0.9);
+
+        withEffect('Compressor', ['threshold', inner * 0.25, 'ratio', 4, 'makeup', 1], 0.4, (high, low) -> {
+            // What is above the threshold is divided by the ratio
+            check('Compressor: what goes past the threshold is turned down (${high / r} of the sound, expected 0.4375)', close(high / r, 0.4375, 0.05));
+
+        withEffect('Compressor', ['threshold', inner * 0.25, 'ratio', 4, 'makeup', 2], 0.4, (high, low) -> {
+            check('Compressor: then turned up by the makeup (${high / r} of the sound, expected 0.875)', close(high / r, 0.875, 0.05));
+
+        withEffect('Equalizer', ['lowFrequency', 1000, 'low', 0.25], 0.4, (high, low) -> {
+            check('Equalizer: a low tone follows the volume of the lows (${high / r} of the sound)', high > r * 0.2 && high < r * 0.42);
+
+        withEffect('Equalizer', ['highFrequency', 2000, 'high', 0.25, 'lowFrequency', 100], 0.4, (high, low) -> {
+            check('Equalizer: and is left alone by the volume of the highs (${high / r} of the sound)', close(high / r, 1, 0.1));
+
+        withEffect('Chorus', ['rate', 2, 'depth', 0.003, 'delay', 0.015, 'mix', 1], 1.2, (high, low) -> {
+            // (how low it gets depends on how long a read of the level covers: the copy only cancels the sound for an instant)
+            check('Chorus: a copy that moves adds to the sound, more or less as it moves (from ${low / r} to ${high / r} of the sound)', high > r * 1.6 && high - low > r * 0.5);
+
+        withEffect('LowPass', ['cutoffFrequency', 60], 0.4, (high, low) -> {
+            check('LowPass: still cuts what is above it (${high / r} of the sound)', high < r * 0.2);
+
+        withEffect('HighPass', ['cutoffFrequency', 6000], 0.4, (high, low) -> {
+            check('HighPass: still cuts what is under it (${high / r} of the sound)', high < r * 0.2);
+            next();
+
+        }); }); }); }); }); }); }); }); }); }); });
+
+    }
+
+    /** A short sound, then what is heard after it is over */
+    function burst(seconds:Float, done:(levels:Array<Float>, times:Array<Float>)->Void):Void {
+
+        final short = makeTone(0.1);
+        final times:Array<Float> = [];
+        var elapsed = 0.0;
+        short.play(0, false, 0.4, null, null, fxBus);
+        var handler:Float->Void = null;
+        final levels:Array<Float> = [];
+        handler = delta -> {
+            elapsed += delta;
+            levels.push(masterLevel());
+            times.push(elapsed);
+            if (elapsed >= seconds) {
+                App.app.offUpdate(handler);
+                short.destroy();
+                done(levels, times);
+            }
+        };
+        App.app.onUpdate(this, handler);
+
+    }
+
+    /** The highest level read between two times */
+    function highestBetween(levels:Array<Float>, times:Array<Float>, from:Float, to:Float):Float {
+
+        var highest = 0.0;
+        for (i in 0...levels.length) {
+            if (times[i] >= from && times[i] <= to && levels[i] > highest) highest = levels[i];
+        }
+        return highest;
+
+    }
+
+    function effectsTails(next:()->Void):Void {
+
+        if (masterLevel() < 0) {
+            next();
+            return;
+        }
+
+        fxPlayer.stop();
+        final r = fxLevel;
+
+        Timer.delay(this, 0.3, () -> {
+
+            // Without any filter: a short sound, then nothing
+            burst(0.8, (levels, times) -> {
+                check('a short sound alone: heard (${highestBetween(levels, times, 0, 0.3) / r}), then nothing (${highestBetween(levels, times, 0.45, 0.8) / r})', highestBetween(levels, times, 0, 0.3) > r * 0.8 && highestBetween(levels, times, 0.45, 0.8) < r * 0.02);
+
+                final echo = AudioFilterTypes.create('Echo');
+                echo.setParam('time', 0.5);
+                echo.setParam('feedback', 0);
+                echo.setParam('mix', 1);
+                fxBus.addFilter(echo);
+                Timer.delay(this, 0.3, () -> {
+                    burst(1.5, (levels, times) -> {
+                        check('Echo: the sound comes back after its time (${highestBetween(levels, times, 0.5, 0.85) / r} of the sound)', highestBetween(levels, times, 0.5, 0.85) > r * 0.8);
+                        check('Echo: once, without feedback (${highestBetween(levels, times, 1.05, 1.5) / r})', highestBetween(levels, times, 1.05, 1.5) < r * 0.02);
+
+                        echo.setParam('feedback', 0.5);
+                        Timer.delay(this, 0.2, () -> {
+                            burst(1.5, (levels, times) -> {
+                                final second = highestBetween(levels, times, 1.05, 1.4) / r;
+                                check('Echo: again and lower, with feedback ($second of the sound, expected 0.5)', close(second, 0.5, 0.12));
+                                echo.destroy();
+
+                                final reverb = AudioFilterTypes.create('Reverb');
+                                reverb.setParam('roomSize', 0.9);
+                                reverb.setParam('damping', 0.2);
+                                reverb.setParam('mix', 1);
+                                fxBus.addFilter(reverb);
+                                Timer.delay(this, 1.2, () -> {
+                                    burst(1.2, (levels, times) -> {
+                                        final early = highestBetween(levels, times, 0.35, 0.6) / r;
+                                        final late = highestBetween(levels, times, 0.9, 1.2) / r;
+                                        check('Reverb: the sound lasts after it is over ($early of the sound)', early > 0.03);
+                                        check('Reverb: and fades ($late later)', late < early && late > 0);
+                                        reverb.destroy();
+                                        fxBus.destroy();
+                                        fxTone.destroy();
+                                        next();
+                                    });
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
 
     }
 

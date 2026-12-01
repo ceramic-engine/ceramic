@@ -71,6 +71,10 @@ void audio_worklets_process_bus(int bus, float* buffer, unsigned int samples,
  * around). Can be called from any thread. */
 unsigned int audio_worklets_bus_blocks(int bus);
 
+/* The highest level that left the filters of a bus since this was last
+ * called, before the volume of the bus. Can be called from any thread. */
+float audio_worklets_bus_peak(int bus);
+
 /* Number of worklets currently attached to a bus (statistics, for tests). */
 int audio_worklets_live_worklets(void);
 

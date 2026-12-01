@@ -150,6 +150,11 @@ namespace CeramicAudio
         // A fade of the volume that is running
         public float fadeTarget;
         public int fadeFrames;
+        // The highest level that left the bus, after its filters and its
+        // volume, since the main thread last read it (see Api.BusPeak)
+        public float peak;
+        public int peakRead;
+        public int peakSeen;
         public int filterCount;
         public FilterEntry* filters;
         // Set while a block is mixed: this bus has voices
@@ -204,6 +209,9 @@ namespace CeramicAudio
         public float masterPeak;
         public int masterPeakRead;
         public int masterPeakSeen;
+        // Set once the main thread asked for the level of a bus: until
+        // then the levels of the busses are not computed
+        public int metering;
     }
 
     [BurstCompile(CompileSynchronously = true)]
@@ -709,6 +717,21 @@ namespace CeramicAudio
             b->fadeFrames -= n;
         }
 
+        static void Meter(Bus* b, float* buffer, long count)
+        {
+            // The main thread read the peak: it starts over
+            int peakRead = Volatile.Read(ref b->peakRead);
+            float peak = peakRead != b->peakSeen ? 0f : b->peak;
+            b->peakSeen = peakRead;
+            for (long i = 0; i < count; i++)
+            {
+                float sample = buffer[i];
+                if (sample < 0f) sample = -sample;
+                if (sample > peak) peak = sample;
+            }
+            b->peak = peak;
+        }
+
         static void ApplyVolume(Bus* b, float* buffer, int frames, int channels)
         {
             float from = b->appliedVolume;
@@ -764,12 +787,19 @@ namespace CeramicAudio
                 if (b->hasVoices == 0 && b->filterCount == 0)
                 {
                     b->appliedVolume = b->volume;
+                    // Silent: a peak that was read starts over
+                    if (b->peakSeen != Volatile.Read(ref b->peakRead))
+                    {
+                        b->peakSeen = b->peakRead;
+                        b->peak = 0f;
+                    }
                     continue;
                 }
                 for (long i = 0; i < count; i++) busBuffer[i] = 0f;
                 if (b->hasVoices != 0) MixBusVoices(e, bus, busBuffer, frames, mixChannels);
                 RunFilters(e, b, busBuffer, frames, channels, time);
                 ApplyVolume(b, busBuffer, frames, channels);
+                if (e->metering != 0) Meter(b, busBuffer, count);
                 for (long i = 0; i < count; i++) master[i] += busBuffer[i];
             }
 

@@ -385,6 +385,26 @@ namespace CeramicAudio
         }
 
         /// <summary>
+        /// The highest level of a bus since this was last called for it,
+        /// after its filters and its volume. The engine starts to compute
+        /// the levels of the busses the first time this is called.
+        /// </summary>
+        public static float BusPeak(int bus)
+        {
+            if (engine == null || bus < 0 || bus >= Engine.BusCount) return 0f;
+            if (bus == 0) return MasterPeak();
+            if (engine->metering == 0)
+            {
+                System.Threading.Volatile.Write(ref engine->metering, 1);
+                return 0f;
+            }
+            Bus* b = engine->busses + bus;
+            float peak = b->peak;
+            System.Threading.Volatile.Write(ref b->peakRead, b->peakRead + 1);
+            return peak;
+        }
+
+        /// <summary>
         /// The time of the engine, in seconds: how much sound it produced.
         /// It moves forward by one audio block at a time.
         /// </summary>

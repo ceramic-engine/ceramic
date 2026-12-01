@@ -358,6 +358,13 @@ class Audio implements spec.Audio {
 
     public function endBatch():Void {}
 
+    public function getBusLevel(bus:Int):Float {
+
+        init();
+        return CeramicAudioApi.BusPeak(bus);
+
+    }
+
     public function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void {
 
         final h:AudioHandleImpl = handle;

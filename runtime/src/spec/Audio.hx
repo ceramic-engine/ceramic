@@ -283,6 +283,15 @@ interface Audio {
     function setBusVolume(bus:Int, volume:Float):Void;
 
     /**
+     * Gets the level of a bus: the highest sample of what left it lately,
+     * after its filters and its volume. `0` is silence, `1` is full scale,
+     * more is a bus that clips. Meant to be read once per frame, to show a
+     * meter or to follow how loud a bus is.
+     * @param bus The audio bus number (0 for the master bus)
+     */
+    function getBusLevel(bus:Int):Float;
+
+    /**
      * Releases what the backend holds for a bus that is not used anymore.
      * Its filters were removed and its sounds stopped before this is called.
      * Never called for the master bus.

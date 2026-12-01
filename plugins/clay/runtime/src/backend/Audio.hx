@@ -786,6 +786,31 @@ class Audio implements spec.Audio {
     }
 
     /**
+     * Gets the level of a bus, after its filters and its volume.
+     * @param bus The audio bus number (0 for the master bus)
+     */
+    public function getBusLevel(bus:Int):Float {
+
+        if (!Clay.app.audio.active) return 0;
+
+        #if (cpp && ceramic_standalone_audio_worklets)
+        // A bus with filters: read where they end. The master bus is read
+        // where it leaves the engine, which is after its filters already.
+        if (bus != 0) {
+            final filters = filterIdsByBus[bus];
+            if (filters != null && filters.length > 0) {
+                // Asked to the engine too, so that it knows the bus is watched
+                Clay.app.audio.busLevel(bus);
+                return AudioWorklets.busPeak(bus) * Clay.app.audio.getBusVolume(bus) * Clay.app.audio.busLevelScale();
+            }
+        }
+        #end
+
+        return Clay.app.audio.busLevel(bus);
+
+    }
+
+    /**
      * Releases a bus that is not used anymore.
      * @param bus The audio bus number
      */
@@ -798,6 +823,17 @@ class Audio implements spec.Audio {
         if (activeBusFilters[bus] == true) {
             // The bus got its filter function, which stays in place for the
             // next bus that gets this number: only its volume is reset
+            Clay.app.audio.setBusVolume(bus, 1.0);
+            return;
+        }
+        #end
+
+        #if web
+        if (filterIdsByBus[bus] != null) {
+            // A filter was asked for this bus and what processes its
+            // filters is still being set up: it will be attached to this
+            // bus, and it is only asked for once for a bus number. The bus
+            // is kept for the next one that gets this number, as above.
             Clay.app.audio.setBusVolume(bus, 1.0);
             return;
         }

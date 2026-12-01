@@ -306,6 +306,27 @@ class Audio implements spec.Audio {
 
     }
 
+    /**
+     * Nothing is mixed on this backend: the level of a bus is the highest
+     * volume of the sounds that play on it, times the volume of the bus.
+     * For the master bus, the highest of every bus, times its own volume.
+     */
+    public function getBusLevel(bus:Int):Float {
+
+        var level = 0.0;
+        for (i in 0...playing.length) {
+            final handle = playing[i];
+            if (handle.paused || handle.stopped) continue;
+            if (handle.startTime >= 0 && handle.startTime > time) continue;
+            if (bus != 0 && handle.bus != bus) continue;
+            var value = handle.volume;
+            if (bus == 0 && handle.bus != 0 && handle.bus < busVolumes.length) value *= busVolumes[handle.bus];
+            if (value > level) level = value;
+        }
+        return level * (bus < busVolumes.length ? busVolumes[bus] : 1.0);
+
+    }
+
     public function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void {
 
         if (handle == null) return;

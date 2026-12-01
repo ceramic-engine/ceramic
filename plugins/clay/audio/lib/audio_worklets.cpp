@@ -144,6 +144,10 @@ namespace {
         // Written by the audio thread, read by the control thread
         std::atomic<unsigned int> blockSeq;
 
+        // The highest level that left the filters of the bus since the
+        // control thread last read it
+        std::atomic<float> peak;
+
         // Written by the thread the audio engine creates and destroys its
         // filter instances on, read by the control thread
         std::atomic<int> instanceReady;
@@ -408,8 +412,23 @@ void audio_worklets_process_bus(int bus, float* buffer, unsigned int samples,
         }
     }
 
+    // What leaves the filters of the bus: its level, for who shows it
+    float peak = state.peak.load(std::memory_order_relaxed);
+    const unsigned int count = samples * channels;
+    for (unsigned int i = 0; i < count; i++) {
+        float value = buffer[i];
+        if (value < 0) value = -value;
+        if (value > peak) peak = value;
+    }
+    state.peak.store(peak, std::memory_order_relaxed);
+
     // Even: this thread holds nothing of the bus anymore
     state.blockSeq.fetch_add(1);
+}
+
+float audio_worklets_bus_peak(int bus) {
+    if (!validBus(bus)) return 0;
+    return g_buses[bus].peak.exchange(0);
 }
 
 unsigned int audio_worklets_bus_blocks(int bus) {

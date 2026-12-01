@@ -124,6 +124,29 @@ class AudioBus extends Entity {
     }
 
     /**
+     * The level of this bus: the highest sample of what left it lately,
+     * after its filters and its volume. `0` is silence, `1` full scale,
+     * more is a bus that clips. It is read from the audio engine once per
+     * frame, whoever asks: a meter and a mixer rule get the same value.
+     */
+    public var level(get, never):Float;
+    function get_level():Float {
+        if (destroyed || !audio.ready) return 0;
+        // The time of the app moves once, at the very start of a frame:
+        // whatever runs during that frame gets the same value
+        final now = Timer.now;
+        if (levelTime != now) {
+            levelTime = now;
+            levelValue = app.backend.audio.getBusLevel(index);
+        }
+        return levelValue;
+    }
+
+    var levelTime:Float = -1;
+
+    var levelValue:Float = 0;
+
+    /**
      * The filters of this bus, in the order they process the sound.
      */
     public var filters(get, never):ReadOnlyArray<AudioFilter>;
@@ -205,13 +228,35 @@ class AudioBus extends Entity {
     }
 
     /**
-     * Adds a filter at the end of the filters of this bus.
-     * A filter that is on another bus is moved to this one.
+     * Adds a filter to this bus: at the end of its filters, or at the
+     * given place among them. A filter that is on another bus is moved to
+     * this one, and a filter that is on this bus already is moved to the
+     * given place.
      * @param filter The filter to add
+     * @param place Where the filter goes: `0` is the first one to process
+     *              the sound. At the end when not given.
      */
-    public function addFilter(filter:AudioFilter):Void {
+    public function addFilter(filter:AudioFilter, ?place:Int):Void {
 
         if (destroyed) return;
+
+        if (place != null) {
+            // The audio engine only adds a filter at the end of a bus: the
+            // ones that come after the new one are taken off and put back
+            var at:Int = place;
+            if (filter.bus == this) {
+                if (_filters.indexOf(filter) == at) return;
+                removeFilter(filter);
+            }
+            if (at < 0) at = 0;
+            if (at < _filters.length) {
+                final after = _filters.slice(at);
+                for (i in 0...after.length) removeFilter(after[i]);
+                addFilter(filter);
+                for (i in 0...after.length) addFilter(after[i]);
+                return;
+            }
+        }
 
         if (filter.bus != null) {
             if (filter.bus == this) return;

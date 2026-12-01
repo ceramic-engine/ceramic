@@ -61,6 +61,8 @@ extern class CeramicAudioApi {
 
     static function MasterPeak():Single;
 
+    static function BusPeak(bus:Int):Single;
+
     static function PlayAt(sound:Int, volume:Single, pan:Single, pitch:Single, position:Float, loop:Bool, bus:Int, time:Float):Int;
 
     static function SetLoopRegion(handle:Int, start:Float, end:Float):Void;

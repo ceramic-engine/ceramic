@@ -71,6 +71,13 @@ extern class AudioWorklets {
     static function busBlocks(bus:Int):cpp.UInt32;
 
     /**
+     * The highest level that left the filters of a bus since this was last
+     * called, before the volume of the bus.
+     */
+    @:native('audio_worklets_bus_peak')
+    static function busPeak(bus:Int):cpp.Float32;
+
+    /**
      * Number of worklets currently attached to a bus (statistics, for tests).
      */
     @:native('audio_worklets_live_worklets')

@@ -47,6 +47,11 @@ unsigned int audio_worklets_bus_blocks(int bus) {
     return 0;
 }
 
+float audio_worklets_bus_peak(int bus) {
+    (void)bus;
+    return 0;
+}
+
 int audio_worklets_live_worklets(void) {
     return 0;
 }

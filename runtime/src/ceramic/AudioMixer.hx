@@ -145,7 +145,7 @@ class AudioMixer extends Entity implements Observable {
      *     "version": 1,
      *     "buses": [
      *         { "name": "master", "filters": [ { "id": "limit", "type": "LowPass", "params": { "cutoffFrequency": 18000 } } ] },
-     *         { "name": "music", "volume": 0.7, "duck": { "by": ["voices", "sfx"], "to": 0.35, "attack": 0.1, "release": 0.6 } },
+     *         { "name": "music", "volume": 0.7, "duck": { "by": ["voices", "sfx"], "to": 0.35, "attack": 0.1, "release": 0.6, "threshold": 0.05 } },
      *         { "name": "sfx" },
      *         { "name": "voices" }
      *     ],
@@ -234,6 +234,7 @@ class AudioMixer extends Entity implements Observable {
                     if (Std.isOfType(by[j], String)) entry.duckBy.push(by[j]);
                 }
                 entry.duckTo = floatOf(duck, 'to', 1);
+                entry.duckThreshold = floatOf(duck, 'threshold', 0);
                 entry.duckAttack = floatOf(duck, 'attack', 0);
                 entry.duckRelease = floatOf(duck, 'release', 0);
             }
@@ -527,6 +528,14 @@ class AudioMixer extends Entity implements Observable {
                 for (j in 0...entry.duckBy.length) {
                     final by = audio.bus(entry.duckBy[j]);
                     if (by == null || by == bus) continue;
+                    if (entry.duckThreshold > 0) {
+                        // By what is really heard on the bus, not by a sound being there
+                        if (by.level >= entry.duckThreshold) {
+                            playing = true;
+                            break;
+                        }
+                        continue;
+                    }
                     final players = by.players;
                     for (k in 0...players.length) {
                         if (players[k].state == PLAYING) {
@@ -738,6 +747,9 @@ private class AudioMixerBus {
     public var duckAttack:Float = 0;
 
     public var duckRelease:Float = 0;
+
+    /** The level of a bus that commands the ducking from which it starts. 0: as soon as a sound plays on it */
+    public var duckThreshold:Float = 0;
 
     /** Where the ducking is now: 1 when nothing lowers the bus */
     public var duckGain:Float = 1;
