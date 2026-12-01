@@ -66,12 +66,18 @@ class Project extends Entity {
             unloading
         ];
 
-        Timer.delay(this, 60.0, () -> {
+        Timer.delay(this, #if unity 120.0 #else 60.0 #end, () -> {
             fail('timed out');
             finish();
         });
 
+        #if unity
+        // The first frames of the editor are long ones: a delay could be
+        // over before a sound started in the same frame got to play
+        Timer.delay(this, 1.0, runNext);
+        #else
         runNext();
+        #end
 
     }
 

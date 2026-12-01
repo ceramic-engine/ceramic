@@ -77,4 +77,36 @@ if [ "$(uname -s)" = Darwin ]; then
     fi
 fi
 
+# unity (only when CERAMIC_UNITY_EDITOR is the path of a Unity editor
+# executable): exported, then played in that editor run in batch mode, with
+# the audio output of the editor muted
+if [ -n "${CERAMIC_UNITY_EDITOR:-}" ]; then
+    echo "==> unity"
+    ceramic unity build unity --setup --assets "$@"
+
+    UNITY_PROJECT="$PWD/project/unity/audioevents"
+    mkdir -p "$UNITY_PROJECT/Assets/Editor"
+    cp unity/AudioEventsCheckRunner.cs "$UNITY_PROJECT/Assets/Editor/"
+
+    UNITY_LOG="$(mktemp -t ceramic-audio-events-unity)"
+    "$CERAMIC_UNITY_EDITOR" -batchmode -projectPath "$UNITY_PROJECT" -executeMethod AudioEventsCheckRunner.Run -logFile "$UNITY_LOG" &
+    UNITY_PID=$!
+    WAITED=0
+    while kill -0 "$UNITY_PID" 2>/dev/null; do
+        # The first run imports the whole project, which takes minutes
+        if [ "$WAITED" -ge 900 ]; then
+            echo "unity: timed out"
+            kill "$UNITY_PID" 2>/dev/null || true
+            break
+        fi
+        sleep 1
+        WAITED=$((WAITED + 1))
+    done
+    grep -E "audio events: |FAILED|error CS" "$UNITY_LOG" || true
+    if ! grep -q "checks, 0 failed" "$UNITY_LOG"; then
+        echo "unity: FAILED (log: $UNITY_LOG)"
+        exit 1
+    fi
+fi
+
 echo "audio events: all good"
