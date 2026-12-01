@@ -258,22 +258,152 @@ class Audio implements spec.Audio {
     var ended:Array<AudioHandleImpl> = [];
 
     /**
+     * The audio clock: nothing is heard on this backend, so it is the time
+     * of the app since the backend started.
+     */
+    public var time(default, null):Float = 0;
+
+    /**
+     * How many batches are open (see `beginBatch()`).
+     */
+    public var batchDepth(default, null):Int = 0;
+
+    var busFades:Array<{to:Float, left:Float}> = [];
+
+    /**
+     * Time passes here as the app tells it, so the calls that ask for
+     * precise timing are followed as they are specified.
+     */
+    inline public function supportsPreciseTiming():Bool {
+
+        return true;
+
+    }
+
+    public function getTime():Float {
+
+        return time;
+
+    }
+
+    public function beginBatch():Void {
+
+        batchDepth++;
+
+    }
+
+    public function endBatch():Void {
+
+        if (batchDepth > 0) batchDepth--;
+
+    }
+
+    public function playAt(audio:AudioResource, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool, bus:Int, time:Float):AudioHandle {
+
+        final handle:AudioHandleImpl = play(audio, volume, pan, pitch, position, loop, bus);
+        if (time > this.time) handle.startTime = time;
+        return handle;
+
+    }
+
+    public function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void {
+
+        if (handle == null) return;
+        (handle:AudioHandleImpl).loopStart = start > 0 ? start : 0;
+        (handle:AudioHandleImpl).loopEnd = end > 0 ? end : 0;
+
+    }
+
+    public function setEndPosition(handle:AudioHandle, position:Float):Void {
+
+        if (handle == null) return;
+        (handle:AudioHandleImpl).endPosition = position > 0 ? position : 0;
+
+    }
+
+    public function fadeVolume(handle:AudioHandle, volume:Float, duration:Float):Void {
+
+        if (handle == null) return;
+        if (duration <= 0) {
+            (handle:AudioHandleImpl).volume = volume;
+            (handle:AudioHandleImpl).fadeLeft = 0;
+        }
+        else {
+            (handle:AudioHandleImpl).fadeTo = volume;
+            (handle:AudioHandleImpl).fadeLeft = duration;
+        }
+
+    }
+
+    public function fadeBusVolume(bus:Int, volume:Float, duration:Float):Void {
+
+        while (busVolumes.length <= bus) busVolumes.push(1.0);
+        while (busFades.length <= bus) busFades.push(null);
+        if (duration <= 0) {
+            busVolumes[bus] = volume;
+            busFades[bus] = null;
+        }
+        else {
+            busFades[bus] = { to: volume, left: duration };
+        }
+
+    }
+
+    /**
      * Advances the sounds that are playing.
      * @param delta Time elapsed since the last update in seconds
      */
     @:allow(backend.Backend)
     function update(delta:Float):Void {
 
+        final previousTime = time;
+        time += delta;
+
+        for (i in 0...busFades.length) {
+            final fade = busFades[i];
+            if (fade == null || fade.left <= 0) continue;
+            final step = delta < fade.left ? delta : fade.left;
+            busVolumes[i] += (fade.to - busVolumes[i]) * (step / fade.left);
+            fade.left -= step;
+        }
+
         for (i in 0...playing.length) {
             final handle = playing[i];
             if (handle.paused) continue;
-            handle.position += delta * handle.pitch;
-            if (handle.position >= handle.duration) {
-                if (handle.loop && handle.duration > 0) {
-                    while (handle.position >= handle.duration) handle.position -= handle.duration;
+
+            // A scheduled sound only moves from its start time on
+            var elapsed = delta;
+            if (handle.startTime >= 0) {
+                if (handle.startTime >= time) continue;
+                if (handle.startTime > previousTime) elapsed = time - handle.startTime;
+                handle.startTime = -1;
+            }
+
+            if (handle.fadeLeft > 0) {
+                final step = elapsed < handle.fadeLeft ? elapsed : handle.fadeLeft;
+                handle.volume += (handle.fadeTo - handle.volume) * (step / handle.fadeLeft);
+                handle.fadeLeft -= step;
+            }
+
+            final loopEnd = handle.loopEnd > 0 && handle.loopEnd < handle.duration ? handle.loopEnd : handle.duration;
+            final looping = handle.loop && loopEnd > handle.loopStart;
+
+            // As the engines do: a sound ends at its end position, unless its
+            // loop takes it back before. A sound that is past the end of its
+            // loop plays on before it goes back.
+            final end = handle.endPosition > 0 && handle.endPosition < handle.duration && handle.position < handle.endPosition ? handle.endPosition : handle.duration;
+            final wraps = looping && handle.position < loopEnd && loopEnd <= end;
+            final limit = wraps ? loopEnd : end;
+            handle.position += elapsed * handle.pitch;
+
+            if (handle.position >= limit) {
+                if (wraps || (looping && limit >= handle.duration)) {
+                    final length = loopEnd - handle.loopStart;
+                    handle.position = handle.loopStart + (handle.position - limit) % length;
+                    handle.wraps++;
                 }
-                else if (!handle.loop) {
-                    handle.position = handle.duration;
+                else {
+                    handle.position = limit;
                     ended.push(handle);
                 }
             }
@@ -355,6 +485,7 @@ class Audio implements spec.Audio {
     public function setVolume(handle:AudioHandle, volume:Float):Void {
 
         (handle:AudioHandleImpl).volume = volume;
+        (handle:AudioHandleImpl).fadeLeft = 0;
 
     }
 
@@ -467,6 +598,7 @@ class Audio implements spec.Audio {
 
         while (busVolumes.length <= bus) busVolumes.push(1.0);
         busVolumes[bus] = volume;
+        if (bus < busFades.length) busFades[bus] = null;
 
     }
 

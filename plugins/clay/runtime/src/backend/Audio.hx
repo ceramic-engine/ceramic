@@ -433,6 +433,10 @@ class Audio implements spec.Audio {
             pan = 0;
         }
 
+        // The sound and its settings reach the audio engine together: no
+        // block is mixed with the sound at another pan, pitch or position
+        Clay.app.audio.beginBatch();
+
         var handle:AudioHandle = null;
         if (loop) {
             handle = Clay.app.audio.loop(audioResource, volume, false, bus);
@@ -441,13 +445,18 @@ class Audio implements spec.Audio {
             handle = Clay.app.audio.play(audioResource, volume, false, bus);
         }
 
-        if (handle == null || (handle:Int) == -1) return null;
+        if (handle == null || (handle:Int) == -1) {
+            Clay.app.audio.endBatch();
+            return null;
+        }
 
         if (pan != 0) {
             Clay.app.audio.pan(handle, pan);
         }
         if (pitch != 1) Clay.app.audio.pitch(handle, pitch);
         if (position != 0) Clay.app.audio.position(handle, position);
+
+        Clay.app.audio.endBatch();
 
         return handle;
 
@@ -652,6 +661,100 @@ class Audio implements spec.Audio {
     }
 
     var complete:(handle:AudioHandle)->Void = null;
+
+    /**
+     * Sounds started in a batch start together, `playAt()` starts a sound
+     * at a time of the audio clock and loop regions are followed to the
+     * sample: by the audio engine on native, by Web Audio on the web.
+     */
+    inline public function supportsPreciseTiming():Bool {
+
+        return true;
+
+    }
+
+    public function getTime():Float {
+
+        if (!Clay.app.audio.active) return 0;
+
+        return Clay.app.audio.time();
+
+    }
+
+    public function beginBatch():Void {
+
+        if (!Clay.app.audio.enabled) return;
+
+        Clay.app.audio.beginBatch();
+
+    }
+
+    public function endBatch():Void {
+
+        if (!Clay.app.audio.enabled) return;
+
+        Clay.app.audio.endBatch();
+
+    }
+
+    public function playAt(audio:AudioResource, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool, bus:Int, time:Float):AudioHandle {
+
+        if (!Clay.app.audio.active) {
+            if (!Clay.app.audio.enabled) logAudioDisabled('play', 'play');
+            return null;
+        }
+
+        var audioResource:clay.audio.AudioSource = audio;
+
+        // These options are ignored on streamed sounds
+        if (audioResource.data.isStream) {
+            position = 0;
+            pitch = 1;
+            pan = 0;
+        }
+
+        var handle:AudioHandle = Clay.app.audio.playScheduled(audioResource, volume, pan, pitch, position, loop, bus, time);
+
+        if (handle == null || (handle:Int) == -1) return null;
+
+        return handle;
+
+    }
+
+    public function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void {
+
+        if (!Clay.app.audio.enabled) return;
+        if (handle == null || (handle:Int) == -1) return;
+
+        Clay.app.audio.setLoopRegion(handle, start, end);
+
+    }
+
+    public function setEndPosition(handle:AudioHandle, position:Float):Void {
+
+        if (!Clay.app.audio.enabled) return;
+        if (handle == null || (handle:Int) == -1) return;
+
+        Clay.app.audio.setEndPosition(handle, position);
+
+    }
+
+    public function fadeVolume(handle:AudioHandle, volume:Float, duration:Float):Void {
+
+        if (!Clay.app.audio.enabled) return;
+        if (handle == null || (handle:Int) == -1) return;
+
+        Clay.app.audio.fadeVolume(handle, volume, duration);
+
+    }
+
+    public function fadeBusVolume(bus:Int, volume:Float, duration:Float):Void {
+
+        if (!Clay.app.audio.enabled) return;
+
+        Clay.app.audio.fadeBusVolume(bus, volume, duration);
+
+    }
 
     /**
      * Clay tells that a sound reached its end. A looping sound tells it each

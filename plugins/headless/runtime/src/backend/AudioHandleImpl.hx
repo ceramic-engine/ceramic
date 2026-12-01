@@ -71,5 +71,25 @@ class AudioHandleImpl {
     /** Duration of the sound in seconds */
     public var duration:Float = 0;
 
+    /** Start of the loop, in seconds */
+    public var loopStart:Float = 0;
+
+    /** End of the loop, in seconds. 0: the end of the sound */
+    public var loopEnd:Float = 0;
+
+    /** Where the sound ends, in seconds. 0: its own end */
+    public var endPosition:Float = 0;
+
+    /** How many times the sound went back to the start of its loop */
+    public var wraps:Int = 0;
+
+    /** The time of the audio clock the sound starts at, when it was scheduled */
+    public var startTime:Float = -1;
+
+    /** A fade of the volume that is running: where it goes and how long it still takes */
+    public var fadeTo:Float = 0;
+
+    public var fadeLeft:Float = 0;
+
     public function new() {}
 }

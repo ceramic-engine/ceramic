@@ -193,6 +193,87 @@ interface Audio {
     function bindComplete(complete:(handle:AudioHandle)->Void):Void;
 
     /**
+     * Whether this backend keeps time to the sample: sounds started in a
+     * batch start together, `playAt()` starts a sound at a time of the
+     * audio clock, and a loop region is followed without a gap.
+     *
+     * When it does not, these calls still work, but a sound starts when its
+     * call reaches the audio engine: sounds meant to be heard as one can be
+     * a few milliseconds apart.
+     */
+    function supportsPreciseTiming():Bool;
+
+    /**
+     * The time of the audio clock, in seconds: what the `time` of `playAt()`
+     * refers to. It moves forward as the audio engine produces sound, by
+     * steps of one audio block.
+     */
+    function getTime():Float;
+
+    /**
+     * Starts a batch: what is asked until `endBatch()` (sounds played,
+     * paused, resumed, their volume, pan, pitch or position changed) is
+     * heard from the same instant on, and the sounds played in the batch
+     * start together. Batches can be nested. Keep a batch short.
+     */
+    function beginBatch():Void;
+
+    /**
+     * Ends a batch started with `beginBatch()`.
+     */
+    function endBatch():Void;
+
+    /**
+     * Same as `play()`, for a sound that starts at a given time of the
+     * audio clock (see `getTime()`). A time that is past, or negative,
+     * starts the sound as soon as possible.
+     * @param time When the sound starts, in seconds of the audio clock
+     * @return An AudioHandle for controlling the playing sound
+     */
+    function playAt(audio:AudioResource, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool, bus:Int, time:Float):AudioHandle;
+
+    /**
+     * Sets the part of a sound it loops on: when the sound loops and reaches
+     * `end`, it goes on from `start`, without a gap. A sound that is past
+     * `end` plays to its own end first. When the sound does not loop (or
+     * stops looping), it plays on to its own end.
+     * Has no effect on a streamed sound.
+     * @param handle The audio handle to modify
+     * @param start Start of the loop, in seconds from the start of the sound
+     * @param end End of the loop, in seconds. `0` or less is the end of the sound
+     */
+    function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void;
+
+    /**
+     * Makes a sound end when it reaches a position, instead of its own end.
+     * A sound that loops on a part that ends before that position keeps
+     * looping. Has no effect on a streamed sound.
+     * @param handle The audio handle to modify
+     * @param position Where the sound ends, in seconds from its start. `0`
+     *                 or less is the end of the sound
+     */
+    function setEndPosition(handle:AudioHandle, position:Float):Void;
+
+    /**
+     * Brings the volume of an audio handle to a value over a duration. The
+     * audio engine does it, so the fade is smooth whatever the frame rate.
+     * Setting the volume replaces a fade that is running.
+     * @param handle The audio handle to modify
+     * @param volume The volume to reach
+     * @param duration The duration of the fade, in seconds
+     */
+    function fadeVolume(handle:AudioHandle, volume:Float, duration:Float):Void;
+
+    /**
+     * Brings the volume of a bus to a value over a duration, as
+     * `fadeVolume()` does for a sound.
+     * @param bus The audio bus number (0 for the master bus)
+     * @param volume The volume to reach
+     * @param duration The duration of the fade, in seconds
+     */
+    function fadeBusVolume(bus:Int, volume:Float, duration:Float):Void;
+
+    /**
      * Sets the volume of a bus, applied after the filters of that bus.
      * Bus 0 is the master bus: every other bus plays into it, so its volume
      * and its filters apply to everything that is heard.

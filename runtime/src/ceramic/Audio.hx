@@ -268,6 +268,71 @@ class Audio extends Entity {
     }
 
     /**
+     * Whether the audio engine of this target keeps time to the sample:
+     * sounds started in a batch start together, a sound can start at a
+     * time of the audio clock, and a loop region is followed without a gap.
+     */
+    public var preciseTiming(get, never):Bool;
+    function get_preciseTiming():Bool {
+        return ready && app.backend.audio.supportsPreciseTiming();
+    }
+
+    /**
+     * The time of the audio clock, in seconds: what `sound.playAt()` refers
+     * to. It moves forward as sound is produced, by steps of one audio
+     * block, so it is not the time of the app.
+     */
+    public var time(get, never):Float;
+    function get_time():Float {
+        return ready ? app.backend.audio.getTime() : 0;
+    }
+
+    /**
+     * Runs a function as a batch: the sounds it plays start together, on
+     * the same sample, and what it changes on sounds that are playing is
+     * heard from the same instant on.
+     *
+     * ```haxe
+     * audio.batch(() -> {
+     *     drums.play(0, true);
+     *     bass.play(0, true);
+     * });
+     * ```
+     *
+     * Keep what the function does short: on some targets the audio engine
+     * waits for the end of the batch.
+     */
+    public function batch(run:()->Void):Void {
+
+        beginBatch();
+        try {
+            run();
+        }
+        catch (e:Dynamic) {
+            endBatch();
+            throw e;
+        }
+        endBatch();
+
+    }
+
+    /**
+     * Starts a batch (see `batch()`). Every `beginBatch()` needs its
+     * `endBatch()`. Batches can be nested.
+     */
+    public function beginBatch():Void {
+
+        if (ready) app.backend.audio.beginBatch();
+
+    }
+
+    public function endBatch():Void {
+
+        if (ready) app.backend.audio.endBatch();
+
+    }
+
+    /**
      * Gets a parameter from its name.
      * @return The parameter, or `null` if it was neither declared by the
      *         mixer nor set

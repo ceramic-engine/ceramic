@@ -368,6 +368,39 @@ namespace CeramicAudio
         /// </summary>
         public static int Play(int sound, float volume, float pan, float pitch, double position, bool loop, int bus)
         {
+            return PlayAt(sound, volume, pan, pitch, position, loop, bus, 0);
+        }
+
+        /// <summary>
+        /// The highest level of the master bus since this was last called,
+        /// after its filters and its volume: what leaves the engine. Read
+        /// here, it does not depend on what the audio output does with it.
+        /// </summary>
+        public static float MasterPeak()
+        {
+            if (engine == null) return 0f;
+            float peak = engine->masterPeak;
+            System.Threading.Volatile.Write(ref engine->masterPeakRead, engine->masterPeakRead + 1);
+            return peak;
+        }
+
+        /// <summary>
+        /// The time of the engine, in seconds: how much sound it produced.
+        /// It moves forward by one audio block at a time.
+        /// </summary>
+        public static double Time()
+        {
+            if (engine == null || engine->sampleRate <= 0) return 0;
+            return (double)System.Threading.Volatile.Read(ref engine->frames) / engine->sampleRate;
+        }
+
+        /// <summary>
+        /// Plays a sound that starts at the given time of the engine (see
+        /// Time), to the sample. A time that is past, or 0, starts it with
+        /// the next block.
+        /// </summary>
+        public static int PlayAt(int sound, float volume, float pan, float pitch, double position, bool loop, int bus, double time)
+        {
             if (engine == null || !ValidSound(sound) || freeSlots.Count == 0) return -1;
             if (bus < 0 || bus >= Engine.BusCount) bus = 0;
             SoundData data = sounds[sound];
@@ -396,6 +429,7 @@ namespace CeramicAudio
                 pan = pan,
                 pitch = pitch,
                 position = position,
+                position2 = time,
                 pointer = data.data
             };
             Send(ref command);
@@ -435,6 +469,45 @@ namespace CeramicAudio
         public static void SetPan(int handle, float pan) { SendVoice(handle, CommandType.SetPan, 0, pan, 0, 0, 0); }
         public static void SetPitch(int handle, float pitch) { SendVoice(handle, CommandType.SetPitch, 0, 0, pitch, 0, 0); }
         public static void SetLoop(int handle, bool loop) { SendVoice(handle, CommandType.SetLoop, 0, 0, 0, 0, loop ? 1 : 0); }
+
+        /// <summary>
+        /// The part of its sound a voice loops on, in seconds. An end of 0
+        /// or less is the end of the sound.
+        /// </summary>
+        public static void SetLoopRegion(int handle, double start, double end)
+        {
+            int slot, generation;
+            if (!Valid(handle, out slot, out generation)) return;
+            Command command = new Command
+            {
+                type = (int)CommandType.SetLoopRegion,
+                slot = slot,
+                generation = generation,
+                position = start,
+                position2 = end
+            };
+            Send(ref command);
+        }
+
+        /// <summary>Where a voice ends, in seconds. 0 or less is the end of its sound.</summary>
+        public static void SetEndPosition(int handle, double position)
+        {
+            SendVoice(handle, CommandType.SetEnd, 0, 0, 0, position, 0);
+        }
+
+        /// <summary>Brings the volume of a voice to a value over a duration, in the engine.</summary>
+        public static void FadeVolume(int handle, float volume, double duration)
+        {
+            SendVoice(handle, CommandType.FadeVolume, volume, 0, 0, duration, 0);
+        }
+
+        /// <summary>Brings the volume of a bus to a value over a duration, in the engine.</summary>
+        public static void FadeBusVolume(int bus, float volume, double duration)
+        {
+            if (bus < 0 || bus >= Engine.BusCount) return;
+            Command command = new Command { type = (int)CommandType.BusFade, bus = bus, volume = volume, position = duration };
+            Send(ref command);
+        }
 
         public static void SetPosition(int handle, double position)
         {

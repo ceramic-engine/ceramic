@@ -215,4 +215,36 @@ class Sound extends Entity {
 
     }
 
+    /**
+     * Play the sound from a given time of the audio clock (see
+     * `audio.time`), to the sample on the targets that keep time that way
+     * (see `audio.preciseTiming`). This is how a sound is made to start
+     * exactly when another one reaches a bar, for instance.
+     *
+     * ```haxe
+     * // Half a second from now
+     * var player = sound.playAt(audio.time + 0.5);
+     * ```
+     *
+     * @param time When the sound starts, in seconds of the audio clock. A
+     *             time that is past starts it as soon as possible.
+     * @param position Start position in seconds (0 = beginning)
+     * @param loop Whether to loop the sound continuously
+     * @param volume Volume override (0-1, null = use default)
+     * @param pan Pan override (-1 to 1, null = use default)
+     * @param pitch Pitch override (1 = normal, null = use default)
+     * @param bus Bus to play on (null = use sound's default bus)
+     * @return A SoundPlayer instance to control this specific playback
+     */
+    public function playAt(time:Float, position:Float = 0, loop:Bool = false, ?volume:Float, ?pan:Float, ?pitch:Float, ?bus:AudioBus):SoundPlayer {
+
+        if (volume == null) volume = this.volume;
+        if (pan == null) pan = this.pan;
+        if (pitch == null) pitch = this.pitch;
+        if (bus == null || bus.destroyed) bus = this.bus;
+
+        return new SoundPlayer(this, bus, volume, pan, pitch, position, loop, time >= 0 ? time : 0);
+
+    }
+
 }

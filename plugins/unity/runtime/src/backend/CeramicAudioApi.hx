@@ -57,6 +57,20 @@ extern class CeramicAudioApi {
 
     static function Play(sound:Int, volume:Single, pan:Single, pitch:Single, position:Float, loop:Bool, bus:Int):Int;
 
+    static function Time():Float;
+
+    static function MasterPeak():Single;
+
+    static function PlayAt(sound:Int, volume:Single, pan:Single, pitch:Single, position:Float, loop:Bool, bus:Int, time:Float):Int;
+
+    static function SetLoopRegion(handle:Int, start:Float, end:Float):Void;
+
+    static function SetEndPosition(handle:Int, position:Float):Void;
+
+    static function FadeVolume(handle:Int, volume:Single, duration:Float):Void;
+
+    static function FadeBusVolume(bus:Int, volume:Single, duration:Float):Void;
+
     static function Stop(handle:Int):Void;
 
     static function Pause(handle:Int):Void;

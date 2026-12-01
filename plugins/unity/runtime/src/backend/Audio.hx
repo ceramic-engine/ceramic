@@ -328,6 +328,67 @@ class Audio implements spec.Audio {
     #end
     public function play(audio:AudioResource, volume:Float = 0.5, pan:Float = 0, pitch:Float = 1, position:Float = 0, loop:Bool = false, bus:Int = 0):AudioHandle {
 
+        return playAt(audio, volume, pan, pitch, position, loop, bus, 0);
+
+    }
+
+    /**
+     * What is asked during a frame reaches the audio thread at once, at the
+     * end of that frame: sounds played in the same frame start on the same
+     * sample, a scheduled sound starts on the sample of its time, and a
+     * loop region is followed by the engine.
+     */
+    inline public function supportsPreciseTiming():Bool {
+
+        return true;
+
+    }
+
+    public function getTime():Float {
+
+        init();
+        return CeramicAudioApi.Time();
+
+    }
+
+    /**
+     * Nothing to do: a frame is a batch already.
+     */
+    public function beginBatch():Void {}
+
+    public function endBatch():Void {}
+
+    public function setLoopRegion(handle:AudioHandle, start:Float, end:Float):Void {
+
+        final h:AudioHandleImpl = handle;
+        if (!h.stopped) CeramicAudioApi.SetLoopRegion(h.id, start, end);
+
+    }
+
+    public function setEndPosition(handle:AudioHandle, position:Float):Void {
+
+        final h:AudioHandleImpl = handle;
+        if (!h.stopped) CeramicAudioApi.SetEndPosition(h.id, position);
+
+    }
+
+    public function fadeVolume(handle:AudioHandle, volume:Float, duration:Float):Void {
+
+        final h:AudioHandleImpl = handle;
+        h.volume = volume;
+        if (!h.stopped) CeramicAudioApi.FadeVolume(h.id, volume, duration);
+
+    }
+
+    public function fadeBusVolume(bus:Int, volume:Float, duration:Float):Void {
+
+        init();
+        CeramicAudioApi.FadeBusVolume(bus, volume, duration);
+
+    }
+
+    public function playAt(audio:AudioResource, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool, bus:Int, time:Float):AudioHandle {
+
         init();
 
         final resource:AudioResourceImpl = audio;
@@ -338,7 +399,7 @@ class Audio implements spec.Audio {
         handle.loop = loop;
         handle.position = position;
 
-        handle.id = CeramicAudioApi.Play(resource.soundId, volume, pan, pitch, position, loop, bus);
+        handle.id = CeramicAudioApi.PlayAt(resource.soundId, volume, pan, pitch, position, loop, bus, time > 0 ? time : 0);
         if (handle.id < 0) {
             // Every voice of the engine is taken: nothing is heard, and the
             // sound is reported over at the next update

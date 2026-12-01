@@ -44,6 +44,10 @@ namespace CeramicAudio
         AddFilter = 11,
         RemoveFilter = 12,
         SetParams = 13,
+        SetLoopRegion = 14,
+        SetEnd = 15,
+        FadeVolume = 16,
+        BusFade = 17,
     }
 
     public enum EventType : int
@@ -67,6 +71,8 @@ namespace CeramicAudio
         public float pan;
         public float pitch;
         public double position;
+        // A second time: the end of a loop, when a sound starts
+        public double position2;
         public void* pointer;
         public void* pointer2;
     }
@@ -109,6 +115,23 @@ namespace CeramicAudio
 
         // Position in seconds, for the main thread
         public double shadowPosition;
+
+        // The part of the sound the voice loops on, in frames of the sound.
+        // loopEnd 0: the end of the sound
+        public double loopStart;
+        public double loopEnd;
+        // Where the voice ends, in frames of the sound. 0: the end of the sound
+        public double end;
+        // How many times the voice went back to the start of its loop
+        public int wraps;
+
+        // The frame of the engine a scheduled voice starts at. 0: right away
+        public long startFrame;
+
+        // A fade of the volume that is running: where it goes, and how many
+        // frames of the engine it still takes
+        public float fadeTarget;
+        public int fadeFrames;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -124,6 +147,9 @@ namespace CeramicAudio
     {
         public float volume;
         public float appliedVolume;
+        // A fade of the volume that is running
+        public float fadeTarget;
+        public int fadeFrames;
         public int filterCount;
         public FilterEntry* filters;
         // Set while a block is mixed: this bus has voices
@@ -173,6 +199,11 @@ namespace CeramicAudio
         // there, whatever held the audio thread
         public long lastBlockTicks;
         public long maxGapTicks;
+        // The highest level of the master bus, after its filters and its
+        // volume, since the main thread last read it (see Api.MasterPeak)
+        public float masterPeak;
+        public int masterPeakRead;
+        public int masterPeakSeen;
     }
 
     [BurstCompile(CompileSynchronously = true)]
@@ -317,6 +348,67 @@ namespace CeramicAudio
                             if (v->position < 0) v->position = 0;
                             v->gainsSet = 0;
                             v->shadowPosition = c->position;
+                            v->loopStart = 0;
+                            v->loopEnd = 0;
+                            v->end = 0;
+                            v->wraps = 0;
+                            v->fadeFrames = 0;
+                            v->startFrame = c->position2 > 0 ? (long)(c->position2 * e->sampleRate + 0.5) : 0;
+                        }
+                        break;
+                    case CommandType.SetLoopRegion:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation)
+                            {
+                                v->loopStart = c->position > 0 ? System.Math.Floor(c->position * v->sampleRate + 0.5) : 0;
+                                v->loopEnd = c->position2 > 0 ? System.Math.Floor(c->position2 * v->sampleRate + 0.5) : 0;
+                            }
+                        }
+                        break;
+                    case CommandType.SetEnd:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation)
+                            {
+                                v->end = c->position > 0 ? System.Math.Floor(c->position * v->sampleRate + 0.5) : 0;
+                            }
+                        }
+                        break;
+                    case CommandType.FadeVolume:
+                        {
+                            Voice* v = e->voices + c->slot;
+                            if (v->generation == c->generation)
+                            {
+                                int fadeFrames = (int)(c->position * e->sampleRate);
+                                if (fadeFrames <= 0)
+                                {
+                                    v->volume = c->volume;
+                                    v->fadeFrames = 0;
+                                }
+                                else
+                                {
+                                    v->fadeTarget = c->volume;
+                                    v->fadeFrames = fadeFrames;
+                                }
+                            }
+                        }
+                        break;
+                    case CommandType.BusFade:
+                        if (c->bus >= 0 && c->bus < Engine.BusCount)
+                        {
+                            Bus* b = e->busses + c->bus;
+                            int fadeFrames = (int)(c->position * e->sampleRate);
+                            if (fadeFrames <= 0)
+                            {
+                                b->volume = c->volume;
+                                b->fadeFrames = 0;
+                            }
+                            else
+                            {
+                                b->fadeTarget = c->volume;
+                                b->fadeFrames = fadeFrames;
+                            }
                         }
                         break;
                     case CommandType.Stop:
@@ -328,7 +420,11 @@ namespace CeramicAudio
                     case CommandType.SetVolume:
                         {
                             Voice* v = e->voices + c->slot;
-                            if (v->generation == c->generation) v->volume = c->volume;
+                            if (v->generation == c->generation)
+                            {
+                                v->volume = c->volume;
+                                v->fadeFrames = 0;
+                            }
                         }
                         break;
                     case CommandType.SetPan:
@@ -376,6 +472,7 @@ namespace CeramicAudio
                         if (c->bus >= 0 && c->bus < Engine.BusCount)
                         {
                             e->busses[c->bus].volume = c->volume;
+                            e->busses[c->bus].fadeFrames = 0;
                         }
                         break;
                     case CommandType.AddFilter:
@@ -454,6 +551,24 @@ namespace CeramicAudio
         /// </summary>
         static bool MixVoice(Engine* e, Voice* v, float* dest, int frames, int channels)
         {
+            // A scheduled voice gives nothing before its frame, then starts on it
+            int first = 0;
+            if (v->startFrame > 0)
+            {
+                long wait = v->startFrame - e->frames;
+                if (wait >= frames) return true;
+                if (wait > 0) first = (int)wait;
+                v->startFrame = 0;
+            }
+            int played = frames - first;
+
+            if (v->fadeFrames > 0)
+            {
+                int n = played < v->fadeFrames ? played : v->fadeFrames;
+                v->volume += (v->fadeTarget - v->volume) * n / v->fadeFrames;
+                v->fadeFrames -= n;
+            }
+
             float targetLeft, targetRight;
             TargetGains(v, out targetLeft, out targetRight);
             if (v->gainsSet == 0)
@@ -464,8 +579,8 @@ namespace CeramicAudio
             }
             float gainLeft = v->gainLeft;
             float gainRight = v->gainRight;
-            float stepLeft = (targetLeft - gainLeft) / frames;
-            float stepRight = (targetRight - gainRight) / frames;
+            float stepLeft = (targetLeft - gainLeft) / played;
+            float stepRight = (targetRight - gainRight) / played;
 
             double step = (double)v->sampleRate / e->sampleRate * v->pitch;
             if (step < 0) step = 0;
@@ -473,19 +588,39 @@ namespace CeramicAudio
             int length = v->frames;
             float* data = v->data;
             int sourceChannels = v->channels;
-            bool loop = v->loop != 0;
             bool alive = true;
+
+            // The part the voice loops on, and where it ends for good
+            double loopStart = v->loopStart;
+            double loopEnd = (v->loopEnd > 0 && v->loopEnd < length) ? v->loopEnd : length;
+            bool looping = v->loop != 0 && length > 0 && loopEnd > loopStart;
+            // A voice ends at its end position unless its loop takes it back
+            // before. A voice that is past the end of its loop plays on to
+            // the end of the sound before it goes back.
+            double end = (v->end > 0 && v->end < length && position < v->end) ? v->end : length;
+            bool wraps = looping && position < loopEnd && loopEnd <= end;
+            double limit = wraps ? loopEnd : end;
 
             float* destLeft = dest;
             float* destRight = channels > 1 ? dest + frames : null;
 
-            for (int i = 0; i < frames; i++)
+            for (int i = first; i < frames; i++)
             {
-                if (position >= length)
+                if (position >= limit)
                 {
-                    if (loop && length > 0)
+                    if (wraps || (looping && limit >= length))
                     {
-                        position -= length * System.Math.Floor(position / length);
+                        // What went past the limit is kept: the loop is as long as it says
+                        position = loopStart + (position - limit);
+                        v->wraps++;
+                        end = (v->end > 0 && v->end < length && position < v->end) ? v->end : length;
+                        wraps = position < loopEnd && loopEnd <= end;
+                        limit = wraps ? loopEnd : end;
+                        if (position >= limit)
+                        {
+                            alive = false;
+                            break;
+                        }
                     }
                     else
                     {
@@ -497,7 +632,8 @@ namespace CeramicAudio
                 int index = (int)position;
                 float fraction = (float)(position - index);
                 int next = index + 1;
-                if (next >= length) next = loop ? 0 : index;
+                if (next >= limit) next = wraps ? (int)loopStart : index;
+                if (next >= length) next = index;
 
                 float left, right;
                 if (sourceChannels == 1)
@@ -565,6 +701,14 @@ namespace CeramicAudio
             }
         }
 
+        static void AdvanceFade(Bus* b, int frames)
+        {
+            if (b->fadeFrames <= 0) return;
+            int n = frames < b->fadeFrames ? frames : b->fadeFrames;
+            b->volume += (b->fadeTarget - b->volume) * n / b->fadeFrames;
+            b->fadeFrames -= n;
+        }
+
         static void ApplyVolume(Bus* b, float* buffer, int frames, int channels)
         {
             float from = b->appliedVolume;
@@ -616,6 +760,7 @@ namespace CeramicAudio
             for (int bus = 1; bus < Engine.BusCount; bus++)
             {
                 Bus* b = e->busses + bus;
+                AdvanceFade(b, frames);
                 if (b->hasVoices == 0 && b->filterCount == 0)
                 {
                     b->appliedVolume = b->volume;
@@ -633,7 +778,20 @@ namespace CeramicAudio
             Bus* masterBus = e->busses;
             if (masterBus->hasVoices != 0) MixBusVoices(e, 0, master, frames, mixChannels);
             RunFilters(e, masterBus, master, frames, channels, time);
+            AdvanceFade(masterBus, frames);
             ApplyVolume(masterBus, master, frames, channels);
+
+            // The main thread read the peak: it starts over
+            int peakRead = Volatile.Read(ref e->masterPeakRead);
+            float peak = peakRead != e->masterPeakSeen ? 0f : e->masterPeak;
+            e->masterPeakSeen = peakRead;
+            for (long i = 0; i < count; i++)
+            {
+                float sample = master[i];
+                if (sample < 0f) sample = -sample;
+                if (sample > peak) peak = sample;
+            }
+            e->masterPeak = peak;
 
             long now = ProfilerUnsafeUtility.Timestamp;
             if (e->lastBlockTicks != 0 && now - e->lastBlockTicks > e->maxGapTicks) e->maxGapTicks = now - e->lastBlockTicks;

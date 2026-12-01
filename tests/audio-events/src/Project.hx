@@ -13,6 +13,9 @@ import ceramic.AudioEventInstance;
 import ceramic.AudioBus;
 import ceramic.AudioMixer;
 import ceramic.Entity;
+import ceramic.Float32Array;
+import ceramic.Sound;
+import ceramic.SoundPlayer;
 import ceramic.Quad;
 import ceramic.InitSettings;
 import ceramic.SoundPlayerState;
@@ -80,7 +83,12 @@ class Project extends Entity {
             position,
             mixerReload,
             mixerUnloading,
-            unloading
+            unloading,
+            timingClock,
+            timingRegion,
+            timingScheduled,
+            timingBatch,
+            timingLevels
         ];
 
         Timer.delay(this, #if unity 120.0 #else 60.0 #end, () -> {
@@ -893,6 +901,317 @@ class Project extends Entity {
         check('unload: its events play nothing', audio().play(Banks.PLAYER.FOOTSTEP).state == STOPPED);
 
         next();
+
+    }
+
+/// Timing
+
+    /**
+     * A sine of 441 Hz at 44100 Hz: 100 samples by period, so a delay of
+     * a whole number of samples is a known part of a period.
+     * `loud`: seconds of the part that is at full level, the rest being
+     * five times lower (to tell the parts apart by their level).
+     */
+    function makeTone(seconds:Float, loudFrom:Float = -1, loudTo:Float = -1):Sound {
+
+        final rate = 44100;
+        final samples = Std.int(seconds * rate);
+        final buffer = new Float32Array(samples);
+        for (i in 0...samples) {
+            final t = i / rate;
+            final level = (loudFrom < 0 || (t >= loudFrom && t < loudTo)) ? 0.4 : 0.08;
+            buffer[i] = level * Math.sin(2.0 * Math.PI * 441.0 * i / rate);
+        }
+        return Sound.fromSamplesBuffer(buffer, samples, 1, rate, false);
+
+    }
+
+    function timingClock(next:()->Void):Void {
+
+        check('nothing is left from the steps before', audio().players.length == 0);
+        check('the backend keeps time to the sample', audio().preciseTiming);
+
+        final start = audio().time;
+        Timer.delay(this, 0.5, () -> {
+            final elapsed = audio().time - start;
+            check('the audio clock moves forward with time ($elapsed)', elapsed > 0.3 && elapsed < 0.8);
+            next();
+        });
+
+    }
+
+    function timingRegion(next:()->Void):Void {
+
+        final tone = makeTone(3.0);
+        var completed = false;
+
+        final player = tone.play(0, true);
+        player.setLoopRegion(0.5, 1.0);
+        player.onceComplete(this, () -> completed = true);
+        check('the region is kept', near(player.loopStart, 0.5) && near(player.loopEnd, 1.0));
+
+        // What an engine read ahead of what is heard
+        final ahead = 0.08;
+
+        var late = 0.0;
+        var highest = 0.0;
+        var lowestInLoop = 10.0;
+        var elapsed = 0.0;
+        var before = 0.0;
+        var wrapped = false;
+        sample(1.9, () -> {
+            final position = player.position;
+            if (position > highest) highest = position;
+            if (position < before - 0.2) wrapped = true;
+            if (wrapped && position < lowestInLoop) lowestInLoop = position;
+            before = position;
+            return position;
+        }, positions -> {
+            check('loop region: the sound never goes past the end of its loop ($highest)', highest <= 1.0 + ahead);
+            check('loop region: it goes back to the start of its loop, not to the start of the sound ($lowestInLoop)', wrapped && lowestInLoop >= 0.5 - 0.001);
+            check('loop region: it still plays', player.state == PLAYING && !completed);
+
+            // Leaves the loop: plays on, and ends where it is told to
+            player.loop = false;
+            player.endPosition = 1.4;
+            final from = player.position;
+            var waited = 0.0;
+            var handler:Float->Void = null;
+            handler = delta -> {
+                waited += delta;
+                if (completed || waited > 2.0) {
+                    App.app.offUpdate(handler);
+                    final expected = 1.4 - from;
+                    check('end position: the sound ends there, not at its own end (after $waited, expected about $expected)', completed && waited > expected - 0.15 && waited < expected + 0.3);
+                    check('end position: the player is over', player.destroyed);
+                    tone.destroy();
+                    next();
+                }
+            };
+            App.app.onUpdate(this, handler);
+        });
+
+    }
+
+    function timingScheduled(next:()->Void):Void {
+
+        final tone = makeTone(3.0);
+        final startAt = audio().time + 0.5;
+        final player = tone.playAt(startAt);
+        check('scheduled: playing, at its start', player.state == PLAYING && player.position < 0.01);
+
+        Timer.delay(this, 0.25, () -> {
+            check('scheduled: not started before its time (${player.position})', player.position < 0.01);
+
+            Timer.delay(this, 0.6, () -> {
+                final expected = audio().time - startAt;
+                check('scheduled: started at its time (${player.position}, expected about $expected)', Math.abs(player.position - expected) < 0.1 && player.position > 0.1);
+                player.stop();
+                tone.destroy();
+                next();
+            });
+        });
+
+    }
+
+    function timingBatch(next:()->Void):Void {
+
+        final tone = makeTone(3.0);
+        var a:SoundPlayer = null;
+        var b:SoundPlayer = null;
+        var c:SoundPlayer = null;
+
+        audio().batch(() -> {
+            a = tone.play();
+            b = tone.play();
+            c = tone.play(0.5);
+        });
+
+        Timer.delay(this, 0.4, () -> {
+            var pa = 0.0;
+            var pb = 0.0;
+            var pc = 0.0;
+            // Read together, so that no block is mixed in between
+            audio().batch(() -> {
+                pa = a.position;
+                pb = b.position;
+                pc = c.position;
+            });
+            check('batch: sounds started together are at the same position ($pa, $pb)', pa > 0.1 && Math.abs(pa - pb) < 0.0005);
+            check('batch: a sound started further is that much ahead (${pc - pa})', Math.abs(pc - pa - 0.5) < 0.0005);
+
+            audio().batch(() -> {
+                a.pause();
+                b.pause();
+            });
+            Timer.delay(this, 0.2, () -> {
+                check('batch: paused together, they stopped at the same position', Math.abs(a.position - b.position) < 0.0005);
+                audio().batch(() -> {
+                    a.resume();
+                    b.resume();
+                });
+                Timer.delay(this, 0.3, () -> {
+                    audio().batch(() -> {
+                        pa = a.position;
+                        pb = b.position;
+                    });
+                    check('batch: resumed together, they are still at the same position ($pa, $pb)', Math.abs(pa - pb) < 0.0005);
+                    a.stop();
+                    b.stop();
+                    c.stop();
+                    tone.destroy();
+                    next();
+                });
+            });
+        });
+
+    }
+
+    /**
+     * The level of what leaves the master bus, read where each target lets
+     * it be read without anything being heard. `-1` where it cannot.
+     */
+    function masterLevel():Float {
+
+        #if (cpp && clay)
+        final soloud = @:privateAccess (cast clay.Clay.app.audio : clay.soloud.SoloudAudio).soloud;
+        if (!levelReady) {
+            levelReady = true;
+            untyped __cpp__('{0}->setVisualizationEnable(true)', soloud);
+        }
+        final left:Float = untyped __cpp__('(double)({0}->getApproximateVolume(0))', soloud);
+        final right:Float = untyped __cpp__('(double)({0}->getApproximateVolume(1))', soloud);
+        return left > right ? left : right;
+        #elseif (web && clay)
+        final webAudio:Dynamic = clay.Clay.app.audio;
+        final context:Dynamic = webAudio.context;
+        if (context == null) return -1;
+        if (!levelReady) {
+            levelReady = true;
+            analyser = context.createAnalyser();
+            analyser.fftSize = 2048;
+            final masterBus:Dynamic = webAudio.busses.get(0);
+            masterBus.outputNode.connect(analyser);
+            // A node is only processed when it leads to the destination
+            final silent:Dynamic = context.createGain();
+            silent.gain.value = 0;
+            analyser.connect(silent);
+            silent.connect(context.destination);
+            analyserData = new js.lib.Float32Array(2048);
+        }
+        analyser.getFloatTimeDomainData(analyserData);
+        var peak = 0.0;
+        for (i in 0...2048) {
+            final value = Math.abs(analyserData[i]);
+            if (value > peak) peak = value;
+        }
+        return peak;
+        #elseif unity
+        return backend.CeramicAudioApi.MasterPeak();
+        #else
+        return -1;
+        #end
+
+    }
+
+    var levelReady:Bool = false;
+
+    #if (web && clay)
+    var analyser:Dynamic = null;
+
+    var analyserData:js.lib.Float32Array = null;
+    #end
+
+    /** The highest and the lowest level read over a time, after letting what was just asked settle */
+    function measure(settle:Float, seconds:Float, done:(highest:Float, lowest:Float)->Void):Void {
+
+        Timer.delay(this, settle, () -> {
+            masterLevel();
+            var highest = 0.0;
+            var lowest = 10.0;
+            var skipped = 0;
+            sample(seconds, () -> {
+                final level = masterLevel();
+                // The first reads may still hold what came before: where the
+                // level is a peak kept until it is read, a read that comes
+                // before the next audio block gets the same peak again
+                if (skipped < 6) {
+                    skipped++;
+                    return level;
+                }
+                if (level > highest) highest = level;
+                if (level < lowest) lowest = level;
+                return level;
+            }, values -> {
+                App.app.logger.info('level: highest $highest, lowest $lowest over ${values.length} reads, audio time ${audio().time}');
+                done(highest, lowest);
+            });
+        });
+
+    }
+
+    function timingLevels(next:()->Void):Void {
+
+        if (masterLevel() < 0) {
+            // Nothing is mixed on this target
+            next();
+            return;
+        }
+
+        final tone = makeTone(4.0);
+        final period = 1.0 / 441.0;
+        var reference = 0.0;
+
+        final alone = tone.play(0, false, 0.4);
+        measure(0.3, 0.4, (highest, lowest) -> {
+            reference = highest;
+            check('levels: a tone is read where it leaves the master bus ($highest)', highest > 0.02);
+            alone.stop();
+
+            // Eight sounds started in a batch, each at an eighth of the volume
+            final voices:Array<SoundPlayer> = [];
+            audio().batch(() -> {
+                for (i in 0...8) voices.push(tone.play(0, false, 0.4 / 8));
+            });
+            measure(0.3, 0.4, (highest, lowest) -> {
+                check('levels: sounds started in a batch add up as one (${highest / reference} of one sound)', highest > reference * 0.93 && highest < reference * 1.07);
+                for (voice in voices) voice.stop();
+
+                // The same tone twice, the second half a period later: they cancel each other
+                var first:SoundPlayer = null;
+                var second:SoundPlayer = null;
+                final startAt = audio().time + 0.2;
+                first = tone.playAt(startAt, 0, false, 0.4);
+                second = tone.playAt(startAt + 10.5 * period, 0, false, 0.4);
+                measure(0.6, 0.4, (highest, lowest) -> {
+                    check('levels: a sound scheduled half a period after the same one cancels it (${highest / reference} of one sound)', highest < reference * 0.15);
+                    first.stop();
+                    second.stop();
+
+                    // A whole number of periods later: they add up
+                    final startAt = audio().time + 0.2;
+                    first = tone.playAt(startAt, 0, false, 0.2);
+                    second = tone.playAt(startAt + 10 * period, 0, false, 0.2);
+                    measure(0.6, 0.4, (highest, lowest) -> {
+                        check('levels: a sound scheduled whole periods after the same one adds to it (${highest / reference} of one sound)', highest > reference * 0.93 && highest < reference * 1.07);
+                        first.stop();
+                        second.stop();
+                        tone.destroy();
+
+                        // A sound that is loud between 0.5 and 1 second only, looping on that part
+                        final parts = makeTone(3.0, 0.5, 1.0);
+                        final looping = parts.play(0.5, true, 0.4);
+                        looping.setLoopRegion(0.5, 1.0);
+                        measure(0.3, 1.6, (highest, lowest) -> {
+                            check('levels: a sound that loops on a part only gives that part (lowest ${lowest / reference}, highest ${highest / reference} of one sound)', lowest > reference * 0.85 && highest < reference * 1.07);
+                            looping.stop();
+                            parts.destroy();
+                            next();
+                        });
+                    });
+                });
+            });
+        });
 
     }
 

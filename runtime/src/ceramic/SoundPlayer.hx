@@ -124,6 +124,35 @@ class SoundPlayer extends Entity {
     }
 
     /**
+     * Start of the part of the sound it loops on, in seconds (see
+     * `setLoopRegion()`).
+     */
+    public var loopStart(default, null):Float = 0;
+
+    /**
+     * End of the part of the sound it loops on, in seconds. `0` is the end
+     * of the sound.
+     */
+    public var loopEnd(default, null):Float = 0;
+
+    /**
+     * Where the sound ends, in seconds from its start, instead of its own
+     * end. `0` (the default) is the end of the sound. A sound that loops on
+     * a part that ends before that position keeps looping. Has no effect on
+     * a streamed sound.
+     */
+    public var endPosition(default, set):Float = 0;
+    function set_endPosition(endPosition:Float):Float {
+        if (endPosition < 0) endPosition = 0;
+        if (this.endPosition == endPosition) return endPosition;
+        this.endPosition = endPosition;
+        if (handle != null) {
+            app.backend.audio.setEndPosition(handle, endPosition);
+        }
+        return endPosition;
+    }
+
+    /**
      * Whether this player was paused with `pause()`. A player can also be
      * silent because its bus is paused: see `state`.
      */
@@ -153,7 +182,7 @@ class SoundPlayer extends Entity {
     var volumeTween:Tween = null;
 
     @:allow(ceramic.Sound)
-    private function new(sound:Sound, bus:AudioBus, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool) {
+    private function new(sound:Sound, bus:AudioBus, volume:Float, pan:Float, pitch:Float, position:Float, loop:Bool, time:Float = -1) {
 
         super();
 
@@ -165,7 +194,12 @@ class SoundPlayer extends Entity {
         @:bypassAccessor this.loop = loop;
 
         if (audio.ready) {
-            handle = app.backend.audio.play(sound.backendItem, volume, effectivePan(), effectivePitch(), position, loop, bus.index);
+            if (time >= 0) {
+                handle = app.backend.audio.playAt(sound.backendItem, volume, effectivePan(), effectivePitch(), position, loop, bus.index, time);
+            }
+            else {
+                handle = app.backend.audio.play(sound.backendItem, volume, effectivePan(), effectivePitch(), position, loop, bus.index);
+            }
         }
 
         if (handle == null) {
@@ -201,6 +235,38 @@ class SoundPlayer extends Entity {
         if (!paused) return;
         paused = false;
         applyPaused();
+
+    }
+
+    /**
+     * Sets the part of the sound it loops on. When the sound loops and
+     * reaches `end`, it goes on from `start` without a gap: this is how a
+     * music plays its intro once, then loops on what follows.
+     *
+     * ```haxe
+     * var music = theme.play(0, true);
+     * music.setLoopRegion(9.6, 86.4);
+     *
+     * // Later: leave the loop, the sound plays on to its end
+     * music.loop = false;
+     * ```
+     *
+     * Has no effect on a streamed sound.
+     *
+     * @param start Start of the loop, in seconds from the start of the sound
+     * @param end End of the loop, in seconds. `0` is the end of the sound
+     */
+    public function setLoopRegion(start:Float, end:Float = 0):Void {
+
+        if (start < 0) start = 0;
+        if (end < 0) end = 0;
+
+        loopStart = start;
+        loopEnd = end;
+
+        if (handle != null) {
+            app.backend.audio.setLoopRegion(handle, start, end);
+        }
 
     }
 
