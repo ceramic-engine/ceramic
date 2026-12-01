@@ -394,6 +394,18 @@ class Tab extends Component implements Styled implements ParentElement implement
      * KIT-039): the accent of an application on its active tab, or the edge
      * of a tab over a strip that has none. Null, the default, draws none.
      */
+    var ownTopRadius:Float = 0.;
+
+    /**
+     * Addition (KIT-068): rounds the two top corners of this tab. The
+     * borders of its sides and its top accent then follow the corners, as
+     * one outline, instead of being straight lines that stop at them.
+     */
+    public function topRadius(radius:Float):Tab {
+        ownTopRadius = radius;
+        return this;
+    }
+
     public function topAccent(color:Null<glaze.Hsla>, width:Float = 2.):Tab {
         topAccentValue = color;
         topAccentWidth = width;
@@ -474,7 +486,7 @@ class Tab extends Component implements Styled implements ParentElement implement
         final innerHeight:Pixels = appearance != null && appearance.heightValue != null
             ? Math.max(f32(appearance.heightValue - 2.), 0.)
             : variant.innerHeight(size);
-        final topRadius:Float = appearance != null ? appearance.topRadiusValue : 0.;
+        final topRadius:Float = ownTopRadius > 0. ? ownTopRadius : (appearance != null ? appearance.topRadiusValue : 0.);
         final labelMaxWidth = this.icon == null ? labelMaxWidthValue : null;
         // The caller's own corners are not reset by the hover style.
         final userCorners = topRadius > 0.
@@ -607,7 +619,8 @@ class Tab extends Component implements Styled implements ParentElement implement
                 .borderR(glaze.Prelude.px(selectedStyleValue.borders.right))
                 .borderT(glaze.Prelude.px(selectedStyleValue.borders.top))
                 .borderB(glaze.Prelude.px(selectedStyleValue.borders.bottom))
-                .borderColor(selectedOuterBorderColor))
+                // With rounded top corners the outline is drawn below, along the corners: the borders only keep their room
+                .borderColor(topRadius > 0. ? theme.transparent : selectedOuterBorderColor))
             .disabled(style -> style
                 .textColor(disabledStyle.fg)
                 .bg(disabledStyle.bg)
@@ -664,7 +677,54 @@ class Tab extends Component implements Styled implements ParentElement implement
             base.child(folderTabShape(metrics, theme.tokens.tabActive.background));
         }
         // Addition (KIT-039): on the tab itself, not on its content, so that it spans the prefix and the suffix too
-        if (topAccentValue != null && this.selected && !this.disabled) {
+        if (topRadius > 0. && this.selected && !this.disabled) {
+            // One outline that follows the corners: the side borders, and the accent along the top between them
+            final accent = topAccentValue;
+            final leftWidth:Float = selectedStyleValue.borders.left;
+            final rightWidth:Float = selectedStyleValue.borders.right;
+            final sideColor:glaze.Hsla = selectedOuterBorderColor;
+            final accentWidth = topAccentWidth;
+            if (accent != null || leftWidth > 0. || rightWidth > 0.) {
+                base.child(glaze.Prelude.canvas((_, _, _) -> null, (bounds:glaze.Bounds, _, window:Window, _) -> {
+                    final width:Float = accent != null ? accentWidth : Math.max(leftWidth, rightWidth);
+                    final color:glaze.Hsla = accent != null ? accent : sideColor;
+                    final half = width / 2.;
+                    final left:Float = (bounds.origin.x : Float) + half;
+                    final top:Float = (bounds.origin.y : Float) + half;
+                    final right:Float = (bounds.origin.x : Float) + (bounds.size.width : Float) - half;
+                    final bottom:Float = (bounds.origin.y : Float) + (bounds.size.height : Float);
+                    final radius = Math.max(0., Math.min(topRadius - half, Math.min((right - left) / 2., bottom - top)));
+                    final points:Array<Point> = [];
+                    if (leftWidth > 0. || accent != null) {
+                        if (leftWidth > 0.) points.push(new Point(left, bottom));
+                        // The top left corner, from its left end to its top end
+                        final steps = 8;
+                        for (i in 0...steps + 1) {
+                            final angle = Math.PI + (Math.PI / 2.) * i / steps;
+                            points.push(new Point(left + radius + Math.cos(angle) * radius, top + radius + Math.sin(angle) * radius));
+                        }
+                    }
+                    if (accent != null) {
+                        final steps = 8;
+                        for (i in 0...steps + 1) {
+                            final angle = -Math.PI / 2. + (Math.PI / 2.) * i / steps;
+                            points.push(new Point(right - radius + Math.cos(angle) * radius, top + radius + Math.sin(angle) * radius));
+                        }
+                    }
+                    if (rightWidth > 0.) {
+                        if (accent == null) points.push(new Point(right, top + radius));
+                        points.push(new Point(right, bottom));
+                    }
+                    if (points.length < 2) return;
+                    final line = PathBuilder.stroke(glaze.Prelude.px(width));
+                    line.moveTo(points[0]);
+                    for (i in 1...points.length) line.lineTo(points[i]);
+                    final path = try line.build() catch (e:haxe.Exception) null;
+                    if (path != null) window.paintPath(path, color);
+                }).absolute().inset0());
+            }
+        }
+        else if (topAccentValue != null && this.selected && !this.disabled) {
             base.child(div().absolute().top0().left0().right0().h(glaze.Prelude.px(topAccentWidth)).bg(topAccentValue));
         }
         if (folder && hovered && !this.selected && !this.disabled) {

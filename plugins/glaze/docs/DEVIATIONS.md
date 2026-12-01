@@ -1101,8 +1101,8 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 
 - **What.** `DockSkin.setTabTopRadius(radius, cx)` rounds the two top corners of the tabs of every group. 0, the default, keeps them square, as in the original. `tabTopRadius()` reads it back.
 - **Why.** An application that draws its tabs as rounded ones (the Ceramic editor, from its mockups) had no way to ask for it: the radius of a tab came from the variant of its bar, and the bars of a dock have the default one.
-- **How.** The radius is a setting of the skin shared by the areas of a family (`SkinShared.tabTopRadius`, taken over by `takeSettings`). `TabGroupSkin.renderTabs` gives it to each tab as its own top corners, which win over the corners of the variant.
-- **Tests.** `KitDockAdditionsTest.testTheTabsOfADockCanHaveRoundedTopCorners`.
+- **How.** The radius is a setting of the skin shared by the areas of a family (`SkinShared.tabTopRadius`, taken over by `takeSettings`). `TabGroupSkin.renderTabs` gives it to each tab with `Tab.topRadius(radius)`, which wins over the corners of the variant. A tab with rounded top corners draws what outlines it as one stroked path that follows the corners: the borders of its sides and its top accent (KIT-039). On a square tab these are straight lines (two side borders and a bar along the top), which on a rounded tab stopped at the corners and left a square outline around a round ground; the side borders keep their room and turn transparent.
+- **Tests.** `KitDockAdditionsTest.testTheTabsOfADockCanHaveRoundedTopCorners`: the rounded ground, and no straight accent bar left on a rounded tab.
 
 ### KIT-069: Waveform, a new component
 

@@ -462,6 +462,21 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         // Asked for: the tab that shows its ground has its two top corners rounded
         DockDebugBounds.clear();
         assertTrue(roundedTops(bars(6.), 6.) >= 1);
+
+        // The accent of the active tab is a straight bar along the top of a square tab, and part of an
+        // outline that follows the corners of a rounded one: no straight bar is left across them
+        final red = glaze.Prelude.hsla(0., 1., 0.5, 1.);
+        final accented = (radius:Float) -> custom((area, skin, make, window, cx) -> {
+            skin.setTabTopRadius(radius, cx);
+            skin.setActiveTabAccent(red, cx, 1);
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx), window, acx);
+            });
+        });
+        DockDebugBounds.clear();
+        assertTrue(quadsFilled(accented(0.), red).length >= 1);
+        DockDebugBounds.clear();
+        assertEquals(0, quadsFilled(accented(6.), red).length);
     }
 
 /// KIT-061
