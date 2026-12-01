@@ -4,3 +4,10 @@ app:
     displayName: audio
     author: Ceramic
     version: '1.0'
+
+    # `--variant filter_host` (unity): the audio engine is hosted by an
+    # OnAudioFilterRead callback, as on the versions of Unity that have no
+    # scriptable audio generator, instead of by a generator
+    if filter_host:
+        +defines:
+            - ceramic_unity_audio_filter_host

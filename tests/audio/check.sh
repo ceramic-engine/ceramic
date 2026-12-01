@@ -17,9 +17,13 @@
 #   executable): exported, then played in that editor run in batch mode. The
 #   same checks, then levels read where the sound leaves the audio listener:
 #   bus and master volumes after the filters, a filter on master applied to
-#   every bus, a filter added to a bus while a sound plays on it, the end of
-#   a sound on both playback paths. This one does play its tones on the
-#   audio output of the machine.
+#   every bus, a filter added to a bus while a sound plays on it, the low
+#   pass and the high pass of ceramic, 40 voices at once. And what makes the
+#   audio of unity what it is: the engine and the worklets run as Burst
+#   code, and the audio thread keeps mixing during garbage collections.
+#   This one does play its tones on the audio output of the machine.
+#   (`ceramic unity build unity --variant filter_host` hosts the engine in
+#   OnAudioFilterRead instead of a scriptable generator.)
 #
 # Usage: tests/audio/check.sh [extra ceramic options, e.g. --allow-multiple]
 #

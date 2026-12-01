@@ -801,8 +801,139 @@ class Project extends Entity {
             });
         }));
 
+        // A high pass, the other filter ceramic comes with
+        final highPass = new ceramic.HighPassFilter();
+        highPass.cutoffFrequency = 15000;
+        var highPlayer:SoundPlayer = null;
+        chain.push(done -> {
+            highPlayer = tone.play(0, true, 1.0, null, null, bus);
+            bus.addFilter(highPass);
+            Timer.delay(this, 0.5, done);
+        });
+        chain.push(done -> measure(p -> {
+            check('unity: a high pass above the tone lowers it (peak=$p of $p0)', p < p0 * 0.4 && p > p0 * 0.01);
+            highPass.cutoffFrequency = 100;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: a high pass below the tone lets it through (peak=$p of $p0)', about(p, p0));
+            highPlayer.stop();
+            done();
+        }));
+
+        // More voices at once than the former mixer could play on a bus with filters
+        final many:Array<SoundPlayer> = [];
+        chain.push(done -> {
+            for (i in 0...40) {
+                many.push(tone.play(0, true, 1.0 / 40, null, null, bus));
+            }
+            done();
+        });
+        chain.push(done -> measure(p -> {
+            check('unity: 40 voices play together on a bus with filters (peak=$p of $p0)', about(p, p0));
+            for (player in many) player.stop();
+            bus.removeFilter(highPass);
+            done();
+        }));
+
+        // The samples given to the engine are the ones it gives back
+        chain.push(done -> {
+            final stereo = new Float32Array(8);
+            for (i in 0...8) stereo[i] = (i - 4) / 8;
+            // Planar: 4 samples of the left channel, then 4 of the right one
+            final resource = App.app.backend.audio.createFromSamplesBuffer(stereo, 4, 2, 22050, false);
+            App.app.backend.audio.getSamplesBuffer(resource, (samples, count, channels, sampleRate) -> {
+                var same = samples != null && count == 4 && channels == 2 && sampleRate == 22050;
+                if (same) {
+                    for (i in 0...8) {
+                        if (samples[i] != stereo[i]) same = false;
+                    }
+                }
+                check('unity: samples are read back as they were given', same);
+                check('unity: duration of a sound made from samples', near(App.app.backend.audio.getDuration(resource), 4 / 22050));
+                App.app.backend.audio.destroy(resource);
+                done();
+            });
+        });
+
+        // The engine and the worklets are Burst code
+        chain.push(done -> {
+            check('unity: the audio engine was compiled by Burst', !backend.CeramicAudioApi.RanManaged());
+            #if !ceramic_unity_audio_filter_host
+            check('unity: the audio engine is hosted by a scriptable generator', backend.CeramicAudioApi.UsesGenerator());
+            #else
+            check('unity: the audio engine is hosted by OnAudioFilterRead', !backend.CeramicAudioApi.UsesGenerator());
+            #end
+            done();
+        });
+
+        // What the mix costs, as Unity reports it in the editor (a measure, not a check)
+        function load(seconds:Float, done:Float->Void) {
+            var sum = 0.0;
+            var count = 0;
+            var elapsed = 0.0;
+            var handler:Float->Void = null;
+            handler = delta -> {
+                sum += backend.CeramicAudioApi.DspLoad();
+                count++;
+                elapsed += delta;
+                if (elapsed >= seconds) {
+                    App.app.offUpdate(handler);
+                    done(count > 0 ? sum / count : 0);
+                }
+            };
+            App.app.onUpdate(this, handler);
+        }
+        chain.push(done -> load(1.0, idle -> {
+            final voices:Array<SoundPlayer> = [];
+            for (i in 0...16) voices.push(tone.play(0, true, 0.01, null, 1.1));
+            Timer.delay(this, 0.3, () -> load(1.5, with16 -> {
+                for (i in 0...16) voices.push(tone.play(0, true, 0.01, null, 1.1));
+                Timer.delay(this, 0.3, () -> load(1.5, with32 -> {
+                    App.app.logger.info('audio: dsp load ' + (idle * 100) + '% idle, ' + (with16 * 100) + '% with 16 voices, ' + (with32 * 100) + '% with 32 voices');
+                    for (player in voices) player.stop();
+                    done();
+                }));
+            }));
+        }));
+
+        // The audio thread keeps mixing while the garbage collector works:
+        // blocks mixed during a second of collections, against a quiet second
+        var quietBlocks = 0.0;
+        var quietTime = 0.0;
+        chain.push(done -> {
+            final blocks = backend.CeramicAudioApi.Blocks();
+            final start = haxe.Timer.stamp();
+            Timer.delay(this, 1.0, () -> {
+                quietBlocks = backend.CeramicAudioApi.Blocks() - blocks;
+                quietTime = haxe.Timer.stamp() - start;
+                done();
+            });
+        });
+        chain.push(done -> {
+            // A heap that takes a while to walk
+            final heap:Array<Array<Float>> = [];
+            for (i in 0...400000) heap.push([i, i + 1.0]);
+            final blocks = backend.CeramicAudioApi.Blocks();
+            final start = haxe.Timer.stamp();
+            var collections = 0;
+            while (haxe.Timer.stamp() - start < 1.0) {
+                untyped __cs__('global::System.GC.Collect()');
+                collections++;
+            }
+            final elapsed = haxe.Timer.stamp() - start;
+            final rate = (backend.CeramicAudioApi.Blocks() - blocks) / elapsed;
+            final quietRate = quietTime > 0 ? quietBlocks / quietTime : 0;
+            App.app.logger.info('audio: $rate blocks per second during $collections collections (${elapsed / collections * 1000} ms each), $quietRate when quiet, heap of ${heap.length}');
+            #if !ceramic_unity_audio_filter_host
+            check('unity: the audio thread is not held by the garbage collector ($rate blocks per second, $quietRate when quiet)', quietRate > 10 && rate > quietRate * 0.8);
+            #end
+            done();
+        });
+
         function runChain() {
             if (chain.length == 0) {
+                highPass.destroy();
                 lowPass.destroy();
                 toneFilter.destroy();
                 bus.destroy();
