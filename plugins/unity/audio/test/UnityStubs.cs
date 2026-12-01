@@ -15,3 +15,20 @@ namespace Unity.Burst
     {
     }
 }
+
+namespace Unity.Profiling.LowLevel.Unsafe
+{
+    public static class ProfilerUnsafeUtility
+    {
+        public struct TimestampConversionRatio
+        {
+            public long Numerator;
+            public long Denominator;
+        }
+
+        public static long Timestamp => System.Diagnostics.Stopwatch.GetTimestamp();
+
+        public static TimestampConversionRatio TimestampToNanosecondsConversionRatio =>
+            new TimestampConversionRatio { Numerator = 1000000000, Denominator = System.Diagnostics.Stopwatch.Frequency };
+    }
+}

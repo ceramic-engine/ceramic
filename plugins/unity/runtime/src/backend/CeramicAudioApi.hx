@@ -23,6 +23,10 @@ extern class CeramicAudioApi {
 
     static function RanManaged():Bool;
 
+    static function MaxBlockGap():Float;
+
+    static function ResetMaxBlockGap():Void;
+
     static function OutputSampleRate():Int;
 
     static function DspLoad():Single;

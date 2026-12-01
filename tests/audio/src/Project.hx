@@ -897,39 +897,120 @@ class Project extends Entity {
             }));
         }));
 
-        // The audio thread keeps mixing while the garbage collector works:
-        // blocks mixed during a second of collections, against a quiet second
-        var quietBlocks = 0.0;
-        var quietTime = 0.0;
+        // The audio thread keeps mixing while the garbage collector works.
+        // Measured with 16 voices that go through a filter of their bus and
+        // a filter of master, so that the worklets run during the collections
+        // too. Two measures: blocks mixed per second, and the longest time
+        // between two blocks, which is where a hole in the sound would show.
+        final gcVoices:Array<SoundPlayer> = [];
+        var gcHeap:Array<Array<HeapNode>> = [];
+        var quietRate = 0.0;
+        var quietGap = 0.0;
         chain.push(done -> {
-            final blocks = backend.CeramicAudioApi.Blocks();
-            final start = haxe.Timer.stamp();
-            Timer.delay(this, 1.0, () -> {
-                quietBlocks = backend.CeramicAudioApi.Blocks() - blocks;
-                quietTime = haxe.Timer.stamp() - start;
-                done();
+            lowPass.cutoffFrequency = 20000;
+            highPass.cutoffFrequency = 100;
+            bus.addFilter(lowPass);
+            audio().master.addFilter(highPass);
+            for (i in 0...16) gcVoices.push(tone.play(0, true, 1.0 / 16, null, null, bus));
+            Timer.delay(this, 0.5, () -> {
+                final blocks = backend.CeramicAudioApi.Blocks();
+                final start = haxe.Timer.stamp();
+                backend.CeramicAudioApi.ResetMaxBlockGap();
+                Timer.delay(this, 2.0, () -> {
+                    quietRate = (backend.CeramicAudioApi.Blocks() - blocks) / (haxe.Timer.stamp() - start);
+                    quietGap = backend.CeramicAudioApi.MaxBlockGap();
+                    done();
+                });
             });
         });
+
+        // Collections that stop the world, one after the other for 5 seconds,
+        // on a heap grown until each of them lasts several blocks
         chain.push(done -> {
-            // A heap that takes a while to walk
-            final heap:Array<Array<Float>> = [];
-            for (i in 0...400000) heap.push([i, i + 1.0]);
+            var collectTime = 0.0;
+            while (gcHeap.length < 80 && collectTime < 0.1) {
+                gcHeap.push([for (i in 0...100000) new HeapNode()]);
+                final t = haxe.Timer.stamp();
+                untyped __cs__('global::System.GC.Collect()');
+                collectTime = haxe.Timer.stamp() - t;
+            }
+            backend.CeramicAudioApi.ResetMaxBlockGap();
             final blocks = backend.CeramicAudioApi.Blocks();
             final start = haxe.Timer.stamp();
             var collections = 0;
-            while (haxe.Timer.stamp() - start < 1.0) {
+            var minAdvance = 1000000.0;
+            while (haxe.Timer.stamp() - start < 5.0) {
+                final before = backend.CeramicAudioApi.Blocks();
                 untyped __cs__('global::System.GC.Collect()');
+                final advance = backend.CeramicAudioApi.Blocks() - before;
+                if (advance < minAdvance) minAdvance = advance;
                 collections++;
             }
             final elapsed = haxe.Timer.stamp() - start;
             final rate = (backend.CeramicAudioApi.Blocks() - blocks) / elapsed;
-            final quietRate = quietTime > 0 ? quietBlocks / quietTime : 0;
-            App.app.logger.info('audio: $rate blocks per second during $collections collections (${elapsed / collections * 1000} ms each), $quietRate when quiet, heap of ${heap.length}');
+            final gap = backend.CeramicAudioApi.MaxBlockGap();
+            final each = elapsed / collections;
+            final period = quietRate > 0 ? 1000 / quietRate : 0;
+            App.app.logger.info('audio: gc storm: $rate blocks per second during $collections collections of ${each * 1000} ms, $quietRate when quiet; longest time between two blocks $gap ms, $quietGap ms when quiet, a block lasts $period ms; at least $minAdvance blocks during a collection; heap of ${gcHeap.length * 100000} objects');
             #if !ceramic_unity_audio_filter_host
-            check('unity: the audio thread is not held by the garbage collector ($rate blocks per second, $quietRate when quiet)', quietRate > 10 && rate > quietRate * 0.8);
+            check('unity: the audio thread is not held by the garbage collector ($rate blocks per second, $quietRate when quiet)', quietRate > 10 && rate > quietRate * 0.9);
+            check('unity: no hole in the sound during collections of ${each * 1000} ms (longest time between two blocks: $gap ms, $quietGap ms when quiet)', gap < Math.max(quietGap * 2, period * 2));
+            check('unity: blocks are mixed during every collection (at least $minAdvance)', minAdvance >= Math.floor(each * quietRate) - 1);
             #end
             done();
         });
+
+        // Garbage made at every frame, for the collector to work when it
+        // decides to, while the main thread keeps sending commands
+        chain.push(done -> {
+            backend.CeramicAudioApi.ResetMaxBlockGap();
+            final blocks = backend.CeramicAudioApi.Blocks();
+            final start = haxe.Timer.stamp();
+            final collections0:Int = untyped __cs__('global::System.GC.CollectionCount(0)');
+            var frames = 0;
+            var longestFrame = 0.0;
+            var last = start;
+            var handler:Float->Void = null;
+            handler = delta -> {
+                frames++;
+                var garbage:Array<HeapNode> = null;
+                for (i in 0...200) garbage = [for (j in 0...1000) new HeapNode()];
+                lowPass.cutoffFrequency = (frames % 2 == 0) ? 20000 : 19000;
+                final now = haxe.Timer.stamp();
+                if (now - last > longestFrame) longestFrame = now - last;
+                last = now;
+                if (now - start >= 5.0 && garbage != null) {
+                    App.app.offUpdate(handler);
+                    final rate = (backend.CeramicAudioApi.Blocks() - blocks) / (now - start);
+                    final gap = backend.CeramicAudioApi.MaxBlockGap();
+                    final collections:Int = untyped __cs__('global::System.GC.CollectionCount(0)');
+                    final period = quietRate > 0 ? 1000 / quietRate : 0;
+                    App.app.logger.info('audio: garbage at every frame: $rate blocks per second over $frames frames and ${collections - collections0} collections, longest frame ${longestFrame * 1000} ms; longest time between two blocks $gap ms');
+                    #if !ceramic_unity_audio_filter_host
+                    check('unity: the audio thread keeps its pace while garbage is collected at every frame ($rate blocks per second, $quietRate when quiet)', rate > quietRate * 0.9);
+                    check('unity: no hole in the sound meanwhile (longest time between two blocks: $gap ms)', gap < Math.max(quietGap * 2, period * 2));
+                    #end
+                    check('unity: collections did happen (${collections - collections0})', collections - collections0 > 0);
+                    lowPass.cutoffFrequency = 20000;
+                    gcHeap = null;
+                    done();
+                }
+            };
+            App.app.onUpdate(this, handler);
+        });
+
+        // After all that, the sound is what it was
+        chain.push(done -> measure(p -> {
+            var playing = 0;
+            for (voice in gcVoices) if (voice.state == PLAYING && !voice.destroyed) playing++;
+            check('unity: the 16 voices still play after the collections ($playing)', playing == 16);
+            check('unity: same level after the collections (peak=$p of $p0)', about(p, p0));
+            check('unity: the engine is still Burst code after the collections', !backend.CeramicAudioApi.RanManaged());
+            for (voice in gcVoices) voice.stop();
+            bus.removeFilter(lowPass);
+            audio().master.removeFilter(highPass);
+            done();
+        }));
 
         function runChain() {
             if (chain.length == 0) {
@@ -999,3 +1080,9 @@ class Project extends Entity {
     }
 
 }
+
+#if unity
+private class HeapNode {
+    public function new() {}
+}
+#end

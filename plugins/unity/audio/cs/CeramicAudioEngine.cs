@@ -25,6 +25,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Reflaxe.Burst;
 using Unity.Burst;
+using Unity.Profiling.LowLevel.Unsafe;
 
 namespace CeramicAudio
 {
@@ -164,6 +165,11 @@ namespace CeramicAudio
         // 1 when the last block was mixed by the managed runtime: Burst did
         // not compile the engine
         public int ranManaged;
+        // When the last block started and the longest time between two
+        // blocks, in ticks of the profiler clock: a hole in the sound shows
+        // there, whatever held the audio thread
+        public long lastBlockTicks;
+        public long maxGapTicks;
     }
 
     [BurstCompile(CompileSynchronously = true)]
@@ -604,6 +610,10 @@ namespace CeramicAudio
             if (masterBus->hasVoices != 0) MixBusVoices(e, 0, master, frames, mixChannels);
             RunFilters(e, masterBus, master, frames, channels, time);
             ApplyVolume(masterBus, master, frames, channels);
+
+            long now = ProfilerUnsafeUtility.Timestamp;
+            if (e->lastBlockTicks != 0 && now - e->lastBlockTicks > e->maxGapTicks) e->maxGapTicks = now - e->lastBlockTicks;
+            e->lastBlockTicks = now;
 
             e->frames += frames;
             Volatile.Write(ref e->blocks, e->blocks + 1);

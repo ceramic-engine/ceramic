@@ -127,6 +127,20 @@ namespace CeramicAudio
         /// runtime: Burst did not compile the engine.</summary>
         public static bool RanManaged() { return engine != null && engine->ranManaged != 0; }
 
+        /// <summary>The longest time between two blocks since the last
+        /// call of ResetMaxBlockGap, in milliseconds.</summary>
+        public static double MaxBlockGap()
+        {
+            if (engine == null) return 0;
+            var ratio = Unity.Profiling.LowLevel.Unsafe.ProfilerUnsafeUtility.TimestampToNanosecondsConversionRatio;
+            return (double)System.Threading.Volatile.Read(ref engine->maxGapTicks) * ratio.Numerator / ratio.Denominator / 1000000.0;
+        }
+
+        public static void ResetMaxBlockGap()
+        {
+            if (engine != null) System.Threading.Volatile.Write(ref engine->maxGapTicks, 0);
+        }
+
         public static int OutputSampleRate() { return engine != null ? engine->sampleRate : 0; }
 
         /// <summary>
