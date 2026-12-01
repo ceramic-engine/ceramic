@@ -240,9 +240,18 @@ class Timeline extends Entity implements Component {
      */
     public function update(delta:Float):Void {
 
+        advancing = true;
         inlineSeek(position + delta * fps);
+        advancing = false;
 
     }
+
+    /**
+     * `true` while the timeline moves because it plays (`update()`), as
+     * opposed to a jump (`seek()`). A track that triggers things when the
+     * timeline goes over them, like `TimelineAudioEventTrack`, looks at it.
+     */
+    public var advancing(default, null):Bool = false;
 
     /**
      * Jump to a specific position in the timeline.

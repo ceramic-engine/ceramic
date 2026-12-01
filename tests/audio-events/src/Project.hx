@@ -8,6 +8,7 @@ import assets.Snapshots;
 import ceramic.App;
 import ceramic.AudioBank;
 import ceramic.AudioEvent;
+import ceramic.AudioEventCarrier;
 import ceramic.AudioEventId;
 import ceramic.AudioEventInstance;
 import ceramic.AudioBus;
@@ -22,6 +23,10 @@ import ceramic.Quad;
 import ceramic.InitSettings;
 import ceramic.SoundPlayerState;
 import ceramic.Timer;
+import ceramic.Fragment;
+import ceramic.Timeline;
+import ceramic.TimelineAudioEventKeyframe;
+import ceramic.TimelineAudioEventTrack;
 
 /**
  * Checks of the audio events (see `check.sh`): a bank loaded from a `.audio`
@@ -76,6 +81,9 @@ class Project extends Entity {
             completes,
             voices,
             instanceSettings,
+            carriedByVisual,
+            timelineTrack,
+            fragmentSounds,
             reload,
             mixerLoading,
             snapshots,
@@ -463,6 +471,186 @@ class Project extends Entity {
             audio().bus('master').stopAll();
             check('its player was stopped: the instance is over', tone.destroyed && audio().instances.length == 0);
             next();
+        });
+
+    }
+
+/// Events carried by visuals and triggered by timelines
+
+    function countOf(name:String):Int {
+
+        var count = 0;
+        for (instance in audio().instances) {
+            if (!instance.destroyed && instance.event != null && instance.event.name == name) count++;
+        }
+        return count;
+
+    }
+
+    function carriedByVisual(next:()->Void):Void {
+
+        final torch = new Quad();
+        torch.size(10, 10);
+        check('carried: a visual that carries nothing has no carrier', torch.audioEvent == null && AudioEventCarrier.of(torch) == null);
+
+        torch.audioEvent = Banks.PLAYER.DRONE;
+        final carrier = AudioEventCarrier.of(torch);
+        check('carried: the event plays as soon as it is set', carrier != null && torch.audioEvent == Banks.PLAYER.DRONE && countOf('drone') == 1 && carrier.instance != null);
+        check('carried: what plays follows the visual', carrier.instance != null && carrier.instance.followed == torch);
+
+        torch.audioTrigger = Banks.PLAYER.HIGH;
+        check('carried: a trigger plays an event once, from the visual', countOf('high') == 1 && torch.audioTrigger == Banks.PLAYER.HIGH && countOf('drone') == 1);
+        torch.audioTrigger = Banks.PLAYER.HIGH;
+        check('carried: and again each time it is set', countOf('high') == 2);
+
+        // An event whose bank is not there starts when it arrives
+        final late = new Quad();
+        late.audioEvent = new AudioEventId('later', 'hum');
+        final lateBank = new AudioBank('later');
+        lateBank.assets = assets().bankAsset(Banks.PLAYER).assets;
+
+        afterFrames(3, () -> {
+            check('carried: still one instance after a few frames', countOf('drone') == 1);
+            check('carried: an event that is not there plays nothing', AudioEventCarrier.of(late).instance == null);
+            lateBank.apply({ events: [{ name: 'hum', loop: true, sounds: ['sounds/tone'] }] });
+
+            torch.active = false;
+            afterFrames(3, () -> {
+                check('carried: the event of a bank that arrived started', AudioEventCarrier.of(late).instance != null && countOf('hum') == 1);
+                check('carried: an inactive visual is silent (its event fades out)', carrier.instance == null);
+                torch.active = true;
+                sample(0.6, () -> countOf('drone'), counts -> {
+                    check('carried: it plays again when the visual is active again', carrier.instance != null && !carrier.instance.stopping);
+
+                    torch.audioEvent = Banks.PLAYER.LOW;
+                    check('carried: another event takes the place of the first', countOf('low') == 1 && carrier.instance != null && carrier.instance.event.name == 'low');
+                    final low = carrier.instance;
+
+                    torch.audioEvent = null;
+                    check('carried: nothing carried, nothing plays for it', carrier.instance == null && (low.destroyed || low.stopping));
+
+                    torch.audioEvent = Banks.PLAYER.DRONE;
+                    final drone = carrier.instance;
+                    torch.destroy();
+                    late.destroy();
+                    check('carried: the event stops with its visual', carrier.destroyed && (drone == null || drone.destroyed || drone.stopping));
+                    lateBank.destroy();
+                    audio().bus('master').stopAll();
+                    afterFrames(2, () -> {
+                        check('carried: nothing is left', audio().instances.length == 0);
+                        next();
+                    });
+                });
+            });
+        });
+
+    }
+
+    function timelineTrack(next:()->Void):Void {
+
+        final timeline = new Timeline();
+        timeline.autoUpdate = false;
+        timeline.fps = 10;
+        timeline.loop = true;
+
+        final track = new TimelineAudioEventTrack();
+        track.add(new TimelineAudioEventKeyframe('player#high', 0, NONE));
+        track.add(new TimelineAudioEventKeyframe('player#low', 5, NONE));
+        track.add(new TimelineAudioEventKeyframe('player#sequence', 10, NONE));
+        timeline.add(cast track);
+        timeline.size = 20;
+
+        final heard:Array<String> = [];
+        track.onTrigger(this, (_, keyframe) -> heard.push(keyframe.value + '@' + keyframe.index));
+
+        timeline.update(0.25);
+        check('track: playing from the start triggers the keyframe of the first frame (${heard.join(',')})', heard.join(',') == 'player#high@0');
+        timeline.update(0.25);
+        check('track: a keyframe is triggered when the timeline reaches its frame (${heard.join(',')})', heard.join(',') == 'player#high@0');
+        timeline.update(0.1);
+        check('track: once (${heard.join(',')})', heard.join(',') == 'player#high@0,player#low@5');
+        timeline.update(0.2);
+        check('track: not again (${heard.join(',')})', heard.length == 2);
+        timeline.update(0.5);
+        check('track: the keyframe of the last frame is triggered when the track gets there (${heard.join(',')})', heard.length == 3 && heard[2] == 'player#sequence@10');
+        heard.pop();
+
+        // A jump triggers nothing
+        timeline.seek(15);
+        check('track: a jump over a keyframe triggers nothing', heard.length == 2);
+
+        // A turn of the loop: the start again
+        timeline.update(0.7);
+        check('track: a turn of the loop triggers what is at the start again (${heard.join(',')})', heard.length == 3 && heard[2] == 'player#high@0');
+
+        // Playing on from the frame of a keyframe triggers it
+        timeline.seek(5);
+        timeline.update(0.05);
+        check('track: playing on from a keyframe triggers it (${heard.join(',')})', heard.length == 4 && heard[3] == 'player#low@5');
+
+        // A long frame goes over several
+        timeline.seek(0);
+        heard.resize(0);
+        timeline.update(1.5);
+        check('track: a long frame triggers every keyframe it went over, in order (${heard.join(',')})', heard.join(',') == 'player#high@0,player#low@5,player#sequence@10');
+
+        timeline.destroy();
+        next();
+
+    }
+
+    function fragmentSounds(next:()->Void):Void {
+
+        final data:Dynamic = {
+            id: 'sounds',
+            width: 100,
+            height: 100,
+            fps: 10,
+            schema: { 'ceramic.Quad': { audioEvent: 'ceramic.AudioEventId', audioTrigger: 'ceramic.AudioEventId', x: 'Float' } },
+            items: [
+                { id: 'torch', entity: 'ceramic.Quad', props: { x: 10, audioEvent: 'player#drone' } },
+                { id: 'hero', entity: 'ceramic.Quad', props: { x: 50 } }
+            ],
+            tracks: [
+                { entity: 'hero', field: 'audioTrigger', loop: false, keyframes: [
+                    { index: 2, easing: 'NONE', value: 'player#high' },
+                    { index: 6, easing: 'NONE', value: 'player#low' }
+                ] }
+            ]
+        };
+
+        final fragment = new Fragment(assets());
+        fragment.fragmentData = data;
+
+        final torch:Quad = cast fragment.get('torch');
+        final hero:Quad = cast fragment.get('hero');
+        check('fragment: an item carries the event its file gives it', torch != null && torch.audioEvent == Banks.PLAYER.DRONE && countOf('drone') == 1);
+        final track = fragment.timeline != null ? fragment.timeline.get('hero#audioTrigger') : null;
+        check('fragment: a track on a field of audio event is a track of audio events', track != null && Std.isOfType(track, TimelineAudioEventTrack));
+        check('fragment: nothing is triggered before the timeline plays', countOf('high') == 0 && countOf('low') == 0);
+
+        if (fragment.timeline != null) {
+            fragment.timeline.autoUpdate = false;
+            fragment.timeline.loop = false;
+            fragment.timeline.update(0.4);
+            check('fragment: the timeline triggers the event of a keyframe on its visual', countOf('high') == 1 && hero.audioTrigger == Banks.PLAYER.HIGH && countOf('low') == 0);
+            var followed = false;
+            for (instance in audio().instances) if (instance.event.name == 'high' && instance.followed == hero) followed = true;
+            check('fragment: what it plays follows the visual', followed);
+            fragment.timeline.update(0.4);
+            check('fragment: then the next one', countOf('low') == 1);
+        }
+
+        fragment.destroy();
+        afterFrames(2, () -> {
+            var droneLeft = false;
+            for (instance in audio().instances) if (instance.event.name == 'drone' && !instance.stopping) droneLeft = true;
+            check('fragment: the carried event stops with the fragment', !droneLeft);
+            audio().bus('master').stopAll();
+            afterFrames(2, () -> {
+                check('fragment: nothing is left', audio().instances.length == 0);
+                next();
+            });
         });
 
     }

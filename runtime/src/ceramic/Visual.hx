@@ -1874,6 +1874,52 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     var flags:Flags = new Flags();
 
     /**
+     * The audio event this visual carries: it plays as long as the visual
+     * is there and active, from where the visual is on screen (see
+     * `AudioEventInstance.follow()`), and stops with its fade out when the
+     * visual goes or is given another one.
+     *
+     * ```haxe
+     * torch.audioEvent = Banks.WORLD.FIRE_LOOP;
+     * ```
+     *
+     * A fragment sets it like any property of an item. A visual that
+     * carries nothing pays nothing for it: what plays is held by an
+     * `AudioEventCarrier` made the first time an event is set.
+     */
+    public var audioEvent(get,set):AudioEventId;
+    function get_audioEvent():AudioEventId {
+        var carrier = AudioEventCarrier.of(this);
+        return carrier != null ? carrier.event : null;
+    }
+    function set_audioEvent(audioEvent:AudioEventId):AudioEventId {
+        var carrier = AudioEventCarrier.of(this, audioEvent != null);
+        if (carrier != null) carrier.event = audioEvent;
+        return audioEvent;
+    }
+
+    /**
+     * Plays an audio event once, from where this visual is on screen,
+     * each time it is set. Reading it gives the event last played.
+     *
+     * This is what a track of audio events of a timeline drives: each
+     * keyframe sets it when the timeline goes over its frame.
+     *
+     * ```haxe
+     * hero.audioTrigger = Banks.PLAYER.FOOTSTEP;
+     * ```
+     */
+    public var audioTrigger(get,set):AudioEventId;
+    function get_audioTrigger():AudioEventId {
+        var carrier = AudioEventCarrier.of(this);
+        return carrier != null ? carrier.lastTriggered : null;
+    }
+    function set_audioTrigger(audioTrigger:AudioEventId):AudioEventId {
+        if (audioTrigger != null) AudioEventCarrier.of(this, true).trigger(audioTrigger);
+        return audioTrigger;
+    }
+
+    /**
      * Whether this visual is `active`. Default is **true**. When setting it to **false**,
      * the visual won't be `visible` nor `touchable` anymore (these get set to **false**).
      * When restoring `active` to **true**, `visible` and `touchable` will also get back
