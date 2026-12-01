@@ -13,6 +13,14 @@
 #   real Web Audio, and the level of what leaves the master bus measured
 #   while a tone plays (bus and master volumes, mute, a filter on master).
 #
+# - unity (only when CERAMIC_UNITY_EDITOR is the path of a Unity editor
+#   executable): exported, then played in that editor run in batch mode. The
+#   same checks, then levels read where the sound leaves the audio listener:
+#   bus and master volumes after the filters, a filter on master applied to
+#   every bus, a filter added to a bus while a sound plays on it, the end of
+#   a sound on both playback paths. This one does play its tones on the
+#   audio output of the machine.
+#
 # Usage: tests/audio/check.sh [extra ceramic options, e.g. --allow-multiple]
 #
 set -eu
@@ -51,6 +59,36 @@ grep -E "audio:|FAILED" "$WEB_LOG" || true
 if ! grep -q "checks, 0 failed" "$WEB_LOG"; then
     echo "clay web: FAILED (log: $WEB_LOG)"
     exit 1
+fi
+
+if [ -n "${CERAMIC_UNITY_EDITOR:-}" ]; then
+    echo "==> unity"
+    ceramic unity build unity --setup --assets "$@"
+
+    # Plays the scene in the editor and quits it once the result is printed
+    UNITY_PROJECT="$PWD/project/unity/audio"
+    mkdir -p "$UNITY_PROJECT/Assets/Editor"
+    cp unity/AudioCheckRunner.cs "$UNITY_PROJECT/Assets/Editor/"
+
+    UNITY_LOG="$(mktemp -t ceramic-audio-unity)"
+    "$CERAMIC_UNITY_EDITOR" -batchmode -projectPath "$UNITY_PROJECT" -executeMethod AudioCheckRunner.Run -logFile "$UNITY_LOG" &
+    UNITY_PID=$!
+    WAITED=0
+    while kill -0 "$UNITY_PID" 2>/dev/null; do
+        # The first run imports the whole project, which takes minutes
+        if [ "$WAITED" -ge 900 ]; then
+            echo "unity: timed out"
+            kill "$UNITY_PID" 2>/dev/null || true
+            break
+        fi
+        sleep 1
+        WAITED=$((WAITED + 1))
+    done
+    grep -E "audio: |FAILED|error CS" "$UNITY_LOG" || true
+    if ! grep -q "checks, 0 failed" "$UNITY_LOG"; then
+        echo "unity: FAILED (log: $UNITY_LOG)"
+        exit 1
+    fi
 fi
 
 echo "audio: OK"

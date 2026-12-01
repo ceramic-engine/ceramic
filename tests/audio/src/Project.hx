@@ -59,15 +59,22 @@ class Project extends Entity {
             filters,
             busDestroyed,
             soundDestroyed,
-            webLevels
+            webLevels,
+            unityLevels
         ];
 
-        Timer.delay(this, 60.0, () -> {
+        Timer.delay(this, #if unity 120.0 #else 60.0 #end, () -> {
             fail('timed out');
             finish();
         });
 
+        #if unity
+        // The first frames of the editor are long ones: a delay could be
+        // over before a sound started in the same frame got to play
+        Timer.delay(this, 1.0, runNext);
+        #else
         runNext();
+        #end
 
     }
 
@@ -277,7 +284,7 @@ class Project extends Entity {
 
         Timer.delay(this, 0.1, () -> {
             check('not complete before the end', completed == 0 && !player.destroyed);
-            check('position advances', player.position > 0);
+            check('position advances (${player.position})', player.position > 0);
         });
 
         Timer.delay(this, 0.6, () -> {
@@ -584,6 +591,230 @@ class Project extends Entity {
                 });
             });
         });
+
+        #else
+
+        next();
+
+        #end
+
+    }
+
+    /**
+     * On Unity, with real audio: what is heard is read where it leaves the
+     * audio listener, while a tone plays.
+     */
+    function unityLevels(next:()->Void):Void {
+
+        #if unity
+
+        // One second of a 6 kHz sine
+        final rate = 44100;
+        final buffer = new Float32Array(rate);
+        for (i in 0...rate) {
+            buffer[i] = 0.5 * Math.sin(2.0 * Math.PI * 6000.0 * i / rate);
+        }
+        final tone = Sound.fromSamplesBuffer(buffer, rate, 1, rate, false);
+        final bus = audio().createBus('levels');
+        final other = audio().createBus('other');
+        var player = tone.play(0, true, 1.0, null, null, bus);
+
+        final data = new Float32Array(1024);
+        var watching = false;
+        var peak = 0.0;
+        App.app.onUpdate(this, _ -> {
+            if (!watching) return;
+            untyped __cs__('UnityEngine.AudioListener.GetOutputData({0}, 0)', data);
+            for (i in 0...1024) {
+                final a = Math.abs(data[i]);
+                if (a > peak) peak = a;
+            }
+        });
+
+        function measure(done:Float->Void) {
+            Timer.delay(this, 0.3, () -> {
+                peak = 0;
+                watching = true;
+                Timer.delay(this, 0.3, () -> {
+                    watching = false;
+                    done(peak);
+                });
+            });
+        }
+
+        var p0 = 0.0;
+        inline function about(p:Float, expected:Float) return Math.abs(p - expected) < p0 * 0.08;
+
+        final lowPass = new LowPassFilter();
+        lowPass.cutoffFrequency = 100;
+
+        final toneFilter = new UnityTestFilters.ToneFilter();
+        toneFilter.level = 0.25;
+
+        // What follows is a chain of measures: each one takes over half a second
+        final chain:Array<(done:()->Void)->Void> = [];
+
+        chain.push(done -> measure(p -> {
+            p0 = p;
+            check('unity: the tone reaches the output (peak=$p)', p > 0.05);
+            bus.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: bus volume applies to a sound that is playing (peak=$p of $p0)', about(p, p0 * 0.5));
+            audio().master.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: master volume applies on top (peak=$p of $p0)', about(p, p0 * 0.25));
+            audio().master.volume = 1;
+            bus.volume = 1;
+            bus.mute = true;
+            done();
+        }));
+
+        // A filter on the master bus processes the sounds of every bus
+        var readyOn:AudioBus = null;
+        chain.push(done -> measure(p -> {
+            check('unity: a muted bus is silent (peak=$p)', p < p0 * 0.01);
+            bus.mute = false;
+            lowPass.onceReady(this, b -> readyOn = b);
+            audio().master.addFilter(lowPass);
+            Timer.delay(this, 0.5, done);
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: ready is emitted with the master bus', readyOn == audio().master);
+            check('unity: a low pass on master removes the tone of another bus (peak=$p of $p0)', p < p0 * 0.1);
+            audio().master.removeFilter(lowPass);
+            done();
+        }));
+
+        // A filter added to a bus processes the sound that is already playing on it
+        var positionBefore = 0.0;
+        chain.push(done -> measure(p -> {
+            check('unity: the tone is back without the filter (peak=$p of $p0)', about(p, p0));
+            positionBefore = player.position;
+            bus.addFilter(lowPass);
+            Timer.delay(this, 0.5, done);
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: a low pass added to a bus removes the tone that was already playing on it (peak=$p of $p0)', p < p0 * 0.1);
+            check('unity: that sound is still playing', player.state == PLAYING && !player.destroyed);
+            check('unity: its position stays within the sound (${player.position})', player.position >= 0 && player.position < 1.0);
+            // Wide open, the filter lets the tone through
+            lowPass.cutoffFrequency = 20000;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: same level through the mixer of a bus with filters (peak=$p of $p0)', about(p, p0));
+            bus.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: volume of a bus with filters (peak=$p of $p0)', about(p, p0 * 0.5));
+            audio().master.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: master volume on top of a bus with filters (peak=$p of $p0)', about(p, p0 * 0.25));
+            audio().master.volume = 1;
+            bus.volume = 1;
+            bus.removeFilter(lowPass);
+            done();
+        }));
+
+        // A looping sound on a bus with filters: its position, and its end once it does not loop anymore
+        var completed = 0;
+        chain.push(done -> measure(p -> {
+            check('unity: the tone is back once the filter of the bus is removed (peak=$p of $p0)', about(p, p0));
+            player.onComplete(this, () -> completed++);
+            Timer.delay(this, 1.3, done);
+        }));
+        chain.push(done -> {
+            check('unity: the position of a looping sound stays within it (${player.position})', player.position >= 0 && player.position < 1.0);
+            check('unity: a looping sound does not complete', completed == 0 && player.state == PLAYING);
+            player.loop = false;
+            Timer.delay(this, 1.5, done);
+        });
+        chain.push(done -> measure(p -> {
+            check('unity: a sound that stops looping completes at its end (completed=$completed)', completed == 1 && player.destroyed);
+            check('unity: silence once it is over (peak=$p)', p < p0 * 0.01);
+            done();
+        }));
+
+        // The volume of a bus comes after its filters: a filter that gives
+        // a tone of its own, whatever it receives, follows the bus volume
+        chain.push(done -> {
+            other.addFilter(toneFilter);
+            Timer.delay(this, 0.5, done);
+        });
+        var t0 = 0.0;
+        chain.push(done -> measure(p -> {
+            t0 = p;
+            check('unity: a filter is processed on a bus where nothing plays (peak=$p)', p > 0.1);
+            other.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: bus volume comes after the filters of the bus (peak=$p of $t0)', Math.abs(p - t0 * 0.5) < t0 * 0.08);
+            other.volume = 1;
+            audio().master.volume = 0.5;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: master volume comes after the busses (peak=$p of $t0)', Math.abs(p - t0 * 0.5) < t0 * 0.08);
+            audio().master.volume = 1;
+            other.mute = true;
+            done();
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: a muted bus silences what its filters give (peak=$p)', p < t0 * 0.01);
+            other.mute = false;
+            other.removeFilter(toneFilter);
+            // Same on the master bus: master volume comes after the master filters
+            audio().master.addFilter(toneFilter);
+            audio().master.volume = 0.5;
+            Timer.delay(this, 0.5, done);
+        }));
+        chain.push(done -> measure(p -> {
+            check('unity: master volume comes after the filters of master (peak=$p of $t0)', Math.abs(p - t0 * 0.5) < t0 * 0.08);
+            audio().master.volume = 1;
+            audio().master.removeFilter(toneFilter);
+            done();
+        }));
+
+        // A sound that does not loop, on a bus that has had filters, and on master
+        var shortCompleted = 0;
+        chain.push(done -> measure(p -> {
+            check('unity: silence without the tone filter (peak=$p)', p < t0 * 0.01);
+            final a = tone.play(0, false, 1.0, null, null, bus);
+            a.onceComplete(this, () -> shortCompleted++);
+            final b = tone.play(0, false, 1.0);
+            b.onceComplete(this, () -> shortCompleted++);
+            final c = tone.play(0, false, 1.0);
+            c.pause();
+            Timer.delay(this, 1.6, () -> {
+                check('unity: a sound reaches its end on both playback paths (completed=$shortCompleted)', shortCompleted == 2);
+                check('unity: a paused sound does not complete', !c.destroyed && c.state == PAUSED);
+                c.stop();
+                done();
+            });
+        }));
+
+        function runChain() {
+            if (chain.length == 0) {
+                lowPass.destroy();
+                toneFilter.destroy();
+                bus.destroy();
+                other.destroy();
+                tone.destroy();
+                next();
+                return;
+            }
+            final step = chain.shift();
+            step(runChain);
+        }
+        runChain();
 
         #else
 
