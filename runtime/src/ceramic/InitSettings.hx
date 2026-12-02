@@ -288,6 +288,18 @@ class InitSettings {
     }
 
     /**
+     * Seconds without any sound playing before the audio device is stopped (default `-1`:
+     * never). See `Settings.audioIdleStopDelay`.
+     */
+    public var audioIdleStopDelay(get,set):Float;
+    inline function get_audioIdleStopDelay():Float {
+        return settings.audioIdleStopDelay;
+    }
+    inline function set_audioIdleStopDelay(audioIdleStopDelay:Float):Float {
+        return settings.audioIdleStopDelay = audioIdleStopDelay;
+    }
+
+    /**
      * With `renderOnDemand`: handle a discrete input event at once while nothing renders
      * continuously (default `true`). Web; the native loop already ticks at once for a
      * discrete event while idle. See `Settings.earlyTickOnInput`.

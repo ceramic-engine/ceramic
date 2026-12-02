@@ -241,6 +241,10 @@ class ClayEvents extends clay.Events {
         #else
         config.hiddenSleepDelay = settings.hiddenSleepDelay;
         #end
+        // Audio device stopped at rest (see `Settings.audioIdleStopDelay`), native only
+        #if (clay_native && clay_soloud)
+        Clay.app.audio.idleStopDelay = settings.audioIdleStopDelay;
+        #end
 
     }
 

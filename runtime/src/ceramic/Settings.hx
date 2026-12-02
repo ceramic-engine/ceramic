@@ -445,6 +445,24 @@ class Settings implements Observable {
     public var hiddenSleepDelay:Float = -1;
 
     /**
+     * Seconds without any sound playing before the audio device is stopped (default `-1`:
+     * never). Without it, the device keeps mixing silence on its own thread, which costs a
+     * little processor time even when the app is at rest or hidden.
+     *
+     * Stopped, the device starts again as soon as a sound plays, with the latency of the
+     * system to open its stream (a few milliseconds to tens of milliseconds): leave it at
+     * `-1` for a game whose sounds must start at once, set it for a tool. Paused sounds do
+     * not keep the device running. While the app is suspended (minimized on desktop, in
+     * the background on mobile) the device is stopped at once. Bus levels read 0 while it
+     * is stopped, and the tail of a bus filter (a reverb) is cut if it lasts longer than
+     * the delay.
+     *
+     * Native (clay with SoLoud and miniaudio) only: no effect on web, Unity, headless or a
+     * custom audio backend. Can be changed at any time.
+     */
+    public var audioIdleStopDelay:Float = -1;
+
+    /**
      * With `renderOnDemand`: handle a discrete input event (key, text, mouse button,
      * touch down or up) at once while nothing renders continuously, instead of at the
      * next frame (default `true`).
