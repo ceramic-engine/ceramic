@@ -18,15 +18,22 @@ import haxe.ds.Vector;
  * How it is made: a delay line per channel with feedback (a feedback comb
  * filter). What comes out of the line after `time` is added to the sound
  * with `mix`, and fed back into the line with `feedback`: each repeat is
- * `feedback` times the one before. The delay is a whole number of samples,
- * so changing `time` while a sound plays makes it jump, which can click.
- * A value too small to be heard is set to zero in the line, so that the
- * repeats never end in subnormal numbers (slow on some processors).
+ * `feedback` times the one before. A value too small to be heard is set to
+ * zero in the line, so that the repeats never end in subnormal numbers
+ * (slow on some processors).
+ *
+ * A change of `time` is a cross-fade of 30 ms from the old read position to
+ * the new one, as Smith describes for large delay changes, so it makes no
+ * click (tests/audio-filters/effects checks it). It does not glide through
+ * the times in between: no change of pitch. A time changed during a
+ * cross-fade is taken once it ends.
  *
  * References:
  * - Julius O. Smith III, *Physical Audio Signal Processing*, "Feedback Comb
  *   Filters":
  *   https://ccrma.stanford.edu/~jos/pasp/Feedback_Comb_Filters.html
+ * - Julius O. Smith III, *Physical Audio Signal Processing*, "Large Delay
+ *   Changes": https://ccrma.stanford.edu/~jos/pasp/Large_Delay_Changes.html
  * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
  *   & Sons, 2011, chapter 2, "Filters and delays" (basic delay structures,
  *   delay-based audio effects: echo):
@@ -48,6 +55,9 @@ class EchoFilterWorklet extends AudioFilterWorklet {
 
     /** Under this, a value kept in the delay is set to zero (about -360 dB) */
     static inline final TINY:Float = 0.000000000000000001;
+
+    /** How long a change of `time` takes, in seconds: a cross-fade between the two read positions */
+    static inline final FADE_TIME:Float = 0.03;
 
     /** The longest delay, in seconds */
     static inline final MAX_TIME:Float = 1.5;
@@ -83,6 +93,14 @@ class EchoFilterWorklet extends AudioFilterWorklet {
     /** Where the next sample is written in each line */
     var writeIndex:Int = 0;
 
+    /** The delay read now, in samples (-1 before the first block) */
+    var currentDelay:Int = -1;
+
+    /** During a fade to `currentDelay`: the delay faded from, and the samples left */
+    var fadeFrom:Int = 0;
+
+    var fadeLeft:Int = 0;
+
     public function process(buffer:AudioFilterBuffer, samples:Int, channels:Int, sampleRate:Float, time:Float) {
 
         final needed:Int = Std.int(MAX_TIME * sampleRate) + 1;
@@ -97,6 +115,14 @@ class EchoFilterWorklet extends AudioFilterWorklet {
         var delay:Int = Std.int(Math.max(0.001, Math.min(this.time, MAX_TIME)) * sampleRate);
         if (delay < 1) delay = 1;
         if (delay >= length) delay = length - 1;
+        if (currentDelay < 0) currentDelay = delay;
+        // A new time is reached by a cross-fade from the old read position to
+        // the new one (no jump, so no click)
+        var fadeLength:Int = Std.int(FADE_TIME * sampleRate);
+        if (fadeLength < 1) fadeLength = 1;
+        final startDelay:Int = currentDelay;
+        final startFrom:Int = fadeFrom;
+        final startLeft:Int = fadeLeft;
         final feedback:Float = Math.max(0.0, Math.min(this.feedback, 0.98));
         final mix:Float = Math.max(0.0, this.mix);
         final start:Int = writeIndex;
@@ -105,12 +131,30 @@ class EchoFilterWorklet extends AudioFilterWorklet {
             final channelOffset:Int = channel * samples;
             final lineOffset:Int = channel * length;
             var write:Int = start;
+            // Every channel goes through the same fades: each starts from the
+            // state of the block
+            var reading:Int = startDelay;
+            var from:Int = startFrom;
+            var left:Int = startLeft;
             for (sample in 0...samples) {
-                var read:Int = write - delay;
+                if (left == 0 && reading != delay) {
+                    // (a time changed during a fade waits for its end)
+                    from = reading;
+                    reading = delay;
+                    left = fadeLength;
+                }
+                var read:Int = write - reading;
                 if (read < 0) read += length;
                 final index:Int = channelOffset + sample;
                 final input:Float = buffer[index];
-                final delayed:Float = lines[lineOffset + read];
+                var delayed:Float = lines[lineOffset + read];
+                if (left > 0) {
+                    var readFrom:Int = write - from;
+                    if (readFrom < 0) readFrom += length;
+                    final t:Float = left / fadeLength;
+                    delayed = delayed * (1.0 - t) + lines[lineOffset + readFrom] * t;
+                    left--;
+                }
                 var kept:Float = input + delayed * feedback;
                 // A value too small to be heard is set to zero: the repeats would
                 // otherwise end in subnormal numbers, slow on some processors
@@ -123,6 +167,22 @@ class EchoFilterWorklet extends AudioFilterWorklet {
         }
 
         writeIndex = (start + samples) % length;
+
+        // (the state every channel ended with)
+        var endDelay:Int = startDelay;
+        var endFrom:Int = startFrom;
+        var endLeft:Int = startLeft;
+        for (sample in 0...samples) {
+            if (endLeft == 0 && endDelay != delay) {
+                endFrom = endDelay;
+                endDelay = delay;
+                endLeft = fadeLength;
+            }
+            if (endLeft > 0) endLeft--;
+        }
+        currentDelay = endDelay;
+        fadeFrom = endFrom;
+        fadeLeft = endLeft;
 
     }
 

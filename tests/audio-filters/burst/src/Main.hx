@@ -3,8 +3,10 @@ package;
 import ceramic.AudioFilterBuffer;
 import ceramic.AudioFilterWorklet;
 import ceramic.CompressorFilterWorklet;
+import ceramic.DistortionFilterWorklet;
 import ceramic.EchoFilterWorklet;
 import ceramic.HighPassFilterWorklet;
+import ceramic.LimiterFilterWorklet;
 import ceramic.LowPassFilterWorklet;
 import ceramic.ReverbFilterWorklet;
 
@@ -48,6 +50,14 @@ class Main {
         // Reverb: room size, damping, mix
         final reverb = new ReverbFilterWorklet(6, 0);
         n = runFilter(reverb, buffer, out, n, 0.5, 0.5, 0.3, 0.9, 0.2, 0.6);
+
+        // Limiter: ceiling, release, look-ahead (a sliding minimum, a moving average, a delay)
+        final limiter = new LimiterFilterWorklet(7, 0);
+        n = runFilter(limiter, buffer, out, n, 0.3, 0.05, 0.002, 0.2, 0.02, 0.004);
+
+        // Distortion: drive, mix, level (antialiased curve)
+        final distortion = new DistortionFilterWorklet(8, 0);
+        n = runFilter(distortion, buffer, out, n, 8.0, 1.0, 0.7, 30.0, 0.5, 1.0);
 
         // A filter of a test, that gives a tone of its own
         final tone = new ToneFilterWorklet(3, 0);

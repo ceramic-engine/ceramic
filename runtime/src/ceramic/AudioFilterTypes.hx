@@ -71,7 +71,8 @@ class AudioFilterTypes {
         ]);
         register('Limiter', () -> new LimiterFilter(), [
             new AudioFilterParamInfo('ceiling', 0.05, 1, 0.95),
-            new AudioFilterParamInfo('release', 0.005, 2, 0.15, 's', true)
+            new AudioFilterParamInfo('release', 0.005, 2, 0.15, 's', true),
+            new AudioFilterParamInfo('lookahead', 0, 0.02, 0.005, 's')
         ]);
         register('Distortion', () -> new DistortionFilter(), [
             new AudioFilterParamInfo('drive', 1, 50, 4, '', true),
