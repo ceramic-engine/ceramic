@@ -116,6 +116,21 @@ class RenderCacheTest extends TestCase {
     }
 
     /**
+     * A path sprite on a page of the atlas, with bounds and a content mask:
+     * a sprite without them covers nothing, the scene leaves it out, and the
+     * page would not count as used.
+     */
+    static function usedPath(scene:Scene, textureIndex:Int):glaze.scene.PathSprite {
+        final sprite = scene.nextPath();
+        sprite.setTile(textureIndex, 0, 0, 1, 1);
+        sprite.boundsWidth = 10;
+        sprite.boundsHeight = 10;
+        sprite.contentMaskWidth = 100;
+        sprite.contentMaskHeight = 100;
+        return sprite;
+    }
+
+    /**
      * Path pages that no frame used for a while are emptied and reused when
      * the path pages are full, instead of adding pages forever.
      */
@@ -138,9 +153,8 @@ class RenderCacheTest extends TestCase {
         assertEquals(pages + 1, atlas.textures.length);
         // Frames that use only the second page
         final scene = new Scene();
-        final sprite = scene.nextPath();
-        sprite.setTile(extra.textureId.index, 0, 0, 1, 1);
-        scene.commitPath(sprite);
+        scene.commitPath(usedPath(scene, extra.textureId.index));
+        assertEquals(1, scene.paths.length);
         for (_ in 0...CeramicAtlasBackend.PATH_PAGE_KEEP_FRAMES + 2) {
             atlas.markSceneUsed(scene);
         }
@@ -154,6 +168,59 @@ class RenderCacheTest extends TestCase {
         // Glyph and image pages are never reused
         assertTrue(atlas.getOrInsertWith(AtlasKey.Svg('x', 120, 120), () -> mask(120, 120)) != null);
         assertEquals(pages + 2, atlas.textures.length);
+        atlas.destroy();
+    }
+
+    /**
+     * A path tile larger than a page gets a page at its own size (not a
+     * square of the next power of two), and that page is freed once no
+     * frame used it for a while, its index reused by the next page.
+     */
+    function testOversizePathTilesGetPagesOfTheirSizeAndGoWhenUnused() {
+        final atlas = new CeramicAtlas(256, false, false);
+        final backend = atlas.state.backend;
+        // A long thin tile: 600x3, 602x5 with its padding
+        final long = atlas.getOrInsertWith(AtlasKey.Path('long'), () -> mask(600, 3));
+        assertTrue(long != null);
+        final index = long.textureId.index;
+        final page = backend.pages[index];
+        assertTrue(page.oversize);
+        assertEquals(602, page.width);
+        assertEquals(5, page.height);
+        // A small tile does not go to that page
+        final small = atlas.getOrInsertWith(AtlasKey.Path('small'), () -> mask(10, 10));
+        assertTrue(small.textureId.index != index);
+        // Still used by the frames that follow: kept
+        final scene = new Scene();
+        scene.commitPath(usedPath(scene, index));
+        assertEquals(1, scene.paths.length);
+        for (_ in 0...CeramicAtlasBackend.PATH_PAGE_KEEP_FRAMES + 2) {
+            atlas.markSceneUsed(scene);
+        }
+        assertTrue(backend.pages[index] != null);
+        assertTrue(atlas.contains(AtlasKey.Path('long')));
+        // No frame uses it anymore: freed, its tile forgotten
+        final empty = new Scene();
+        for (_ in 0...CeramicAtlasBackend.PATH_PAGE_KEEP_FRAMES + 2) {
+            atlas.markSceneUsed(empty);
+        }
+        assertEquals(null, backend.pages[index]);
+        assertFalse(atlas.contains(AtlasKey.Path('long')));
+        // The small tile's page is an ordinary path page: kept for reuse
+        assertTrue(backend.pages[small.textureId.index] != null);
+        // The next page takes the freed index: the list does not grow
+        final count = atlas.textures.length;
+        final again = atlas.getOrInsertWith(AtlasKey.Path('long2'), () -> mask(300, 300));
+        assertEquals(index, again.textureId.index);
+        assertEquals(count, atlas.textures.length);
+        assertEquals(302, backend.pages[index].width);
+        // A glyph or an image larger than a page gets its own page too, never freed
+        final svg = atlas.getOrInsertWith(AtlasKey.Svg('big', 400, 2), () -> mask(400, 2));
+        assertTrue(backend.pages[svg.textureId.index].oversize);
+        for (_ in 0...CeramicAtlasBackend.PATH_PAGE_KEEP_FRAMES + 2) {
+            atlas.markSceneUsed(empty);
+        }
+        assertTrue(backend.pages[svg.textureId.index] != null);
         atlas.destroy();
     }
 

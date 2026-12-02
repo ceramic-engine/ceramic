@@ -126,6 +126,7 @@ class CeramicAtlas extends ceramic.Entity implements PlatformAtlas {
         for (i in 0...paths.length) {
             backend.markPageUsed(paths[i].textureIndex, backend.drawIndex);
         }
+        backend.releaseOversizePages();
     }
 
     /**
@@ -204,6 +205,14 @@ class CeramicAtlasPage {
 
     /** Whether this page holds path masks (see `CeramicAtlas.getOrInsertWith`). */
     public var forPaths:Bool = false;
+
+    /**
+     * Whether this page was made for one monochrome tile larger than a page,
+     * at the size of that tile (see `CeramicAtlasBackend.insert()`). It holds
+     * nothing else, and a path page of this kind is freed once no frame uses
+     * it anymore (see `CeramicAtlasBackend.releaseOversizePages()`).
+     */
+    public var oversize:Bool = false;
 
     /** Last frame (`CeramicAtlasBackend.drawIndex`) using a path tile of this page */
     public var lastUsed:Int = 0;
@@ -354,6 +363,12 @@ class CeramicAtlasBackend implements AtlasBackend {
     /** Whether the tile being inserted is a path mask, which gets its own pages. */
     public var insertingPath:Bool = false;
 
+    /** Path pages of a single oversize tile (see `CeramicAtlasPage.oversize`) that exist now. */
+    var oversizePathPages:Int = 0;
+
+    /** Texture indexes of freed pages, reused by the next pages. */
+    final freeIndexes:Array<Int> = [];
+
     /** Upload buffer (`stagingBytes` and `staging` share their memory) */
     var stagingBytes:Bytes = null;
     var staging:UInt8Array = null;
@@ -380,7 +395,7 @@ class CeramicAtlasBackend implements AtlasBackend {
     function evictPathPage(kind:AtlasTextureKind, width:Int, height:Int):Null<CeramicAtlasPage> {
         var oldest:CeramicAtlasPage = null;
         for (page in pages) {
-            if (page != null && page.forPaths && page.kind == kind && page.width >= width && page.height >= height
+            if (page != null && page.forPaths && !page.oversize && page.kind == kind && page.width >= width && page.height >= height
                 && page.lastUsed < drawIndex - PATH_PAGE_KEEP_FRAMES && (oldest == null || page.lastUsed < oldest.lastUsed)) {
                 oldest = page;
             }
@@ -446,7 +461,7 @@ class CeramicAtlasBackend implements AtlasBackend {
             var i = pages.length - 1;
             while (i >= 0) {
                 final candidate = pages[i];
-                if (candidate != null && candidate.kind == kind && candidate.forPaths == insertingPath && candidate.allocator.allocate(paddedWidth, paddedHeight)) {
+                if (candidate != null && candidate.kind == kind && candidate.forPaths == insertingPath && !candidate.oversize && candidate.allocator.allocate(paddedWidth, paddedHeight)) {
                     page = candidate;
                     break;
                 }
@@ -458,10 +473,16 @@ class CeramicAtlasBackend implements AtlasBackend {
                     page = null;
             }
             if (page == null) {
-                var size = pageSize;
-                while (paddedWidth > size || paddedHeight > size)
-                    size *= 2;
-                page = addPage(kind, size, size);
+                // A tile larger than a page gets a page of its own, at its size. A square page
+                // of the next power of two would hold up to 16 times the pixels of a long thin
+                // tile (the side of a selection outline across a large view: 4096 x 4096 pixels,
+                // 64 MB on the GPU, for a tile of 2200 x 5)
+                final oversize = paddedWidth > pageSize || paddedHeight > pageSize;
+                page = oversize ? addPage(kind, paddedWidth, paddedHeight) : addPage(kind, pageSize, pageSize);
+                if (oversize) {
+                    page.oversize = true;
+                    if (page.forPaths) oversizePathPages++;
+                }
                 if (!page.allocator.allocate(paddedWidth, paddedHeight))
                     throw 'Could not allocate a ${width}x$height atlas tile';
             }
@@ -532,29 +553,74 @@ class CeramicAtlasBackend implements AtlasBackend {
     }
 
     function addPage(kind:AtlasTextureKind, width:Int, height:Int):CeramicAtlasPage {
-        final page = new CeramicAtlasPage(pages.length, kind, width, height);
+        // The index of a freed page first: indexes would grow without end with pages freed
+        // at every frame (an animated shape)
+        final reused = freeIndexes.length > 0;
+        final index = reused ? freeIndexes[freeIndexes.length - 1] : pages.length;
+        if (reused) freeIndexes.resize(freeIndexes.length - 1);
+        final page = new CeramicAtlasPage(index, kind, width, height);
         page.forPaths = insertingPath;
         page.lastUsed = drawIndex + 1;
-        pages.push(page);
+        if (reused) pages[index] = page;
+        else pages.push(page);
         if (createTextures) {
             final pixels = new UInt8Array(width * height * 4);
             for (i in 0...pixels.length)
                 pixels[i] = 0;
             final texture = Texture.fromPixels(width, height, pixels, 1);
+            #if clay
+            // The clay texture keeps the pixels it was created from. Nothing
+            // reads them again (areas are uploaded from `page.data`), and
+            // they weigh as much as the page on the GPU: let them go.
+            (texture.backendItem : clay.graphics.Texture).pixels = null;
+            #end
             if (kind == Polychrome)
                 CeramicAtlas.straightAlphaTextures.set(texture.index, true);
             // Linear like GPUI's atlas sampler: SVG tiles are rendered at twice their
             // size and sampled down (glyph tiles are drawn 1:1, where it makes no difference)
             texture.filter = LINEAR;
             page.texture = texture;
-            textures.push(texture);
+            if (reused) textures[index] = texture;
+            else textures.push(texture);
         }
         else {
-            textures.push(null);
+            if (!reused) textures.push(null);
         }
         if (onTexturesChange != null)
             onTexturesChange();
         return page;
+    }
+
+    /**
+     * Frees the path pages of a single oversize tile that no frame used for
+     * `PATH_PAGE_KEEP_FRAMES` frames: their tiles are forgotten, their texture
+     * is destroyed and their index is reused by the next page. A long thin
+     * shape that moves (a selection outline that follows an animation) makes
+     * one at every frame: kept like the other path pages, they would add up.
+     */
+    public function releaseOversizePages():Void {
+        if (oversizePathPages == 0)
+            return;
+        for (i in 0...pages.length) {
+            final page = pages[i];
+            if (page == null || !page.oversize || !page.forPaths || page.lastUsed >= drawIndex - PATH_PAGE_KEEP_FRAMES)
+                continue;
+            releaseCount++;
+            if (onEvictPage != null)
+                onEvictPage(page.index);
+            final texture = textures[i];
+            if (texture != null) {
+                CeramicAtlas.straightAlphaTextures.remove(texture.index);
+                if (!texture.destroyed)
+                    texture.destroy();
+            }
+            pages[i] = null;
+            textures[i] = null;
+            freeIndexes.push(i);
+            oversizePathPages--;
+            if (onTexturesChange != null)
+                onTexturesChange();
+        }
     }
 
     public function reset():Void {
