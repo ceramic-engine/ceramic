@@ -14,6 +14,28 @@ import haxe.ds.Vector;
  * audio.bus('music').addFilter(chorus);
  * ```
  *
+ * How it is made: a delay line per channel, read at a time that moves
+ * around `delay` by up to `depth`, following a sine at `rate` (a low
+ * frequency oscillator). A read that falls between two samples is
+ * interpolated linearly. The copy is added to the sound with `mix`, without
+ * feedback. Linear interpolation is a one-zero filter that changes with the
+ * fractional delay (Smith): halfway between two samples it removes the
+ * highest frequencies, so the highs of the copy vary a little as it moves.
+ * Allpass interpolation avoids that, at other costs.
+ *
+ * References:
+ * - Julius O. Smith III, *Physical Audio Signal Processing*, "Chorus
+ *   Effect": https://ccrma.stanford.edu/~jos/pasp/Chorus_Effect.html
+ * - Julius O. Smith III, *Physical Audio Signal Processing*, "Linear
+ *   Interpolation" as fractional delay filtering:
+ *   https://ccrma.stanford.edu/~jos/pasp/Fractional_Delay_Filtering_Linear.html
+ * - Jon Dattorro, "Effect Design, Part 2: Delay-Line Modulation and Chorus",
+ *   *Journal of the Audio Engineering Society*, 1997:
+ *   https://ccrma.stanford.edu/~dattorro/EffectDesignPart2.pdf
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 2, "Filters and delays" (delay-based audio
+ *   effects: chorus): https://dafx.de/DAFX_Book_Page_2nd_edition/
+ *
  * @see AudioFilter
  * @see AudioBus
  */

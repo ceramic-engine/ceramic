@@ -2,8 +2,11 @@ package;
 
 import ceramic.AudioFilterBuffer;
 import ceramic.AudioFilterWorklet;
+import ceramic.CompressorFilterWorklet;
+import ceramic.EchoFilterWorklet;
 import ceramic.HighPassFilterWorklet;
 import ceramic.LowPassFilterWorklet;
+import ceramic.ReverbFilterWorklet;
 
 /**
  * Runs the audio filter worklets of ceramic over a test signal and writes
@@ -30,6 +33,21 @@ class Main {
         // High pass
         final highPass = new HighPassFilterWorklet(2, 0);
         n = runFilter(highPass, buffer, out, n, 3000, 1.0, 0.707, 500, 2.0, 9.0);
+
+        // Compressor: threshold, ratio, attack (decibels, logarithms and exponentials)
+        final compressor = new CompressorFilterWorklet(4, 0);
+        // (release and makeup: the runtime writes every param before the first block)
+        @:privateAccess compressor.params[3] = 0.1;
+        @:privateAccess compressor.params[4] = 1.5;
+        n = runFilter(compressor, buffer, out, n, 0.2, 4.0, 0.002, 0.05, 8.0, 0.0005);
+
+        // Echo: time, feedback, mix (a delay of about 90 samples, then 180)
+        final echo = new EchoFilterWorklet(5, 0);
+        n = runFilter(echo, buffer, out, n, 0.002, 0.6, 0.5, 0.004, 0.9, 0.3);
+
+        // Reverb: room size, damping, mix
+        final reverb = new ReverbFilterWorklet(6, 0);
+        n = runFilter(reverb, buffer, out, n, 0.5, 0.5, 0.3, 0.9, 0.2, 0.6);
 
         // A filter of a test, that gives a tone of its own
         final tone = new ToneFilterWorklet(3, 0);

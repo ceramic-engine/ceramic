@@ -16,6 +16,22 @@ import haxe.ds.Vector;
  * audio.bus('music').addFilter(equalizer);
  * ```
  *
+ * How it is made: three biquad filters in series (direct form I), a low
+ * shelf at `lowFrequency`, a peak at the geometric mean of the two
+ * frequencies (Q of 0.6) and a high shelf at `highFrequency`, with the
+ * coefficients of the Audio EQ Cookbook (shelves with a slope S of 1, which
+ * the cookbook gives as the steepest that keeps the gain monotonic). The
+ * three overlap: it is not a crossover, and the volume of a band is fully
+ * reached only away from the frequencies that bound it.
+ *
+ * References:
+ * - Robert Bristow-Johnson, *Audio EQ Cookbook*, adapted as a W3C Working
+ *   Group Note (Raymond Toy, editor, 2021):
+ *   https://www.w3.org/TR/audio-eq-cookbook/
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 2, "Filters and delays" (equalizers: shelving and
+ *   peak filters): https://dafx.de/DAFX_Book_Page_2nd_edition/
+ *
  * @see AudioFilter
  * @see AudioBus
  */

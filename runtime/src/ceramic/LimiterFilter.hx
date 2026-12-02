@@ -15,6 +15,20 @@ import ceramic.AudioFilterWorklet;
  * audio.master.addFilter(new LimiterFilter());
  * ```
  *
+ * How it is made: a peak limiter without look-ahead, that is a compressor
+ * with an infinite ratio and an instant attack. For each sample, the highest
+ * level of all channels tells the gain that keeps it under `ceiling`; a
+ * lower gain is applied at once, a higher one is reached over `release`
+ * (one-pole smoothing). Nothing goes past the ceiling and nothing is
+ * delayed, but a sudden peak is turned down within one sample, which
+ * distorts its start a little. Limiters with look-ahead delay the sound by a
+ * few milliseconds to turn it down smoothly instead.
+ *
+ * References:
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 4, "Nonlinear processing" (dynamic range control:
+ *   limiter): https://dafx.de/DAFX_Book_Page_2nd_edition/
+ *
  * @see AudioFilter
  * @see AudioBus
  */

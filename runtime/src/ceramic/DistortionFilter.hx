@@ -14,6 +14,26 @@ import ceramic.AudioFilterWorklet;
  * audio.bus('voices').addFilter(distortion);
  * ```
  *
+ * How it is made: static waveshaping. The sound multiplied by `drive` goes
+ * through the curve x / (1 + |x|), a soft clipper: close to the input when
+ * it is low, never past 1, without the corner of a hard clipper. The result
+ * is mixed with the dry sound by `mix`.
+ *
+ * Limit: there is no oversampling and no antialiasing. With a strong drive,
+ * the harmonics the curve adds above half the sample rate fold back as
+ * inharmonic ones (aliasing). Known remedies are oversampling, or applying
+ * the waveshaper in continuous time as Parker, Zavalishin and Le Bivic
+ * describe.
+ *
+ * References:
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 4, "Nonlinear processing" (musical distortion and
+ *   saturation effects): https://dafx.de/DAFX_Book_Page_2nd_edition/
+ * - Julian D. Parker, Vadim Zavalishin, Efflam Le Bivic, "Reducing the
+ *   Aliasing of Nonlinear Waveshaping Using Continuous-Time Convolution",
+ *   DAFx-16, Brno, 2016:
+ *   https://dafx.de/paper-archive/details/vem_XXF5qBbfiWOH2RVVAA
+ *
  * @see AudioFilter
  * @see AudioBus
  */

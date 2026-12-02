@@ -15,6 +15,23 @@ import haxe.ds.Vector;
  * audio.bus('sfx').addFilter(echo);
  * ```
  *
+ * How it is made: a delay line per channel with feedback (a feedback comb
+ * filter). What comes out of the line after `time` is added to the sound
+ * with `mix`, and fed back into the line with `feedback`: each repeat is
+ * `feedback` times the one before. The delay is a whole number of samples,
+ * so changing `time` while a sound plays makes it jump, which can click.
+ * A value too small to be heard is set to zero in the line, so that the
+ * repeats never end in subnormal numbers (slow on some processors).
+ *
+ * References:
+ * - Julius O. Smith III, *Physical Audio Signal Processing*, "Feedback Comb
+ *   Filters":
+ *   https://ccrma.stanford.edu/~jos/pasp/Feedback_Comb_Filters.html
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 2, "Filters and delays" (basic delay structures,
+ *   delay-based audio effects: echo):
+ *   https://dafx.de/DAFX_Book_Page_2nd_edition/
+ *
  * @see AudioFilter
  * @see AudioBus
  */
@@ -28,6 +45,9 @@ class EchoFilter extends AudioFilter {
  * The audio processing worklet of the echo.
  */
 class EchoFilterWorklet extends AudioFilterWorklet {
+
+    /** Under this, a value kept in the delay is set to zero (about -360 dB) */
+    static inline final TINY:Float = 0.000000000000000001;
 
     /** The longest delay, in seconds */
     static inline final MAX_TIME:Float = 1.5;
@@ -91,7 +111,11 @@ class EchoFilterWorklet extends AudioFilterWorklet {
                 final index:Int = channelOffset + sample;
                 final input:Float = buffer[index];
                 final delayed:Float = lines[lineOffset + read];
-                lines[lineOffset + write] = input + delayed * feedback;
+                var kept:Float = input + delayed * feedback;
+                // A value too small to be heard is set to zero: the repeats would
+                // otherwise end in subnormal numbers, slow on some processors
+                if (kept > -TINY && kept < TINY) kept = 0.0;
+                lines[lineOffset + write] = kept;
                 buffer[index] = input + delayed * mix;
                 write++;
                 if (write >= length) write = 0;

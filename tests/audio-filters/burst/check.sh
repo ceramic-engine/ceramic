@@ -2,9 +2,9 @@
 #
 # The audio filter worklets of ceramic compiled to Burst C# by Reflaxe/Burst
 # (what the unity build does with the worklets of an app), checked outside
-# of Unity: the low pass and the high pass of ceramic, and a filter of a
-# test, process a sweep over several blocks with their params changed on
-# the way.
+# of Unity: the low pass, the high pass, the compressor, the echo and the
+# reverb of ceramic, and a filter of a test, process a sweep over several
+# blocks with their params changed on the way.
 #
 # The same program runs twice:
 # - in the interpreter of Haxe, which is the reference;
@@ -31,6 +31,9 @@ mkdir -p "$PROJECT/ceramic/macros"
 python3 extract.py "$PROJECT" \
     "$ROOT/runtime/src/ceramic/LowPassFilter.hx:ceramic:LowPassFilterWorklet" \
     "$ROOT/runtime/src/ceramic/HighPassFilter.hx:ceramic:HighPassFilterWorklet" \
+    "$ROOT/runtime/src/ceramic/CompressorFilter.hx:ceramic:CompressorFilterWorklet" \
+    "$ROOT/runtime/src/ceramic/EchoFilter.hx:ceramic:EchoFilterWorklet" \
+    "$ROOT/runtime/src/ceramic/ReverbFilter.hx:ceramic:ReverbFilterWorklet" \
     "$ROOT/tests/audio/src/UnityTestFilters.hx::ToneFilterWorklet"
 for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx Float32Array.hx UInt8Array.hx macros/AudioFiltersMacro.hx; do
     cp "$ROOT/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"

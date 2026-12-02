@@ -37,6 +37,14 @@ import haxe.ds.Vector;
  * audio.master.addFilter(lowPass);
  * ```
  * 
+ * How it is made: a second-order biquad (direct form I) with the low-pass
+ * coefficients of the Audio EQ Cookbook.
+ *
+ * References:
+ * - Robert Bristow-Johnson, *Audio EQ Cookbook*, adapted as a W3C Working
+ *   Group Note (Raymond Toy, editor, 2021):
+ *   https://www.w3.org/TR/audio-eq-cookbook/
+ *
  * @see HighPassFilter
  * @see AudioFilter
  * @see AudioBus

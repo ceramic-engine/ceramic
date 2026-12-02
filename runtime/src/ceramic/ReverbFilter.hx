@@ -18,6 +18,34 @@ import haxe.ds.Vector;
  * The first two channels get the reverb: a sound with more channels keeps
  * the others as they are.
  *
+ * How it is made: Freeverb, the public domain reverb of Jezar at Dreampoint
+ * (2000), which its readme calls an implementation of the standard
+ * Schroeder/Moorer reverb model. The channels, summed and multiplied by
+ * 0.015, feed for each output channel eight lowpass-feedback comb filters in
+ * parallel, then four allpass filters in series (feedback of 0.5). The
+ * delays have the lengths of the original at 44.1 kHz (combs of 1116 to
+ * 1617 samples, allpasses of 556 to 225), the second channel 23 samples
+ * longer, scaled to the sample rate. `roomSize` gives the feedback of the
+ * combs (0.7 + 0.28 x roomSize), `damping` their lowpass (0.4 x damping),
+ * and the wet sound is `mix` x 3: the constants of the original.
+ *
+ * Differences with the original: no width setting (each channel keeps its
+ * own reverb, as with the default width of 1), no freeze mode, the dry sound
+ * is left as it is, and above 96 kHz the delays are shortened to fit their
+ * room. A value too small to be heard is set to zero in the delays, as the
+ * original does in its combs and allpasses with its `undenormalise` macro:
+ * the tail would otherwise end in subnormal numbers, slow on some
+ * processors.
+ *
+ * References:
+ * - Julius O. Smith III, *Physical Audio Signal Processing*, "Freeverb":
+ *   https://ccrma.stanford.edu/~jos/pasp/Freeverb.html
+ * - The original source (public domain), as kept in this repository:
+ *   https://github.com/sinshu/freeverb (see `Components/tuning.h`)
+ * - Manfred R. Schroeder, "Natural Sounding Artificial Reverberation",
+ *   *Journal of the Audio Engineering Society*, vol. 10, no. 3, 1962:
+ *   https://aes.org/publications/elibrary-page/?id=849
+ *
  * @see AudioFilter
  * @see AudioBus
  */
@@ -33,6 +61,9 @@ class ReverbFilter extends AudioFilter {
  * they give (the design known as Freeverb).
  */
 class ReverbFilterWorklet extends AudioFilterWorklet {
+
+    /** Under this, a value kept in a delay is set to zero (about -360 dB) */
+    static inline final TINY:Float = 0.000000000000000001;
 
     static inline final COMBS:Int = 8;
 
@@ -109,7 +140,11 @@ class ReverbFilterWorklet extends AudioFilterWorklet {
                     final at:Int = base + k * COMB_ROOM;
                     var position:Int = Std.int(indexes[d]);
                     final output:Float = lines[at + position];
-                    final store:Float = output * keep + stores[channel * 8 + k] * damp;
+                    var store:Float = output * keep + stores[channel * 8 + k] * damp;
+                    // A value too small to be heard is set to zero: the tail would
+                    // otherwise end in subnormal numbers, slow on some processors
+                    // (the original has its `undenormalise` macro for this)
+                    if (store > -TINY && store < TINY) store = 0.0;
                     stores[channel * 8 + k] = store;
                     lines[at + position] = input + store * feedback;
                     position++;
@@ -123,7 +158,9 @@ class ReverbFilterWorklet extends AudioFilterWorklet {
                     final at:Int = base + COMBS * COMB_ROOM + k * ALLPASS_ROOM;
                     var position:Int = Std.int(indexes[d]);
                     final delayed:Float = lines[at + position];
-                    lines[at + position] = out + delayed * 0.5;
+                    var kept:Float = out + delayed * 0.5;
+                    if (kept > -TINY && kept < TINY) kept = 0.0;
+                    lines[at + position] = kept;
                     out = delayed - out;
                     position++;
                     if (position >= Std.int(lengths[d])) position = 0;

@@ -14,6 +14,14 @@ import ceramic.AudioFilterWorklet;
  * audio.bus('voices').addFilter(tremolo);
  * ```
  *
+ * How it is made: amplitude modulation by a raised cosine at `rate`. The
+ * gain goes from 1 down to 1 - `depth` and back, the same on every channel.
+ *
+ * References:
+ * - Udo Zölzer (ed.), *DAFX: Digital Audio Effects*, 2nd edition, John Wiley
+ *   & Sons, 2011, chapter 3, "Modulators and demodulators" (amplitude
+ *   modulator): https://dafx.de/DAFX_Book_Page_2nd_edition/
+ *
  * @see AudioFilter
  * @see AudioBus
  */

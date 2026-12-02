@@ -2104,11 +2104,14 @@ class Project extends Entity {
             check('Limiter: the sound never goes past the ceiling (${high / r} of the sound for a ceiling at half of it)', high <= r * 0.5 * 1.02 && high > r * 0.5 * 0.9);
 
         withEffect('Compressor', ['threshold', inner * 0.25, 'ratio', 4, 'makeup', 1], 0.4, (high, low) -> {
-            // What is above the threshold is divided by the ratio
-            check('Compressor: what goes past the threshold is turned down (${high / r} of the sound, expected 0.4375)', close(high / r, 0.4375, 0.05));
+            // In decibels, what is above the threshold is divided by the ratio:
+            // 4 times the threshold is 12 dB over it, which ends 3 dB over it
+            final compressed = 0.25 * Math.pow(10, 20 * Math.log(4) / Math.log(10) / 4 / 20);
+            check('Compressor: what goes past the threshold is turned down (${high / r} of the sound, expected $compressed)', close(high / r, compressed, 0.05));
 
         withEffect('Compressor', ['threshold', inner * 0.25, 'ratio', 4, 'makeup', 2], 0.4, (high, low) -> {
-            check('Compressor: then turned up by the makeup (${high / r} of the sound, expected 0.875)', close(high / r, 0.875, 0.05));
+            final compressed = 2 * 0.25 * Math.pow(10, 20 * Math.log(4) / Math.log(10) / 4 / 20);
+            check('Compressor: then turned up by the makeup (${high / r} of the sound, expected $compressed)', close(high / r, compressed, 0.05));
 
         withEffect('Equalizer', ['lowFrequency', 1000, 'low', 0.25], 0.4, (high, low) -> {
             check('Equalizer: a low tone follows the volume of the lows (${high / r} of the sound)', high > r * 0.2 && high < r * 0.42);
