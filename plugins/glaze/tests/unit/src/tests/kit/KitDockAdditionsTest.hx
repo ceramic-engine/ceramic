@@ -436,6 +436,34 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(0, toolbarLines(bars(false)));
     }
 
+/// KIT-073
+
+    /** How many quads of the tab bar height have a right border and a bottom one, and none at the top or on the left: the buttons at the start of a bar. */
+    function leadingLines(cx:VisualTestContext):Int {
+        var count = 0;
+        for (entry in quads(cx)) {
+            final q = entry.quad;
+            if (q.borderWidthRight > 0. && q.borderWidthBottom > 0. && q.borderWidthTop == 0. && q.borderWidthLeft == 0. && (entry.bounds.size.height : Float) < 60.) count++;
+        }
+        return count;
+    }
+
+    function testTheButtonsAtTheStartOfABarGoWithoutTheLineOnTheirRight() {
+        final bars = (shown:Bool) -> custom((area, skin, make, window, cx) -> {
+            skin.setLeadingSeparator(shown, cx);
+            area.update(cx, (area, acx) -> {
+                area.setDock(DockPlacement.Left, DockLayout.tabs().panelView(make('side'), cx), window, acx);
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx), window, acx);
+            });
+        });
+        // As in the original: a line on the right of the buttons
+        final before = leadingLines(bars(true));
+        assertTrue(before >= 1);
+        // Turned off, that line is gone
+        DockDebugBounds.clear();
+        assertTrue(leadingLines(bars(false)) < before);
+    }
+
 /// KIT-068
 
     /** How many quads have their two top corners rounded by `radius` and their bottom ones square. */

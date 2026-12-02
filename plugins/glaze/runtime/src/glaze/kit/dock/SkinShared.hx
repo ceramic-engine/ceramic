@@ -68,6 +68,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** The controls at the end of a tab bar are set apart from the tabs by a line on their left (KIT-059). */
     @observe var toolbarSeparator:Bool = true;
 
+    /** The buttons at the start of a tab bar are set apart from the tabs by a line on their right (KIT-073). */
+    @observe var leadingSeparator:Bool = true;
+
     /** What a right click on the tab of a panel offers: the builder of its menu, or null for no menu (KIT-061). */
     var tabMenu:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Null<glaze.kit.menu.ContextMenu.MenuBuilder>> = null;
 
@@ -102,6 +105,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         dividerTopInset = other.dividerTopInset;
         closeButtonOnLoneTab = other.closeButtonOnLoneTab;
         toolbarSeparator = other.toolbarSeparator;
+        leadingSeparator = other.leadingSeparator;
         tabMenu = other.tabMenu;
         closeOnMiddleClick = other.closeOnMiddleClick;
         emptyCenter = other.emptyCenter;

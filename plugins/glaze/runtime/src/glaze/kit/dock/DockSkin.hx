@@ -322,6 +322,18 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Shows or hides the line on the right of the buttons at the start of a
+     * tab bar, the ones that open and close the docks (port addition,
+     * KIT-073). It is the counterpart of `setToolbarSeparator()` at the other
+     * end of the bar. On by default, as gpui-kit draws it.
+     */
+    public function setLeadingSeparator(shown:Bool, cx:App):Void {
+        if (shared.leadingSeparator == shown) return;
+        shared.leadingSeparator = shown;
+        shared.notify(cx);
+    }
+
+    /**
      * Gives the tabs a menu on a right click (port addition, KIT-061).
      * `provider` is asked for each tab that is drawn, with the id of its
      * panel: it answers the builder of the menu of that tab, or null for a

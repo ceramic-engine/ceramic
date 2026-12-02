@@ -1132,6 +1132,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **How.** The gesture follows `AngleDial`: a drag value of its own, the value of the gesture kept apart from the value shown so that a step does not eat small moves. The arcs are stroked paths of short straight pieces.
 - **Tests.** `KitAudioAdditionsTest`: `testAKnobHasTheSizeOfItsSize`, `testAKnobIsTurnedByDraggingUpAndDown`, `testAKnobSettlesOnItsStepAndInItsRange`, `testADisabledKnobDoesNotTurn`.
 
+### KIT-073: Dock, the buttons at the start of a tab bar without the line on their right
+
+- **Component.** `glaze.kit.dock.DockSkin`, `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** The buttons at the start of a tab bar (the ones that open and close the left and bottom docks) have a border on their right, which sets them apart from the first tab.
+- **Addition.** `DockSkin.setLeadingSeparator(false, cx)` leaves that border out, as `setToolbarSeparator(false, cx)` (KIT-059) does at the other end of the bar. With rounded tabs (KIT-068) the line stands alone between the buttons and a tab that is not selected.
+- **Default.** The line is drawn, as before.
+- **Scope.** None.
+- **Tests.** `KitDockAdditionsTest.testTheButtonsAtTheStartOfABarGoWithoutTheLineOnTheirRight`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

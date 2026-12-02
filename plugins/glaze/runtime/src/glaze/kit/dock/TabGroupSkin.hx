@@ -406,12 +406,13 @@ class TabGroupSkin extends TabGroupRendererBase {
                 .top0()
                 // Right -1 for avoid border overlap with the first tab
                 .right(-px(1.))
-                .borderR1()
                 .borderB1()
                 .hFull()
                 .borderColor(theme.border)
                 .bg(theme.tokens.tabBar.background)
                 .px2();
+            // KIT-073: the line between these buttons and the first tab may be left out
+            if (shared.leadingSeparator) prefix.borderR1();
             if (leftButton != null) prefix.child(leftButton);
             if (bottomButton != null) prefix.child(bottomButton);
             bar.prefix(prefix);
