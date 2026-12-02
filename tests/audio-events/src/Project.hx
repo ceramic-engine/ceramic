@@ -1537,7 +1537,14 @@ class Project extends Entity {
 
                 // Asked in the middle of a bar: the change waits for the next one
                 final askedAt = music.position;
+                // What the engine has really read of the sound when the change is
+                // asked (it reads ahead of what is heard), against the estimate
+                final leaving = music.players.copy();
+                final engineAt = leaving.length > 0 ? leaving[0].position : -1.0;
                 music.goTo('battle');
+                final boundary = @:privateAccess music.pendingBoundary;
+                final lead = @:privateAccess music.pendingTime - App.app.audio.time;
+                final trail:Array<String> = [];
                 check('goTo with a rule that waits: not there yet', music.currentSection == 'explore' && music.nextSection == 'battle');
 
                 var changedAt = -1.0;
@@ -1551,6 +1558,9 @@ class Project extends Entity {
                     waited += delta;
                     final level = masterLevel();
                     reads++;
+                    if (leaving.length > 0 && !leaving[0].destroyed && trail.length < 40) {
+                        trail.push(Math.round(waited * 1000) + 'ms:' + Math.round(leaving[0].position * 1000) / 1000 + '@' + Math.round(level / exploreLevel * 100) / 100);
+                    }
                     if (reads > 6) {
                         if (level < lowest) lowest = level;
                         if (level > highestLevel) highestLevel = level;
@@ -1569,7 +1579,13 @@ class Project extends Entity {
                         check('transition at the bar: told, and nothing waits anymore (${sectionsSeen.join(',')})', sectionsSeen.join(',') == 'intro,explore,battle' && music.nextSection == null);
                         check('transition at the bar: the new section loops too (${music.position})', music.position >= 2.0 - 0.001 && music.position <= 3.0 + 0.001);
                         if (masterLevel() >= 0) {
-                            check('levels: no hole and no pile-up at the change (from ${lowest / exploreLevel} to ${highestLevel / exploreLevel} of the first section)', lowest > exploreLevel * 0.9 && highestLevel < exploreLevel * 1.5 * 1.1);
+                            final pileUp = !(lowest > exploreLevel * 0.9 && highestLevel < exploreLevel * 1.5 * 1.1);
+                            if (pileUp) {
+                                // Where the engine had read the leaving player to, against the estimate, then frame by frame
+                                App.app.logger.info('transition: asked at $askedAt (the engine had read up to $engineAt), boundary $boundary, $lead s ahead; leaving player: ' + trail.join(' '));
+                            }
+
+                            check('levels: no hole and no pile-up at the change (from ${lowest / exploreLevel} to ${highestLevel / exploreLevel} of the first section)', !pileUp);
                         }
 
                         measure(0, 0.3, (high, low) -> {
