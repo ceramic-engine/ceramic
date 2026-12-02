@@ -925,6 +925,103 @@ class AudioEventInstance extends Entity {
     }
 
     /**
+     * Jumps to a position of the sound, in seconds from its start, and
+     * goes on playing from there. Every layer jumps together, to the
+     * sample where the backend keeps time (`audio.preciseTiming`).
+     *
+     * ```haxe
+     * music.seek(12.5);
+     * ```
+     *
+     * The instance is then in the section that position is in, and loops
+     * if that section does. A change of section that was waiting is
+     * forgotten. A paused instance stays paused and resumes from there.
+     * A jump to the end of the sound ends the instance.
+     *
+     * The section the instance lands in is told by `section` at the next
+     * update, when it is not the one it was in.
+     *
+     * @param position Where to jump to, in seconds. Kept between the
+     *                 start and the end of the sound
+     */
+    public function seek(position:Float):Void {
+
+        if (destroyed) return;
+
+        final duration = soundDuration();
+        if (position < 0 || Math.isNaN(position)) position = 0;
+        if (duration > 0 && position > duration) position = duration;
+
+        if (player == null) {
+            // Still waiting for its delay: it starts from there
+            startOffset = position;
+            return;
+        }
+
+        // What was asked before the jump was about where the sound was
+        if (pendingIndex != -1) cancelPending();
+        wantedIndex = -1;
+
+        final previousSection = sectionIndex;
+        sectionIndex = sectionAt(position);
+        setLoopForSection(position);
+        lastBeat = -1;
+
+        if (duration > 0 && position >= duration - 0.000001 && !looping) {
+            // Nothing is left to play: the instance ends as when its sound does, on every backend
+            player.offComplete(playerComplete);
+            player.offDestroy(playerDestroyed);
+            playerComplete();
+            return;
+        }
+
+        if (clocked) {
+            if (paused) {
+                // Resuming starts the players again, from the position they were paused at
+                pausedPosition = position;
+            }
+            else {
+                // New players at a known time, as for a change of section: positions stay exact
+                final previous = _players;
+                player.offComplete(playerComplete);
+                player.offDestroy(playerDestroyed);
+                player = null;
+
+                final started = startPlayers(position, true, false);
+                if (started == null) {
+                    destroy();
+                    return;
+                }
+
+                // The players that leave are cut when the new ones are heard
+                for (i in 0...previous.length) {
+                    outgoing.push(previous[i]);
+                    watchOutgoing(previous[i]);
+                    previous[i].endPosition = 0;
+                    previous[i].fadeOut(0.02);
+                }
+
+                takePlayers(started);
+                applyVolume();
+            }
+        }
+        else {
+            // One plain sound: the engine moves it
+            audio.beginBatch();
+            for (i in 0..._players.length) {
+                final layerPlayer = _players[i];
+                layerPlayer.position = position;
+                if (looping) layerPlayer.setLoopRegion(loopFrom, loopTo);
+                layerPlayer.loop = looping;
+            }
+            audio.endBatch();
+        }
+
+        if (sectionIndex != previousSection && sectionIndex >= 0) announceSection = true;
+
+    }
+
+    /**
      * Lets the sound reach its end instead of looping: a music leaves its
      * loop and plays what comes after it. When the event names a section
      * to finish with, the instance goes to it first, as `goTo()` does, and

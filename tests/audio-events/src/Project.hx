@@ -104,6 +104,8 @@ class Project extends Entity {
             musicLayersAndPause,
             musicFinish,
             musicNearLoopEnd,
+            seeking,
+            seekingPlain,
             musicChain,
             filterTypes,
             busLevels,
@@ -1740,6 +1742,133 @@ class Project extends Entity {
             }
         };
         App.app.onUpdate(this, handler);
+
+    }
+
+/// Jumps
+
+    function seeking(next:()->Void):Void {
+
+        audio().setParam('intensity', 1);
+
+        final seen:Array<String> = [];
+        var completed = false;
+        final jumper = audio().play(Banks.MUSIC.LEVEL);
+        jumper.onSection(this, name -> seen.push(name));
+        jumper.onceComplete(this, () -> completed = true);
+        check('seek: starts in its first section', jumper.currentSection == 'intro' && jumper.players.length == 2);
+
+        // Into the section that loops, a little after its start
+        jumper.seek(1.3);
+        check('seek: the position is the one asked for, at once (${jumper.position})', Math.abs(jumper.position - 1.3) < 0.001);
+        check('seek: the instance is in the section that position is in', jumper.currentSection == 'explore' && jumper.nextSection == null);
+        check('seek: every layer has a player again', jumper.players.length == 2 && jumper.state == PLAYING && !completed);
+
+        measure(0.2, 0.3, (high, low) -> {
+            check('seek: the section it landed in is told (${seen.join(',')})', seen.indexOf('explore') != -1);
+            check('seek: the players that were left are gone (${audio().players.length})', audio().players.length == 2);
+            check('seek: the sound goes on from there (${jumper.position})', jumper.position > 1.3 && jumper.position < 2.0);
+            if (masterLevel() >= 0 && exploreLevel > 0) {
+                check('seek: the layers jumped together, their tones still add up exactly (${high / exploreLevel} of one layer)', close(high / exploreLevel, 2, 0.12) && low > high * 0.9);
+            }
+
+            // It loops there, as if it had come by itself
+            var highest = 0.0;
+            var lowest = 10.0;
+            sample(1.1, () -> {
+                final position = jumper.position;
+                if (position > highest) highest = position;
+                if (position < lowest) lowest = position;
+                return position;
+            }, _ -> {
+                check('seek: the section loops (from $lowest to $highest)', lowest >= 1.0 - 0.001 && highest <= 2.0 + 0.001 && highest > 1.9 && lowest < 1.15);
+
+                // A change that was waiting is forgotten by a jump
+                jumper.goTo('battle');
+                check('seek: a change is waiting', jumper.nextSection == 'battle');
+                jumper.seek(0.2);
+                check('seek: back in the intro, and the change that waited is forgotten', jumper.currentSection == 'intro' && jumper.nextSection == null && Math.abs(jumper.position - 0.2) < 0.001);
+
+                // Paused: it stays paused, and resumes from where it was put
+                jumper.pause();
+                jumper.seek(3.4);
+                check('seek while paused: still paused, at the position asked for (${jumper.position})', jumper.paused && jumper.state == PAUSED && Math.abs(jumper.position - 3.4) < 0.001 && jumper.currentSection == 'outro');
+                afterFrames(4, () -> {
+                    check('seek while paused: the position does not move (${jumper.position})', Math.abs(jumper.position - 3.4) < 0.001);
+                    jumper.resume();
+                    var waited = 0.0;
+                    var handler:Float->Void = null;
+                    handler = delta -> {
+                        waited += delta;
+                        if (completed || waited > 3.0) {
+                            App.app.offUpdate(handler);
+                            check('seek while paused: resumes from there and plays to the end of the sound (after $waited, 0.6 was left)', completed && Math.abs(waited - 0.6) < 0.3);
+                            // (two jumps made in the same frame tell the section of the last one only)
+                            check('seek: the sections it was put in were told, the last one last (${seen.join(',')})', seen.indexOf('explore') != -1 && seen[seen.length - 1] == 'outro');
+                            check('seek: nothing is left', audio().players.length == 0 && audio().instances.length == 0);
+                            audio().setParam('intensity', 0);
+                            next();
+                        }
+                    };
+                    App.app.onUpdate(this, handler);
+                });
+            });
+        });
+
+    }
+
+    function seekingPlain(next:()->Void):Void {
+
+        // One plain sound, with no timeline: the engine moves it
+        final plain = new AudioBank('plain');
+        plain.assets = assets().bankAsset(Banks.MUSIC).assets;
+        plain.apply({ events: [
+            { name: 'one', volume: 0.5, sounds: ['sounds/music'] },
+            { name: 'late', volume: 0.5, delay: 0.2, sounds: ['sounds/music'] }
+        ] });
+        var completed = false;
+        final tone = plain.event('one').play();
+        tone.onceComplete(this, () -> completed = true);
+        final duration = tone.sound.duration;
+        check('seek, plain sound: plays (${duration} s long)', tone.state == PLAYING && duration > 0.4);
+
+        final target = duration - 1.0;
+        tone.seek(target);
+        afterFrames(3, () -> {
+            check('seek, plain sound: the engine is where it was asked (${tone.destroyed ? -1 : tone.position}, asked $target)', !tone.destroyed && tone.position >= target - 0.02 && tone.position < target + 0.5);
+            var waited = 0.0;
+            var handler:Float->Void = null;
+            handler = delta -> {
+                waited += delta;
+                if (completed || waited > 2.0) {
+                    App.app.offUpdate(handler);
+                    check('seek, plain sound: it ends when the rest of the sound is played (after $waited, 1 was left)', completed && waited > 0.4 && waited < 1.2);
+
+                    // A jump past the end ends the sound
+                    var ended = false;
+                    final over = plain.event('one').play();
+                    over.onceComplete(this, () -> ended = true);
+                    over.seek(duration + 5);
+                    // During the delay of an event: it starts from where it was put
+                    final late = plain.event('late').play();
+                    late.seek(0.3);
+                    sample(0.5, () -> late.destroyed || late.player == null ? -1.0 : late.position, positions -> {
+                        check('seek, plain sound: a jump past the end ends it', ended && over.destroyed);
+                        var first = -1.0;
+                        for (value in positions) if (first < 0 && value >= 0) first = value;
+                        check('seek during the delay of an event: it starts from there ($first)', first >= 0.3 - 0.02 && first < 0.5);
+                        late.stop(0);
+                        audio().bus('master').stopAll();
+                        plain.destroy();
+                        afterFrames(2, () -> {
+                            check('seek, plain sound: nothing is left', audio().instances.length == 0 && audio().banks.length == 1);
+                            next();
+                        });
+                    });
+                }
+            };
+            App.app.onUpdate(this, handler);
+        });
 
     }
 
