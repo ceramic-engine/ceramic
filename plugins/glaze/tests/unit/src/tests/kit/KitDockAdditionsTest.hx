@@ -474,9 +474,33 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
             });
         });
         DockDebugBounds.clear();
-        assertTrue(quadsFilled(accented(0.), red).length >= 1);
+        final straight = [for (entry in quadsFilled(accented(0.), red)) if ((entry.bounds.size.height : Float) <= 2.) entry];
+        assertTrue(straight.length >= 1);
         DockDebugBounds.clear();
-        assertEquals(0, quadsFilled(accented(6.), red).length);
+        // A rounded tab is drawn as its outline, with its ground inside: one shape in the color of the accent,
+        // as large as the tab and with its corners, and no bar
+        final rounded = accented(6.);
+        final scale:Float = rounded.update((window, _) -> window.scaleFactor());
+        final outlines = quadsFilled(rounded, red);
+        assertEquals(1, outlines.length);
+        assertTrue((outlines[0].bounds.size.height : Float) > 10.);
+        assertEquals(6. * scale, outlines[0].quad.cornerRadiusTopLeft);
+        assertEquals(6. * scale, outlines[0].quad.cornerRadiusTopRight);
+        // Its ground: inside the outline, one pixel lower and its corners one pixel tighter, and one pixel in on each
+        // side that has a border (the first tab of a group has none on its left)
+        var grounds = 0;
+        for (entry in quads(rounded)) {
+            final q = entry.quad;
+            if (q.cornerRadiusTopLeft == 5. * scale && q.cornerRadiusTopRight == 5. * scale
+                && (entry.bounds.origin.x : Float) >= (outlines[0].bounds.origin.x : Float) - 0.01
+                && (entry.bounds.origin.x : Float) <= (outlines[0].bounds.origin.x : Float) + 1.01
+                && Math.abs((entry.bounds.origin.y : Float) - ((outlines[0].bounds.origin.y : Float) + 1.)) < 0.01
+                && (entry.bounds.size.width : Float) >= (outlines[0].bounds.size.width : Float) - 2.01
+                && (entry.bounds.size.width : Float) <= (outlines[0].bounds.size.width : Float) - 0.99
+                && Math.abs((entry.bounds.size.height : Float) - ((outlines[0].bounds.size.height : Float) - 1.)) < 0.01) grounds++;
+        }
+        final seen = [for (entry in quads(rounded)) if (entry.quad.cornerRadiusTopLeft > 0.) '${entry.bounds.origin.x},${entry.bounds.origin.y} ${entry.bounds.size.width}x${entry.bounds.size.height} r${entry.quad.cornerRadiusTopLeft}'];
+        assertEquals(1, grounds, 'outline ${outlines[0].bounds}, rounded quads: ' + seen.join(' | '));
     }
 
 /// KIT-061
