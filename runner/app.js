@@ -1929,7 +1929,11 @@ detect(port, (err, _port) => {
         var bridgePath = null;
         var platform = null;
         if (process.platform == 'darwin') {
-            bridgePath = path.normalize(path.join(__dirname, '../bridge/project/mac/ceramic-native-bridge.app/Contents/MacOS/ceramic-native-bridge'));
+            // The bundle is named after the display name of the bridge project. One built before it was is still found
+            bridgePath = path.normalize(path.join(__dirname, '../bridge/project/mac/Ceramic Native Bridge.app/Contents/MacOS/ceramic-native-bridge'));
+            if (!fs.existsSync(bridgePath)) {
+                bridgePath = path.normalize(path.join(__dirname, '../bridge/project/mac/ceramic-native-bridge.app/Contents/MacOS/ceramic-native-bridge'));
+            }
             platform = 'mac';
         }
         else if (process.platform == 'win32') {

@@ -103,7 +103,8 @@ class Mac extends tools.Task {
         print('Start app');
 
         var status = commandWithChecksAndLogs(
-            MacApp.appBundleName(project) + '/Contents/MacOS/' + macAppBinaryName,
+            // (quoted: the command of a process is not escaped as its arguments are, and the name of the bundle can have spaces)
+            "'" + StringTools.replace(MacApp.appBundleName(project) + '/Contents/MacOS/' + macAppBinaryName, "'", "'\\''") + "'",
             [],
             { cwd: macProjectPath, logCwd: outTargetPath, filter: (line:String) -> {
                 return line.indexOf('UNSUPPORTED (log once): POSSIBLE ISSUE: unit') != -1 && line.indexOf('GLD_TEXTURE_INDEX_2D is unloadable and bound to sampler type (Float)') != -1;

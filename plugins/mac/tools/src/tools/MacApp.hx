@@ -10,23 +10,90 @@ import tools.Templates;
 class MacApp {
 
     /**
-     * Name of the app bundle folder in `project/mac`. The template's
-     * `myapp.app` is renamed with the app name lowercased, so every path to
-     * the bundle must use this name: `project.app.name + '.app'` only finds
-     * it on a case insensitive volume.
+     * Name of the app bundle folder in `project/mac`: `app.displayName` of
+     * `ceramic.yml` (`My Game.app`), which is the name macOS shows for the
+     * app in the Dock, in Finder and in the app switcher. Whatever its
+     * `Info.plist` says, an app is shown under the name of its bundle
+     * folder. A project without a display name keeps the app name
+     * lowercased (`mygame.app`).
+     *
+     * Every path to the bundle must go through this (or `appPath()`): the
+     * name can have spaces, and its case matters on a case sensitive volume.
      */
     public static function appBundleName(project:Project):String {
+
+        var displayName:Null<String> = project.app.displayName;
+        if (displayName != null) {
+            // What a file name cannot have
+            var name = StringTools.trim(~/[\/:\x00-\x1f]/g.replace('' + displayName, ' '));
+            name = ~/ +/g.replace(name, ' ');
+            while (StringTools.startsWith(name, '.')) name = name.substr(1);
+            if (name != '') return name + '.app';
+        }
+        return legacyAppBundleName(project);
+
+    }
+
+    /**
+     * The name the bundle had before it took the display name: the app
+     * name lowercased, which is also what the template is renamed to.
+     */
+    public static function legacyAppBundleName(project:Project):String {
 
         return ('' + project.app.name).toLowerCase() + '.app';
 
     }
 
     /**
-     * Path of the app bundle in `project/mac` (see `appBundleName()`).
+     * Path of the app bundle in `project/mac` (see `appBundleName()`). A
+     * bundle that is there under its former name is given its name first,
+     * with everything it holds, so that a project made before follows.
      */
     public static function appPath(cwd:String, project:Project):String {
 
-        return Path.join([cwd, 'project', 'mac', appBundleName(project)]);
+        var macProjectPath = Path.join([cwd, 'project', 'mac']);
+        renameAppBundleIfNeeded(macProjectPath, project);
+        return Path.join([macProjectPath, appBundleName(project)]);
+
+    }
+
+    /**
+     * Renames the bundle of `project/mac` that has the former name, or the
+     * right name with another case, to `appBundleName()`. Nothing is
+     * deleted: when a bundle with the right name is there already, the
+     * other one is left as it is.
+     */
+    static function renameAppBundleIfNeeded(macProjectPath:String, project:Project):Void {
+
+        if (!FileSystem.exists(macProjectPath) || !FileSystem.isDirectory(macProjectPath)) return;
+
+        var wanted = appBundleName(project);
+        var legacy = legacyAppBundleName(project);
+
+        // What is really there, with its case
+        var found:Null<String> = null;
+        var hasWanted = false;
+        for (name in FileSystem.readDirectory(macProjectPath)) {
+            if (name == wanted) hasWanted = true;
+            else if (name == legacy || name.toLowerCase() == wanted.toLowerCase()) found = name;
+        }
+        if (hasWanted || found == null) return;
+
+        var from = Path.join([macProjectPath, found]);
+        var to = Path.join([macProjectPath, wanted]);
+        if (!FileSystem.isDirectory(from)) return;
+
+        print('Rename ' + found + ' to ' + wanted);
+        if (found.toLowerCase() == wanted.toLowerCase()) {
+            // Only the case changes: through another name, for a case insensitive volume
+            var aside = Path.join([macProjectPath, wanted + '.ceramic-renaming']);
+            if (FileSystem.exists(aside)) return;
+            FileSystem.rename(from, aside);
+            FileSystem.rename(aside, to);
+        }
+        else {
+            FileSystem.rename(from, to);
+        }
 
     }
 
@@ -94,6 +161,9 @@ class MacApp {
             replacementsInContents['My App'] = project.app.displayName;
             replacementsInContents['myapp'] = (''+project.app.name).toLowerCase();
             Templates.replaceInContents(macProjectPath, replacementsInContents);
+
+            // The template is now a bundle named after the app name lowercased: give it its name
+            renameAppBundleIfNeeded(macProjectPath, project);
 
             // Delete remaining template folders, if any
             if (FileSystem.exists(defaultMacAppPath) && FileSystem.isDirectory(defaultMacAppPath)) {
