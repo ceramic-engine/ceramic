@@ -14,7 +14,7 @@ class ClaySetup extends tools.Task {
 
     public static var requiredLibs(get,never):ReadOnlyArray<String>;
     static function get_requiredLibs():ReadOnlyArray<String> {
-        var _requiredLibs:Array<String> = ['clay', 'linc_ogg', 'linc_opengl', 'linc_stb', 'linc_timestamp', 'linc_soloud'];
+        var _requiredLibs:Array<String> = ['clay', 'linc_ogg', 'linc_opengl', 'linc_stb', 'linc_timestamp', 'linc_soloud', 'linc_efsw'];
         return cast _requiredLibs;
     }
 
@@ -218,6 +218,11 @@ class ClaySetup extends tools.Task {
             targetFlags += '\n' + '-lib linc_timestamp';
             targetFlags += '\n' + '-D clay_soloud';
             targetFlags += '\n' + '-lib linc_soloud';
+            if (target.name == 'mac' || target.name == 'windows' || target.name == 'linux') {
+                // Folder watching with the notifications of the system (ceramic.NativeFileWatch).
+                // Only compiled when the app uses it
+                targetFlags += '\n' + '-lib linc_efsw';
+            }
             targetFlags += '\n' + '-D hxcpp_static_std';
             targetFlags += '\n' + '-D HXCPP_CPP17';
             targetFlags += '\n' + '-D clay_native';

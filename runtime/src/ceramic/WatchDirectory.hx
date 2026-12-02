@@ -8,8 +8,9 @@ import ceramic.Path;
  * 
  * This class provides cross-platform file system monitoring, detecting when files
  * are added, modified, or removed within watched directories. On Node.js platforms,
- * it can use the 'chokidar' library for efficient file watching if available,
- * otherwise it falls back to periodic polling.
+ * it can use the 'chokidar' library for efficient file watching if available. On
+ * native desktop builds, a folder is only listed again when the system notifies a
+ * change in it (`NativeFileWatch`). Otherwise it falls back to periodic polling.
  * 
  * Features:
  * - Monitor multiple directories simultaneously
@@ -64,6 +65,18 @@ class WatchDirectory extends Entity {
     public var watchedDirectories(default, null):ReadOnlyMap<String, ReadOnlyMap<String, Float>> = null;
 
     var startingToWatchDirectories:Map<String, Bool> = null;
+
+    #if (cpp && linc_efsw)
+    /**
+     * Folders followed with the notifications of the system
+     * (`NativeFileWatch`), with the function that ends each watch. They are
+     * only listed again after a notification, not at every tick.
+     */
+    var nativeWatches:Map<String, () -> Void> = null;
+
+    /** Folders with a notification since their last check. */
+    var nativeChanged:Map<String, Bool> = null;
+    #end
 
     #if js
     static var didTryRequireChokidar:Bool = false;
@@ -133,6 +146,10 @@ class WatchDirectory extends Entity {
                 startingToWatchDirectories.remove(path);
                 watchedDirectories.original.set(path, newFilesModificationTime);
 
+                #if (cpp && linc_efsw)
+                watchNatively(path);
+                #end
+
                 #if js
                 if (chokidar != null) {
                     if (chokidarUpdatedFilesByWatchedDirectory == null) {
@@ -146,6 +163,37 @@ class WatchDirectory extends Entity {
         });
 
     }
+
+    #if (cpp && linc_efsw)
+    function watchNatively(path:String):Void {
+
+        final stop = NativeFileWatch.watch(path, true, (_, _, _) -> {
+            if (nativeChanged != null) nativeChanged.set(path, true);
+        });
+        if (stop == null) return; // Polled like before
+
+        if (nativeWatches == null) {
+            nativeWatches = new Map();
+            nativeChanged = new Map();
+        }
+        nativeWatches.set(path, stop);
+        // What changed between the first listing and now is seen by one more check
+        nativeChanged.set(path, true);
+
+    }
+
+    function stopWatchingNatively(path:String):Void {
+
+        if (nativeWatches == null) return;
+        final stop = nativeWatches.get(path);
+        if (stop != null) {
+            stop();
+            nativeWatches.remove(path);
+        }
+        nativeChanged.remove(path);
+
+    }
+    #end
 
     #if js
     function watchWithChokidar(path:String):Void {
@@ -207,6 +255,10 @@ class WatchDirectory extends Entity {
      */
     public function stopWatchingDirectory(path:String):Bool {
 
+        #if (cpp && linc_efsw)
+        stopWatchingNatively(path);
+        #end
+
         #if js
         if (chokidarWatchers != null) {
             if (chokidarWatchers.exists(path)) {
@@ -241,6 +293,14 @@ class WatchDirectory extends Entity {
 
     override function destroy() {
 
+        #if (cpp && linc_efsw)
+        if (nativeWatches != null) {
+            for (stop in nativeWatches) stop();
+            nativeWatches = null;
+            nativeChanged = null;
+        }
+        #end
+
         #if js
         // Close file system watchers, they would keep running (and keep the process busy) otherwise
         if (chokidarWatchers != null) {
@@ -267,6 +327,13 @@ class WatchDirectory extends Entity {
                 paths.push(path);
             }
             for (path in paths) {
+                #if (cpp && linc_efsw)
+                if (nativeWatches != null && nativeWatches.exists(path)) {
+                    // Nothing to list until the system tells a change
+                    if (!nativeChanged.exists(path)) continue;
+                    nativeChanged.remove(path);
+                }
+                #end
                 checkWatchedDirectory(path);
             }
         }

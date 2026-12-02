@@ -173,3 +173,6 @@
 [submodule "git/reflaxe.Burst"]
 	path = git/reflaxe.Burst
 	url = https://github.com/jeremyfa/reflaxe.Burst.git
+[submodule "git/linc_efsw"]
+	path = git/linc_efsw
+	url = https://github.com/jeremyfa/linc_efsw.git
