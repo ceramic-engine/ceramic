@@ -1142,9 +1142,19 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testTheButtonsAtTheStartOfABarGoWithoutTheLineOnTheirRight`.
 - **Upstream.** Not proposed.
 
+### KIT-074: Dock, a dragged tab lands in the slot under the pointer
+
+- **Component.** `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** A tab hovered by a dragged panel draws a line on its left, wherever the pointer is on it, and the panel dropped there takes that tab's index. Since the panel is first taken out of its group, a tab dropped on the tab right after it moves one tab further than the line showed. The space after the last tab is lit instead of showing a line.
+- **Change.** As in VS Code (and Loreline Writer): the slot is the one before the first tab whose middle is right of the pointer, or the one after the last tab, and a 2 px line in the theme's `dragBorder` is drawn there over the strip. A panel of the group dropped right before or right after its own tab stays where it is (the index is counted once the panel is out). A panel of another group dropped after the last tab is still added without being shown, as gpui-kit does with that space. Host-owned drags (`AnyDrag`) are unchanged.
+- **Default.** Always on.
+- **Scope.** The tab bars of the dock skin. Splits and the drop placeholder over the panels are unchanged.
+- **Tests.** `ComponentDockIntegrationTest`: `testATabDroppedNextToItselfStaysWhereItIs`, `testATabLandsOnTheSideOfTheTabThePointerIsOn`, `testATabDroppedAfterTheLastOneBecomesTheLast`, `testTheInsertionLineFollowsThePointer`.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.
+
 
 ### ENG-001: a view changed alone renders alone, in place
 

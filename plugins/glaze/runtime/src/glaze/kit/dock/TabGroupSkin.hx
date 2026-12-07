@@ -4,6 +4,7 @@
 package glaze.kit.dock;
 
 import glaze.Anchor;
+import glaze.Bounds;
 import glaze.AnyElement;
 import glaze.AnyView;
 import glaze.App;
@@ -348,6 +349,105 @@ class TabGroupSkin extends TabGroupRendererBase {
     /**
      * The full tab bar.
      */
+    /**
+     * Where a panel dragged over the tabs would land: the slot before the
+     * first visible tab whose middle is right of `x`, or the one after the
+     * last tab. `0` to the number of visible tabs, or `-1` before the strip
+     * was laid out. The tabs are the children of the strip that
+     * `scrollHandle` tracks, laid out without the scroll offset.
+     */
+    function insertionSlotAt(x:Float, visibleCount:Int):Int {
+        final scrolled = scrollHandle.offset().x;
+        for (slot in 0...visibleCount) {
+            final bounds = scrollHandle.boundsForItem(slot);
+            if (bounds == null) return -1;
+            if (x <= bounds.left() + scrolled + bounds.size.width / 2) return slot;
+        }
+        return visibleCount;
+    }
+
+    /**
+     * The x of the line of slot `slot` in the window: the left of its tab, or
+     * the right of the last tab.
+     */
+    function insertionLineX(slot:Int, visibleCount:Int):Null<Float> {
+        final scrolled = scrollHandle.offset().x;
+        if (slot < visibleCount) {
+            final bounds = scrollHandle.boundsForItem(slot);
+            return bounds != null ? bounds.left() + scrolled : null;
+        }
+        final last = scrollHandle.boundsForItem(visibleCount - 1);
+        return last != null ? last.right() + scrolled : null;
+    }
+
+    /**
+     * The index a panel dropped in `slot` is given in the group, once taken
+     * out of where it was. A panel of this group dropped right before or
+     * right after its own tab stays where it is.
+     */
+    static function insertionIndex(group:TabGroupContext, visible:Array<Int>, drag:DragPanel, slot:Int, cx:App):Int {
+        final panels = group.panels();
+        var at = slot < visible.length ? visible[slot] : panels.length;
+        if (drag.source() == group.node()) {
+            final dragged = drag.panel();
+            for (ix in 0...panels.length) {
+                if (panels[ix].panelId(cx) == dragged) {
+                    if (ix < at) at--;
+                    break;
+                }
+            }
+        }
+        return at;
+    }
+
+    /**
+     * Drops a dragged panel on the tabs, in the slot under the pointer. A
+     * panel of another group dropped after the last tab is added without
+     * being shown, as gpui-kit does with the space after the tabs.
+     */
+    function dropAtPointer(group:TabGroupContext, visible:Array<Int>, drag:DragPanel, window:Window, cx:App):Void {
+        final slot = insertionSlotAt(window.mousePosition().x, visible.length);
+        if (slot < 0) return;
+        final ownGroup = drag.source() == group.node() && Lambda.exists(group.panels(), panel -> panel.panelId(cx) == drag.panel());
+        if (slot == visible.length && !ownGroup) {
+            group.dropPanel(drag.clone(), null, false, window, cx);
+            return;
+        }
+        group.dropPanel(drag.clone(), insertionIndex(group, visible, drag, slot, cx), true, window, cx);
+    }
+
+    /**
+     * The line between two tabs where a dragged panel would land, as in VS Code (KIT-074): it follows the
+     * pointer over the strip, from before the first tab to after the last one. Drawn over the tabs
+     * (it is in the space after them, the last child of the strip), in the strip's clip.
+     */
+    function insertionLine(group:TabGroupContext, visible:Array<Int>):IntoElement {
+        final count = visible.length;
+        return canvas((_, window, _) -> {
+            // Where the pointer counts: the strip of tabs, as far as it shows
+            return window.insertHitbox(scrollHandle.bounds(), glaze.HitboxBehavior.Normal);
+        }, (_, hitbox, window, cx) -> {
+            final active:Null<glaze.AnyDrag> = cx.activeDrag;
+            if (active == null || !Std.isOfType(active.value, DragPanel) || count == 0) return;
+            if (!hitbox.isHovered(window)) return;
+            final slot = insertionSlotAt(window.mousePosition().x, count);
+            if (slot < 0) return;
+            final x = insertionLineX(slot, count);
+            final first = scrollHandle.boundsForItem(0);
+            if (x == null || first == null) return;
+            final width = INSERTION_LINE_WIDTH;
+            // Centred on the edge between two tabs, inside the strip at its ends
+            final strip = scrollHandle.bounds();
+            var left = x - width / 2;
+            if (left < strip.left()) left = strip.left();
+            if (left + width > strip.right()) left = strip.right() - width;
+            window.paintQuad(fill(new Bounds(new Point(left, first.top()), new Size(width, first.size.height)), Theme.global(cx).dragBorder));
+        }).absolute().inset0();
+    }
+
+    /** The width of the line where a dragged tab would land, in pixels */
+    static inline final INSERTION_LINE_WIDTH:Float = 2.;
+
     function renderTabs(group:TabGroupContext, window:Window, cx:App):AnyElement {
         final theme = Theme.global(cx);
         final leftButton = dockToggleButton(DockPlacement.Left, group, cx);
@@ -358,7 +458,6 @@ class TabGroupSkin extends TabGroupRendererBase {
         final collapsed = group.isCollapsed();
 
         final droppable = group.isDroppable();
-        final tabsCount = group.panels().length;
         final activeIx = group.activeIx();
         final active = group.activePanel();
         final displayed = active != null ? active.panelId(cx) : null;
@@ -512,12 +611,9 @@ class TabGroupSkin extends TabGroupRendererBase {
             if (!collapsed) {
                 if (drag != null) tab.onDrag(drag, dragPreview(panel, shared.area()));
                 if (droppable) {
-                    tab.dragOver(DragPanel, (style, _, _, cx) -> style
-                        .roundedLNone()
-                        .borderL2()
-                        .borderR0()
-                        .borderColor(Theme.global(cx).dragBorder))
-                        .onDrop(DragPanel, (drag:DragPanel, window, cx) -> group.dropPanel(drag.clone(), ix, true, window, cx))
+                    // A dragged panel lands in the slot under the pointer, drawn by the line of
+                    // `insertionLine`, not at this tab (KIT-074)
+                    tab.onDrop(DragPanel, (drag:DragPanel, window, cx) -> dropAtPointer(group, visible, drag, window, cx))
                         .dragOver(AnyDrag, (style, _, _, cx) -> style
                             .roundedLNone()
                             .borderL2()
@@ -537,14 +633,8 @@ class TabGroupSkin extends TabGroupRendererBase {
             .flexGrow(1.)
             .minW16();
         if (droppable) {
-            final node = group.node();
-            emptySpace.dragOver(DragPanel, (style, _, _, cx) -> style.bg(Theme.global(cx).tokens.dropTarget.background))
-                .onDrop(DragPanel, (drag:DragPanel, window, cx) -> {
-                    // A panel dropped past its own last tab lands in the final
-                    // slot; one from elsewhere is appended in the background.
-                    final ix:Null<Int> = drag.source() == node ? tabsCount - 1 : null;
-                    group.dropPanel(drag.clone(), ix, false, window, cx);
-                })
+            emptySpace.onDrop(DragPanel, (drag:DragPanel, window, cx) -> dropAtPointer(group, visible, drag, window, cx))
+                .child(insertionLine(group, visible))
                 .dragOver(AnyDrag, (style, _, _, cx) -> style.bg(Theme.global(cx).tokens.dropTarget.background))
                 .onDrop(AnyDrag, (item:AnyDrag, window, cx) -> group.dropItem(item.clone(), null, window, cx));
         }

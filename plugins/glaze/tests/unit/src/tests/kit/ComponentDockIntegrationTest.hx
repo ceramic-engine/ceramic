@@ -375,6 +375,106 @@ class ComponentDockIntegrationTest extends TestCase {
         waitFor(cx, () -> find(cx, 'alpha') == null && visible(cx, 'beta') && focused(cx, view.beta), 'beta has the focus');
     }
 
+/// Port additions: the slot a dragged tab lands in (KIT-074)
+
+    function threeTabs():VisualTestContext {
+        return openWindow((window, cx:Context<DockEditor>) -> {
+            final created = DockSkin.dockArea('editor', null, window, cx.app);
+            created.skin.setPanelStyle(PanelStyle.TabBar, cx.app);
+            var layout = DockLayout.tabs();
+            for (name in ['alpha', 'beta', 'gamma']) layout = layout.panelView(PanelHandle.panelHandle(Document.create(name, window, cx.app)), cx.app);
+            created.area.update(cx.app, (area, acx) -> area.setCenter(layout, window, acx));
+            new DockEditor(created.area);
+        }).cx;
+    }
+
+    /** The documents in the order of their tabs, read by showing each tab. */
+    function tabOrder(cx:VisualTestContext):String {
+        final names:Array<String> = [];
+        for (ix in 0...3) {
+            clickAt(cx, tab(cx, ix).center());
+            cx.runUntilParked();
+            renderFrame(cx);
+            for (name in ['alpha', 'beta', 'gamma']) if (visible(cx, name)) names.push(name);
+        }
+        return names.join(',');
+    }
+
+    /** Drags the first tab to `x`, on the height of the tabs, and drops it there. */
+    function dragFirstTabTo(cx:VisualTestContext, x:Float):Void {
+        renderFrame(cx);
+        final from = tab(cx, 0).center();
+        drag(cx, from, new Point(x, from.y));
+        cx.runUntilParked();
+        renderFrame(cx);
+    }
+
+    function testATabDroppedNextToItselfStaysWhereItIs() {
+        final cx = threeTabs();
+        renderFrame(cx);
+        final second = tab(cx, 1);
+        // The line right after the first tab: the left half of the second one
+        dragFirstTabTo(cx, second.left() + second.size.width * 0.25);
+        assertEquals('alpha,beta,gamma', tabOrder(cx));
+        // And the right half of the tab itself
+        final first = tab(cx, 0);
+        dragFirstTabTo(cx, first.left() + first.size.width * 0.75);
+        assertEquals('alpha,beta,gamma', tabOrder(cx));
+    }
+
+    function testATabLandsOnTheSideOfTheTabThePointerIsOn() {
+        final cx = threeTabs();
+        renderFrame(cx);
+        final second = tab(cx, 1);
+        dragFirstTabTo(cx, second.left() + second.size.width * 0.75);
+        assertEquals('beta,alpha,gamma', tabOrder(cx));
+    }
+
+    function testATabDroppedAfterTheLastOneBecomesTheLast() {
+        final cx = threeTabs();
+        renderFrame(cx);
+        dragFirstTabTo(cx, tab(cx, 2).right() + 20.);
+        assertEquals('beta,gamma,alpha', tabOrder(cx));
+    }
+
+    function testTheInsertionLineFollowsThePointer() {
+        final cx = threeTabs();
+        renderFrame(cx);
+        final color = cx.update((_, cx) -> glaze.kit.theme.Theme.global(cx).dragBorder);
+        final first = tab(cx, 0);
+        final second = tab(cx, 1);
+        final third = tab(cx, 2);
+        // Where the line is drawn while the first tab is dragged to `x`
+        function lineAt(x:Float):Null<Float> {
+            final from = first.center();
+            cx.simulateMouseMove(from);
+            cx.simulateMouseDown(from, Left);
+            for (step in 1...9) cx.simulateMouseMove(new Point(from.x + (x - from.x) * step / 8, from.y), Left);
+            renderFrame(cx);
+            var found:Null<Float> = null;
+            cx.update((window, _) -> {
+                final scale = window.scaleFactor();
+                for (quad in window.renderedScene().quads) {
+                    if (quad.backgroundTag == 0 && Math.abs(quad.backgroundSolidH - color.h) < 0.0001 && Math.abs(quad.backgroundSolidS - color.s) < 0.0001
+                        && Math.abs(quad.backgroundSolidL - color.l) < 0.0001 && Math.abs(quad.backgroundSolidA - color.a) < 0.0001
+                        && quad.boundsWidth / scale <= 2.5 && quad.boundsHeight / scale >= first.size.height - 0.5) {
+                        found = (quad.boundsX + quad.boundsWidth / 2) / scale;
+                    }
+                }
+            });
+            cx.simulateMouseUp(new Point(x, from.y), Left);
+            cx.runUntilParked();
+            return found;
+        }
+        function assertLine(expected:Float, x:Float, label:String) {
+            final at = lineAt(x);
+            assertTrue(at != null && Math.abs(at - expected) <= 1.5, '$label: the line is at $at, not $expected');
+        }
+        assertLine(second.left(), second.left() + second.size.width * 0.25, 'left half of the second tab');
+        assertLine(third.left(), second.left() + second.size.width * 0.75, 'right half of the second tab');
+        assertLine(third.right(), third.right() + 20., 'after the last tab');
+    }
+
 }
 
 /**
