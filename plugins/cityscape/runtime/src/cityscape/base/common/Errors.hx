@@ -3,6 +3,8 @@
 // Modified: translated from TypeScript to Haxe for Ceramic. See NOTICE.md.
 package cityscape.base.common;
 
+import cityscape.base.common.Promise.CancellationError;
+
 /**
  * Module functions of errors.ts. Only what the ported code needs so far.
  *
@@ -20,11 +22,20 @@ class Errors {
     public static var unexpectedErrorHandler:(e:Dynamic) -> Void = defaultHandler;
 
     static function defaultHandler(e:Dynamic):Void {
-        final stack = haxe.CallStack.toString(haxe.CallStack.exceptionStack());
+        // The stack of the error itself. `CallStack.exceptionStack()` would
+        // give the stack of the last exception caught anywhere, which is
+        // often another one (tokentree walks with exceptions).
+        final stack = Std.isOfType(e, haxe.Exception) ? haxe.CallStack.toString((e:haxe.Exception).stack) : '';
         haxe.Log.trace('Unexpected error: ' + Std.string(e) + stack, null);
     }
 
+    /**
+     * Reports an error. Like Monaco, the error of a cancelled operation is
+     * ignored: cancelling is expected (a request dropped when the editor
+     * closes, a newer request replacing an older one).
+     */
     public static function onUnexpectedError(e:Dynamic):Void {
+        if (CancellationError.isCancellationError(e)) return;
         unexpectedErrorHandler(e);
     }
 
@@ -33,6 +44,7 @@ class Errors {
      * Monaco's handler treats it like `onUnexpectedError`.
      */
     public static function onUnexpectedExternalError(e:Dynamic):Void {
+        if (CancellationError.isCancellationError(e)) return;
         unexpectedErrorHandler(e);
     }
 
