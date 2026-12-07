@@ -273,34 +273,25 @@ class Tooltip extends Model implements Render implements Styled {
     /** How far the arrow of a tooltip reaches out of its popup, in pixels. */
     static inline final ARROW_DEPTH:Float = 5.;
 
-    /** Duration of the slide-down enter animation, in seconds. */
-    static inline final ENTER_DURATION:Float = 0.15;
-
-    /** Duration of the position-slide animation when switching tooltips, in seconds. */
-    static inline final SLIDE_DURATION:Float = 0.2;
+    /**
+     * Duration of the fade of a tooltip that appears, in seconds. The
+     * tooltip does not move: gpui-kit slides it in (down by 4 px, and
+     * sideways from the previous tooltip of the same row), which made its
+     * text move and settle on its pixels. A tooltip that replaces another
+     * one is shown at once, in its place.
+     */
+    static inline final ENTER_DURATION:Float = 0.1;
 
     @:allow(glaze.kit)
     @:allow(tests)
     static function renderTooltip(contentView:AnyView, transition:BaseTooltipTransition, _:Window, _:App):AnyElement {
         final element = div().child(contentView);
         return switch transition {
-            case Switch(epoch, previous, current):
-                final sameRow = Math.abs(current.origin.y - previous.origin.y) < 10.;
-                if (!sameRow) {
-                    element.intoAnyElement();
-                }
-                else {
-                    final dx = current.center().x - previous.center().x;
-                    new EffectTransition(SLIDE_DURATION)
-                        .ease(Easings.easeInOutCubic)
-                        .slideX(-dx, 0.)
-                        .apply(element, ElementId.NamedInteger('tooltip-slide', epoch))
-                        .intoAnyElement();
-                }
+            case Switch(_, _, _):
+                element.intoAnyElement();
             case Enter(epoch):
                 new EffectTransition(ENTER_DURATION)
                     .ease(Easings.easeOutCubic)
-                    .slideY(4., 0.)
                     .fade(0.0, 1.0)
                     .apply(element, ElementId.NamedInteger('tooltip-enter', epoch))
                     .intoAnyElement();

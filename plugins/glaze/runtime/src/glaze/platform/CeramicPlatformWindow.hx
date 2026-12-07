@@ -90,7 +90,11 @@ class CeramicPlatformWindow implements PlatformWindow {
         if (ceramicWindow == null)
             throw 'Glaze: the OS window could not be opened';
         if (native.ignoresMouse) ceramicWindow.setIgnoresMouse(true);
-        return new CeramicPlatformWindow(ceramicWindow, true);
+        final platformWindow = new CeramicPlatformWindow(ceramicWindow, true);
+        platformWindow.titleBarStyle = native.titleBarStyle;
+        platformWindow.trafficLightX = ceramicOptions.trafficLightX;
+        platformWindow.trafficLightY = ceramicOptions.trafficLightY;
+        return platformWindow;
     }
 
     /** The OS window. */
@@ -110,6 +114,17 @@ class CeramicPlatformWindow implements PlatformWindow {
     var closed:Bool = false;
 
     final rect = new ceramic.Rect();
+
+    /**
+     * macOS: the style of the title bar the window was opened with, and
+     * where its window buttons are (negative: the place the system gives).
+     * `DEFAULT` for a `ceramic.Window` opened elsewhere.
+     */
+    public var titleBarStyle(default, null):ceramic.TitleBarStyle = ceramic.TitleBarStyle.DEFAULT;
+
+    public var trafficLightX(default, null):Float = -1;
+
+    public var trafficLightY(default, null):Float = -1;
 
     /**
      * @param ceramicWindow The OS window

@@ -8238,6 +8238,52 @@ class Window implements WindowInvalidator {
     }
 
     /**
+     * The part of the window that the system draws its own buttons over:
+     * the window buttons of macOS (close, minimize, zoom) when the title bar
+     * is `OVERLAY` and the content goes under it. `null` when there is none
+     * (another system, a title bar of the system, full screen).
+     *
+     * Popups and tooltips are kept out of it: the buttons are drawn above
+     * the content, so a popup under them would be cut. The size of the
+     * buttons is not given by the system: this is the size of the macOS 26
+     * buttons, with some room, earlier versions have smaller ones.
+     */
+    public function systemControlsBounds():Null<Bounds> {
+        if (!OperatingSystem.current.isMac() || isFullscreen()) return null;
+        var style:ceramic.TitleBarStyle;
+        var x:Float;
+        var y:Float;
+        if (platformWindow != null) {
+            final ceramicPlatform = Std.downcast(platformWindow, glaze.platform.CeramicPlatformWindow);
+            if (ceramicPlatform == null) return null;
+            style = ceramicPlatform.titleBarStyle;
+            x = ceramicPlatform.trafficLightX;
+            y = ceramicPlatform.trafficLightY;
+        }
+        else {
+            final settings = ceramic.App.app.settings;
+            style = settings.titleBarStyle;
+            x = settings.trafficLightX;
+            y = settings.trafficLightY;
+        }
+        if (style != ceramic.TitleBarStyle.OVERLAY) return null;
+        // The place the system gives when none is set
+        if (x < 0) x = SYSTEM_CONTROLS_X;
+        if (y < 0) y = SYSTEM_CONTROLS_Y;
+        return new Bounds(new Point(0, 0), new Size(x + SYSTEM_CONTROLS_WIDTH, y + SYSTEM_CONTROLS_HEIGHT));
+    }
+
+    /** The window buttons of macOS: the three of them, from the left of the first one */
+    static inline final SYSTEM_CONTROLS_WIDTH:Float = 56.;
+
+    /** The window buttons of macOS, from their top: the circles are drawn a little lower than the top given */
+    static inline final SYSTEM_CONTROLS_HEIGHT:Float = 22.;
+
+    static inline final SYSTEM_CONTROLS_X:Float = 8.;
+
+    static inline final SYSTEM_CONTROLS_Y:Float = 6.;
+
+    /**
      * Toggle full screen status on the current window at the platform level
      * (its OS window, or the app window through Ceramic's
      * `settings.fullscreen`).

@@ -283,8 +283,8 @@ class Positioner extends Element implements ParentElement {
      * clamped into the viewport, keeping `margin` from each edge.
      */
     @:allow(tests)
-    static function resolve(strategy:PositionerStrategy, popupSize:Size, viewportSize:Size, margin:Edges):ResolvedPosition {
-        return switch strategy {
+    static function resolve(strategy:PositionerStrategy, popupSize:Size, viewportSize:Size, margin:Edges, ?obstacle:Bounds):ResolvedPosition {
+        final position = switch strategy {
             case Corner(anchor, position):
                 new ResolvedPosition(clamp(Bounds.fromAnchorAndSize(anchor, position, popupSize), viewportSize, margin), null);
             case Side(triggerBounds, placement, align, offset):
@@ -292,6 +292,28 @@ class Positioner extends Element implements ParentElement {
                 final origin = sideOrigin(triggerBounds, popupSize, placement, align, offset);
                 new ResolvedPosition(clamp(new Bounds(origin, popupSize), viewportSize, margin), placement);
         }
+        return obstacle != null ? avoid(position, strategy, obstacle, viewportSize, margin) : position;
+    }
+
+    /**
+     * Moves a popup out of `obstacle`, a part of the window the system draws
+     * over (`Window.systemControlsBounds`, at the top left): a popup above
+     * its trigger goes below it, any other moves down, past the obstacle.
+     * Not done in Rust, where the port's windows had no such part.
+     */
+    static function avoid(position:ResolvedPosition, strategy:PositionerStrategy, obstacle:Bounds, viewportSize:Size, margin:Edges):ResolvedPosition {
+        final kept = obstacle.extend(margin);
+        if (!position.bounds.intersects(kept)) return position;
+        final size = position.bounds.size;
+        switch strategy {
+            case Side(triggerBounds, _, align, offset) if (position.placement == Placement.Top):
+                final origin = sideOrigin(triggerBounds, size, Placement.Bottom, align, offset);
+                final below = clamp(new Bounds(origin, size), viewportSize, margin);
+                if (!below.intersects(kept)) return new ResolvedPosition(below, Placement.Bottom);
+            case _:
+        }
+        final moved = new Bounds(new Point(position.bounds.origin.x, kept.bottom()), size);
+        return new ResolvedPosition(moved, position.placement);
     }
 
     static function resolvePlacement(triggerBounds:Bounds, popupSize:Size, viewportSize:Size, margin:Edges, preferred:Null<Placement>):Placement {
@@ -408,7 +430,7 @@ class Positioner extends Element implements ParentElement {
             }
         }
         final margin = marginValue;
-        final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin));
+        final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin), window.systemControlsBounds());
         if (onPositionCallback != null) {
             onPositionCallback(position);
         }

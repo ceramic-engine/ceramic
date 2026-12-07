@@ -150,6 +150,30 @@ class BaseOverlaysTest extends TestCase {
         assertTrue(position.bounds.origin.equals(new Point(100., 100.)));
     }
 
+    /** The window buttons of macOS with a title bar `OVERLAY` (`Window.systemControlsBounds`) */
+    static function controls():Bounds {
+        return new Bounds(new Point(0., 0.), new Size(68., 35.));
+    }
+
+    function testATooltipAboveGoesBelowRatherThanUnderTheWindowButtons() {
+        // A button of a toolbar under the title bar, its tooltip above it
+        final position = @:privateAccess Positioner.resolve(Side(trigger(20., 48., 28., 28.), Placement.Top, Center, 6.), new Size(80., 30.), viewport(), Edges.all(MARGIN), controls());
+        assertEquals(Placement.Bottom, position.placement);
+        assertEquals(82., position.bounds.top());
+    }
+
+    function testATooltipAwayFromTheWindowButtonsStaysWhereItIs() {
+        final position = @:privateAccess Positioner.resolve(Side(trigger(200., 48., 28., 28.), Placement.Top, Center, 6.), new Size(80., 30.), viewport(), Edges.all(MARGIN), controls());
+        assertEquals(Placement.Top, position.placement);
+        assertEquals(42., position.bounds.bottom());
+    }
+
+    function testAPopupOnTheWindowButtonsMovesDownPastThem() {
+        final position = @:privateAccess Positioner.resolve(Corner(Anchor.TopLeft, new Point(10., 10.)), new Size(40., 30.), viewport(), Edges.all(MARGIN), controls());
+        assertEquals(10., position.bounds.left());
+        assertEquals(35. + MARGIN, position.bounds.top());
+    }
+
     function testCornerPositioningClampsButDoesNotFlip() {
         final position = @:privateAccess Positioner.resolve(Corner(Anchor.TopLeft, new Point(480., 390.)), new Size(40., 30.), viewport(), Edges.all(MARGIN));
         assertEquals(null, position.placement);

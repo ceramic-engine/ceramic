@@ -33,7 +33,7 @@ class KitTooltipAdditionsTest extends KitAdditionsTestCase {
 
     function show(cx:VisualTestContext, placement:Placement):Void {
         cx.update((window, app) -> Tooltip.showAt(AREA, 'Frame 12', window, app, placement));
-        // The tooltip slides in: wait for it to be in place
+        // The tooltip fades in: wait for it to be drawn in full
         for (_ in 0...30) nextFrame(cx);
     }
 
