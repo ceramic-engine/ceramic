@@ -18,8 +18,8 @@ using StringTools;
 class AudioWorkletsExtract {
 
     /**
-     * The files of the ceramic runtime (in `runtime/src/ceramic`) that the
-     * extracted worklets are compiled with.
+     * The runtime files (in the `ceramic` package) that the extracted worklets
+     * are compiled with. See `runtimeFilePath()` to locate them.
      */
     public static final runtimeFiles:Array<String> = [
         'AudioFilterWorklet.hx',
@@ -28,6 +28,22 @@ class AudioWorkletsExtract {
         'UInt8Array.hx',
         'macros/AudioFiltersMacro.hx'
     ];
+
+    /**
+     * The full path of one of the `runtimeFiles`: the audio ones are in the
+     * runtime of the audio plugin, the others in the ceramic runtime.
+     */
+    public static function runtimeFilePath(runtimeFile:String, ceramicRuntimePath:String):String {
+
+        final inPlugin = Path.join([
+            Helpers.context.plugins.get('audio').path, 'runtime/src/ceramic', runtimeFile
+        ]);
+        if (FileSystem.exists(inPlugin)) {
+            return inPlugin;
+        }
+        return Path.join([ceramicRuntimePath, 'src/ceramic', runtimeFile]);
+
+    }
 
     /**
      * Writes each worklet class to a file of its own in `filtersHaxePath`,
@@ -107,7 +123,7 @@ ${File.getContent(ref.filePath).substring(ref.min, ref.max)}
         // The runtime files the worklets depend on
         for (runtimeFile in runtimeFiles) {
             File.copy(
-                Path.join([ceramicRuntimePath, 'src/ceramic', runtimeFile]),
+                runtimeFilePath(runtimeFile, ceramicRuntimePath),
                 Path.join([filtersHaxePath, 'ceramic', runtimeFile])
             );
         }

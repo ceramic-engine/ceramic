@@ -29,15 +29,18 @@ PROJECT="$OUT/haxe"
 echo "==> extract the worklets"
 mkdir -p "$PROJECT/ceramic/macros"
 python3 extract.py "$PROJECT" \
-    "$ROOT/runtime/src/ceramic/LowPassFilter.hx:ceramic:LowPassFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/HighPassFilter.hx:ceramic:HighPassFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/CompressorFilter.hx:ceramic:CompressorFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/EchoFilter.hx:ceramic:EchoFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/ReverbFilter.hx:ceramic:ReverbFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/LimiterFilter.hx:ceramic:LimiterFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/DistortionFilter.hx:ceramic:DistortionFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/LowPassFilter.hx:ceramic:LowPassFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/HighPassFilter.hx:ceramic:HighPassFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/CompressorFilter.hx:ceramic:CompressorFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/EchoFilter.hx:ceramic:EchoFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/ReverbFilter.hx:ceramic:ReverbFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/LimiterFilter.hx:ceramic:LimiterFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/DistortionFilter.hx:ceramic:DistortionFilterWorklet" \
     "$ROOT/tests/audio/src/UnityTestFilters.hx::ToneFilterWorklet"
-for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx Float32Array.hx UInt8Array.hx macros/AudioFiltersMacro.hx; do
+for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx macros/AudioFiltersMacro.hx; do
+    cp "$ROOT/plugins/audio/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
+done
+for FILE in Float32Array.hx UInt8Array.hx; do
     cp "$ROOT/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
 done
 

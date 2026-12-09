@@ -301,7 +301,7 @@ class UnityBuild extends tools.Task {
             + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.Burst', 'src']))
             + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.Burst', 'std']));
         for (runtimeFile in tools.AudioWorkletsExtract.runtimeFiles) {
-            inputsHash += '-' + Md5.encode(File.getContent(Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile])));
+            inputsHash += '-' + Md5.encode(File.getContent(tools.AudioWorkletsExtract.runtimeFilePath(runtimeFile, context.ceramicRuntimePath)));
         }
         Reflect.setField(audioFilters, 'burst', inputsHash);
 

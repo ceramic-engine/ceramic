@@ -380,7 +380,7 @@ class ClayBuild extends tools.Task {
                             + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'src']))
                             + '-' + Files.hashDirectory(Path.join([context.ceramicRootPath, 'git', 'reflaxe.CPP', 'std']));
                         for (runtimeFile in workletRuntimeFiles) {
-                            standaloneInputsHash += '-' + Md5.encode(File.getContent(Path.join([context.ceramicRuntimePath, 'src/ceramic', runtimeFile])));
+                            standaloneInputsHash += '-' + Md5.encode(File.getContent(tools.AudioWorkletsExtract.runtimeFilePath(runtimeFile, context.ceramicRuntimePath)));
                         }
                         Reflect.setField(audioFilters, 'standalone', standaloneInputsHash);
                     }
@@ -895,7 +895,7 @@ class ClayBuild extends tools.Task {
     }
 
     /**
-     * The files of `runtime/src/ceramic` that the worklets mini project
+     * The runtime files (see `tools.AudioWorkletsExtract`) that the worklets mini project
      * (the extracted worklet classes, compiled on their own for the web or
      * transpiled to C++ for the standalone library) is made of, next to the
      * `backend` classes of `plugins/clay/audio`.

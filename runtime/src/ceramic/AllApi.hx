@@ -79,6 +79,7 @@ import ceramic.Assets;
 import ceramic.AssetsLoadMethod;
 import ceramic.AssetsScheduleMethod;
 import ceramic.AssetStatus;
+#if plugin_audio
 import ceramic.Audio;
 import ceramic.AudioBank;
 import ceramic.AudioBankAsset;
@@ -119,6 +120,7 @@ import ceramic.LimiterFilter;
 import ceramic.ReverbFilter;
 import ceramic.TremoloFilter;
 import ceramic.HighPassFilter;
+#end
 import ceramic.AutoCollections;
 import ceramic.BackgroundQueue;
 import ceramic.BezierEasing;
@@ -258,9 +260,11 @@ import ceramic.Shortcuts;
 import ceramic.Slug;
 import ceramic.SortVisuals;
 import ceramic.SortVisualsByDepth;
+#if plugin_audio
 import ceramic.Sound;
 import ceramic.SoundAsset;
 import ceramic.SoundPlayer;
+#end
 #if (sys && ceramic_sqlite) import ceramic.SqliteKeyValue; #end
 import ceramic.Scene;
 import ceramic.SceneStatus;
@@ -656,7 +660,9 @@ class AllApi {
 
         interp.variables.set('app', ceramic.Shortcuts.app);
         interp.variables.set('screen', ceramic.Shortcuts.screen);
+        #if plugin_audio
         interp.variables.set('audio', ceramic.Shortcuts.audio);
+        #end
         interp.variables.set('settings', ceramic.Shortcuts.settings);
         //interp.variables.set('collections', ceramic.Shortcuts.collections);
         interp.variables.set('log', ceramic.Shortcuts.log);
@@ -688,6 +694,7 @@ class AllApi {
         interp.variables.set('AssetPathInfo', ceramic.AssetPathInfo);
         interp.variables.set('Assets', ceramic.Assets);
         interp.variables.set('AssetStatus', ceramic.AssetStatus);
+        #if plugin_audio
         interp.variables.set('AudioBank', ceramic.AudioBank);
         interp.variables.set('AudioBankAsset', ceramic.AudioBankAsset);
         interp.variables.set('AudioBus', ceramic.AudioBus);
@@ -706,6 +713,7 @@ class AllApi {
         interp.variables.set('AudioEventSection', ceramic.AudioEventSection);
         interp.variables.set('AudioEventTransition', ceramic.AudioEventTransition);
         interp.variables.set('AudioEventSound', ceramic.AudioEventSound);
+        #end
         interp.variables.set('BackgroundQueue', ceramic.BackgroundQueue);
         interp.variables.set('BezierEasing', ceramic.BezierEasing);
         interp.variables.set('BitmapFont', ceramic.BitmapFont);
@@ -805,9 +813,11 @@ class AllApi {
         interp.variables.set('Shape', ceramic.Shape);
         interp.variables.set('Shortcuts', ceramic.Shortcuts);
         interp.variables.set('SortVisuals', ceramic.SortVisuals);
+        #if plugin_audio
         interp.variables.set('Sound', ceramic.Sound);
         interp.variables.set('SoundAsset', ceramic.SoundAsset);
         interp.variables.set('SoundPlayer', ceramic.SoundPlayer);
+        #end
         //interp.variables.set('Sounds', assets.Sounds);
         // interp.variables.set('SqliteKeyValue', ceramic.SqliteKeyValue);
         // interp.variables.set('State', ceramic.State);

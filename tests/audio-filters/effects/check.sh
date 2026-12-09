@@ -24,10 +24,13 @@ PROJECT="$OUT/haxe"
 
 mkdir -p "$PROJECT/ceramic/macros"
 python3 ../burst/extract.py "$PROJECT" \
-    "$ROOT/runtime/src/ceramic/LimiterFilter.hx:ceramic:LimiterFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/DistortionFilter.hx:ceramic:DistortionFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/EchoFilter.hx:ceramic:EchoFilterWorklet"
-for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx Float32Array.hx UInt8Array.hx macros/AudioFiltersMacro.hx; do
+    "$ROOT/plugins/audio/runtime/src/ceramic/LimiterFilter.hx:ceramic:LimiterFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/DistortionFilter.hx:ceramic:DistortionFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/EchoFilter.hx:ceramic:EchoFilterWorklet"
+for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx macros/AudioFiltersMacro.hx; do
+    cp "$ROOT/plugins/audio/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
+done
+for FILE in Float32Array.hx UInt8Array.hx; do
     cp "$ROOT/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
 done
 

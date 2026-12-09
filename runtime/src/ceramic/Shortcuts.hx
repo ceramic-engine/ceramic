@@ -67,11 +67,13 @@ class Shortcuts {
     public static var screen(get,never):Screen;
     #if !haxe_server inline #end static function get_screen():Screen { return App.app.screen; }
 
+    #if plugin_audio
     /**
      * Shared audio instance
      */
     public static var audio(get,never):Audio;
     #if !haxe_server inline #end static function get_audio():Audio { return App.app.audio; }
+    #end
 
     /**
      * Shared input instance

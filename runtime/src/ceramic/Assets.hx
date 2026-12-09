@@ -283,11 +283,17 @@ class Assets extends Entity {
             case 'image': addImage(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'text': addText(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'binary': addBinary(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            #if plugin_audio
             case 'sound': addSound(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            #end
             case 'database': addDatabase(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'fragments': addFragments(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            #if plugin_audio
             case 'bank': addBank(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            #end
+            #if plugin_audio
             case 'mixer': addMixer(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
+            #end
             case 'font': addFont(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'atlas': addAtlas(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
             case 'shader': addShader(name, variant, options #if ceramic_debug_entity_allocs , pos #end);
@@ -367,6 +373,7 @@ class Assets extends Entity {
                 }
             }
 
+            #if plugin_audio
             if (!didAdd) {
                 for (i in 0...soundExtensions.length) {
                     if (soundExtensions.unsafeGet(i) == assetExtension) {
@@ -376,6 +383,7 @@ class Assets extends Entity {
                     }
                 }
             }
+            #end
 
             if (!didAdd) {
                 for (i in 0...shaderExtensions.length) {
@@ -427,6 +435,7 @@ class Assets extends Entity {
                 }
             }
 
+            #if plugin_audio
             if (!didAdd) {
                 for (i in 0...bankExtensions.length) {
                     if (bankExtensions.unsafeGet(i) == assetExtension) {
@@ -436,7 +445,9 @@ class Assets extends Entity {
                     }
                 }
             }
+            #end
 
+            #if plugin_audio
             if (!didAdd) {
                 for (i in 0...mixerExtensions.length) {
                     if (mixerExtensions.unsafeGet(i) == assetExtension) {
@@ -446,6 +457,7 @@ class Assets extends Entity {
                     }
                 }
             }
+            #end
 
             if (!didAdd) {
                 for (j in 0...customKindsExtensions.length) {
@@ -511,12 +523,16 @@ class Assets extends Entity {
 
     }
 
+    #if plugin_audio
+
     public function addSound(name:String, ?variant:String, ?options:AssetOptions #if ceramic_debug_entity_allocs , ?pos:haxe.PosInfos #end):Void {
 
         if (name.startsWith('sound:')) name = name.substr(6);
         addAsset(new SoundAsset(name, variant, options #if ceramic_debug_entity_allocs , pos #end));
 
     }
+
+    #end
 
     public function addDatabase(name:String, ?variant:String, ?options:AssetOptions #if ceramic_debug_entity_allocs , ?pos:haxe.PosInfos #end):Void {
 
@@ -532,6 +548,8 @@ class Assets extends Entity {
 
     }
 
+    #if plugin_audio
+
     /**
      * Add a bank of audio events (a `.audio` file) to load.
      * @param name The bank name or asset id
@@ -544,6 +562,10 @@ class Assets extends Entity {
 
     }
 
+    #end
+
+    #if plugin_audio
+
     /**
      * Add the audio mixer of the project (a `.mixer` file) to load.
      * @param name The mixer name or asset id
@@ -554,6 +576,8 @@ class Assets extends Entity {
         addAsset(new AudioMixerAsset(name, variant, options #if ceramic_debug_entity_allocs , pos #end));
 
     }
+
+    #end
 
     public function addShader(name:String, ?variant:String, ?options:AssetOptions #if ceramic_debug_entity_allocs , ?pos:haxe.PosInfos #end):Void {
 
@@ -641,9 +665,13 @@ class Assets extends Entity {
         return cast asset(name, 'text', variant);
     }
 
+    #if plugin_audio
+
     public function soundAsset(name:Either<String,AssetId<String>>, ?variant:String):SoundAsset {
         return cast asset(name, 'sound', variant);
     }
+
+    #end
 
     public function databaseAsset(name:Either<String,AssetId<String>>, ?variant:String):DatabaseAsset {
         return cast asset(name, 'database', variant);
@@ -653,6 +681,8 @@ class Assets extends Entity {
         return cast asset(name, 'fragments', variant);
     }
 
+    #if plugin_audio
+
     /**
      * Get the asset of a bank of audio events.
      * @param name The bank name or asset id (`Banks.PLAYER`)
@@ -661,6 +691,10 @@ class Assets extends Entity {
         return cast asset(name, 'bank', variant);
     }
 
+    #end
+
+    #if plugin_audio
+
     /**
      * Get the asset of an audio mixer.
      * @param name The mixer name or asset id (`Mixers.MAIN`)
@@ -668,6 +702,8 @@ class Assets extends Entity {
     public function mixerAsset(name:Either<String,AssetId<String>>, ?variant:String):AudioMixerAsset {
         return cast asset(name, 'mixer', variant);
     }
+
+    #end
 
     #if plugin_shade
 
@@ -1051,6 +1087,8 @@ class Assets extends Entity {
 
     }
 
+    #if plugin_audio
+
     public function ensureSound(name:Either<String,AssetId<String>>, ?variant:String, ?options:AssetOptions, done:SoundAsset->Void):Void {
 
         var _name:String = cast name;
@@ -1060,6 +1098,8 @@ class Assets extends Entity {
         });
 
     }
+
+    #end
 
     public function ensureDatabase(name:Either<String,AssetId<String>>, ?variant:String, ?options:AssetOptions, done:DatabaseAsset->Void):Void {
 
@@ -1151,6 +1191,8 @@ class Assets extends Entity {
 
     }
 
+    #if plugin_audio
+
     /**
      * Get a loaded sound by name.
      * @param name The sound name or asset ID
@@ -1170,6 +1212,8 @@ class Assets extends Entity {
         return asset.sound;
 
     }
+
+    #end
 
     /**
      * Get loaded text content by name.
@@ -1278,6 +1322,8 @@ class Assets extends Entity {
 
     }
 
+    #if plugin_audio
+
     /**
      * Get a loaded bank of audio events.
      * @param name The bank name or asset id (`Banks.PLAYER`)
@@ -1291,6 +1337,10 @@ class Assets extends Entity {
 
     }
 
+    #end
+
+    #if plugin_audio
+
     /**
      * Get a loaded audio mixer.
      * @param name The mixer name or asset id (`Mixers.MAIN`)
@@ -1303,6 +1353,8 @@ class Assets extends Entity {
         return asset != null ? asset.mixer : null;
 
     }
+
+    #end
 
 /// Iterator
 

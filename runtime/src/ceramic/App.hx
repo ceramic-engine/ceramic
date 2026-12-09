@@ -650,10 +650,12 @@ class App extends Entity {
      */
     public var screen(default,null):Screen;
 
+    #if plugin_audio
     /**
      * Audio instance
      */
     public var audio(default,null):Audio;
+    #end
 
     /**
      * App settings
@@ -934,7 +936,9 @@ class App extends Entity {
         }
 
         screen = new Screen();
+        #if plugin_audio
         audio = new Audio();
+        #end
         input = new Input();
         systems = new Systems();
 
@@ -1456,8 +1460,10 @@ class App extends Entity {
         // Notify screen
         screen.backendReady();
 
+        #if plugin_audio
         // Notify audio
         audio.backendReady();
+        #end
 
         // Main window close requests (only told when `quitOnMainWindowClose` is false)
         backendIsReady = true;

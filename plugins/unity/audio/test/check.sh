@@ -27,10 +27,13 @@ BENCH="$ROOT/tests/audio-filters/burst"
 echo "==> worklets to burst c#"
 mkdir -p "$PROJECT/ceramic/macros"
 python3 "$BENCH/extract.py" "$PROJECT" \
-    "$ROOT/runtime/src/ceramic/LowPassFilter.hx:ceramic:LowPassFilterWorklet" \
-    "$ROOT/runtime/src/ceramic/HighPassFilter.hx:ceramic:HighPassFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/LowPassFilter.hx:ceramic:LowPassFilterWorklet" \
+    "$ROOT/plugins/audio/runtime/src/ceramic/HighPassFilter.hx:ceramic:HighPassFilterWorklet" \
     "$ROOT/tests/audio/src/UnityTestFilters.hx::ToneFilterWorklet"
-for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx Float32Array.hx UInt8Array.hx macros/AudioFiltersMacro.hx; do
+for FILE in AudioFilterWorklet.hx AudioFilterBuffer.hx macros/AudioFiltersMacro.hx; do
+    cp "$ROOT/plugins/audio/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
+done
+for FILE in Float32Array.hx UInt8Array.hx; do
     cp "$ROOT/runtime/src/ceramic/$FILE" "$PROJECT/ceramic/$FILE"
 done
 

@@ -1873,6 +1873,8 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      */
     var flags:Flags = new Flags();
 
+    #if plugin_audio
+
     /**
      * The audio event this visual carries: it plays as long as the visual
      * is there and active, from where the visual is on screen (see
@@ -1918,6 +1920,8 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
         if (audioTrigger != null) AudioEventCarrier.of(this, true).trigger(audioTrigger);
         return audioTrigger;
     }
+
+    #end
 
     /**
      * Whether this visual is `active`. Default is **true**. When setting it to **false**,

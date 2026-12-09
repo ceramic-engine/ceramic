@@ -136,7 +136,9 @@ class ExportApi {
             dts.add('\n');
             dts.add('const app: App;\n');
             dts.add('const screen: Screen;\n');
+            #if plugin_audio
             dts.add('const audio: Audio;\n');
+            #end
             dts.add('const settings: Settings;\n');
             //dts.add('const collections: Collections;\n');
             dts.add('const log: Logger;\n');

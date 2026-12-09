@@ -114,9 +114,11 @@ class Timelines extends Entity {
         if (options != null && options.degrees == true) {
             result.value = cast new TimelineDegreesTrack();
         }
+        #if plugin_audio
         else if (type == 'ceramic.AudioEventId') {
             result.value = cast new TimelineAudioEventTrack();
         }
+        #end
         else if (type == 'Float') {
             result.value = cast new TimelineFloatTrack();
         }
@@ -134,6 +136,7 @@ class Timelines extends Entity {
 
     function handleBindTrack(type:String, options:Dynamic<Dynamic>, track:TimelineTrack<TimelineKeyframe>, entity:Entity, field:String) {
 
+        #if plugin_audio
         if (Std.isOfType(track, TimelineAudioEventTrack)) {
             // Each keyframe gone over gives its event to the field: `audioTrigger` of a visual plays it once
             var audioTrack:TimelineAudioEventTrack = cast track;
@@ -141,7 +144,9 @@ class Timelines extends Entity {
                 entity.setProperty(field, keyframe.value);
             });
         }
-        else if (Std.isOfType(track, TimelineFloatTrack)) {
+        else
+        #end
+        if (Std.isOfType(track, TimelineFloatTrack)) {
             var floatTrack:TimelineFloatTrack = cast track;
             floatTrack.onChange(entity, track -> {
                 // TODO optimize / avoid using reflection on visual properties etc...
@@ -205,6 +210,7 @@ class Timelines extends Entity {
         if (result.value != null)
             return;
 
+        #if plugin_audio
         if (type == 'ceramic.AudioEventId') {
             var eventId:String = value != null ? Std.string(value) : null;
             if (existing != null && Std.isOfType(existing, TimelineAudioEventKeyframe)) {
@@ -218,7 +224,9 @@ class Timelines extends Entity {
                 result.value = new TimelineAudioEventKeyframe(eventId, index, easing);
             }
         }
-        else if (type == 'Float') {
+        else
+        #end
+        if (type == 'Float') {
             if (existing != null && Std.isOfType(existing, TimelineFloatKeyframe)) {
                 var floatKeyframe:TimelineFloatKeyframe = cast existing;
                 floatKeyframe.value = value;

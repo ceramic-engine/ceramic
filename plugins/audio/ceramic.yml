@@ -1,0 +1,14 @@
+plugin:
+    name: Audio
+
+    runtime:
+
+        # Enabled by default
+        +plugins:
+            - audio
+
+        if plugin_audio:
+            +generated:
+                - '{plugin:cwd}/tpl/generated'
+            +paths:
+                - '{plugin:cwd}/runtime/src'
