@@ -1,6 +1,6 @@
 package tools;
 
-import ceramic.SchemaGenerator;
+import ceramic.GenerateSchema;
 import haxe.Json;
 import haxe.io.Path;
 import sys.FileSystem;
@@ -13,7 +13,7 @@ using StringTools;
  * Finds the `.schema` and `.collection` files of a project and writes the
  * Haxe classes generated from them in its `gen/` directory.
  *
- * The generation itself is done by `ceramic.SchemaGenerator`, which is part
+ * The generation itself is done by `ceramic.GenerateSchema`, which is part
  * of the runtime so that the editor runs the exact same code.
  */
 class SchemaFiles {
@@ -94,16 +94,16 @@ class SchemaFiles {
             return;
         }
 
-        var schemas:Array<SchemaGeneratorSource> = [];
+        var schemas:Array<GenerateSchemaSource> = [];
         for (path in schemaPaths) {
             schemas.push({ path: path, content: File.getContent(path) });
         }
-        var collections:Array<SchemaGeneratorSource> = [];
+        var collections:Array<GenerateSchemaSource> = [];
         for (path in find(projectPath, project, '.collection')) {
             collections.push({ path: path, content: File.getContent(path) });
         }
 
-        var result = SchemaGenerator.generate(schemas, collections);
+        var result = GenerateSchema.generate(schemas, collections);
 
         if (result.errors.length > 0) {
             for (message in result.errors) {

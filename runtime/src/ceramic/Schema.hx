@@ -4,7 +4,7 @@ package ceramic;
  * Registry of the enums and types declared in the schema of the project.
  *
  * It is filled at startup by the generated class `schema.SchemaTypes`
- * (see `SchemaGenerator`), and lets data loaders find a class from the
+ * (see `GenerateSchema`), and lets data loaders find a class from the
  * name written in a data file.
  */
 class Schema {

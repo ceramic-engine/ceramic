@@ -2,7 +2,7 @@ package ceramic;
 
 /**
  * Base class of the plain data classes generated from the schema
- * of the project (see `SchemaGenerator`).
+ * of the project (see `GenerateSchema`).
  *
  * A generated class only holds typed fields with their default values.
  */

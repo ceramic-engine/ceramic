@@ -10,7 +10,7 @@ import ceramic.InitSettings;
 import ceramic.Quad;
 import ceramic.Schema;
 import ceramic.SchemaData;
-import ceramic.SchemaGenerator;
+import ceramic.GenerateSchema;
 import collections.Collections;
 import game.model.DoorState;
 import schema.Channel;
@@ -282,7 +282,7 @@ class Project extends Entity {
 
     function generatorOutput():Void {
 
-        final result = SchemaGenerator.generate([{
+        final result = GenerateSchema.generate([{
             path: 'assets/demo.schema',
             content: '{
                 "enums": { "Mode": { "values": ["Off", "On"] } },
@@ -322,12 +322,12 @@ class Project extends Entity {
             && types.indexOf('registerType("Shelf", demo.things.Shelf)') != -1);
 
         // Same input, same output
-        final again = SchemaGenerator.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
-        final again2 = SchemaGenerator.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
+        final again = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
+        final again2 = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
         check('generator: stable output', again.files.get('schema/A.hx') == again2.files.get('schema/A.hx'));
 
         // Nothing declared, nothing generated
-        final empty = SchemaGenerator.generate([{ path: 'assets/empty.schema', content: '{ "version": 1 }' }]);
+        final empty = GenerateSchema.generate([{ path: 'assets/empty.schema', content: '{ "version": 1 }' }]);
         check('generator: empty schema', empty.errors.length == 0 && empty.paths.length == 0);
 
     }
@@ -353,14 +353,14 @@ class Project extends Entity {
         expectError('errors: class path', '{ "types": { "Door": { "as": "Game.door" } } }', 'not a valid class path');
 
         // The same name in two files
-        final result = SchemaGenerator.generate([
+        final result = GenerateSchema.generate([
             { path: 'assets/a.schema', content: '{ "types": { "Door": {} } }' },
             { path: 'assets/b.schema', content: '{ "enums": { "Door": ["A"] } }' }
         ]);
         check('errors: same name in two files', result.errors.length == 1 && result.errors[0].indexOf('already declared in assets/a.schema') != -1);
 
         // A row field resolved through a collection file
-        final withRow = SchemaGenerator.generate([{
+        final withRow = GenerateSchema.generate([{
             path: 'assets/a.schema',
             content: '{ "types": { "Item": { "row": true }, "Chest": { "fields": { "content": { "type": "Row", "collection": "loot" } } } } }'
         }], [{ path: 'assets/data/loot.collection', content: '{ "type": "Item", "rows": [] }' }]);
@@ -371,7 +371,7 @@ class Project extends Entity {
 
     function expectError(name:String, content:String, expected:String):Void {
 
-        final result = SchemaGenerator.generate([{ path: 'assets/bad.schema', content: content }]);
+        final result = GenerateSchema.generate([{ path: 'assets/bad.schema', content: content }]);
         var found = false;
         for (message in result.errors) {
             if (message.indexOf(expected) != -1) found = true;

@@ -3,10 +3,10 @@ package ceramic;
 using StringTools;
 
 /**
- * A source file given to `SchemaGenerator`: its path (only used in messages)
+ * A source file given to `GenerateSchema`: its path (only used in messages)
  * and its text content.
  */
-typedef SchemaGeneratorSource = {
+typedef GenerateSchemaSource = {
 
     var path:String;
 
@@ -15,10 +15,10 @@ typedef SchemaGeneratorSource = {
 }
 
 /**
- * What `SchemaGenerator.generate()` returns: the Haxe files to write,
+ * What `GenerateSchema.generate()` returns: the Haxe files to write,
  * and the errors found in the schema.
  */
-class SchemaGeneratorResult {
+class GenerateSchemaResult {
 
     /**
      * Content of each generated file, by path relative to the `gen` directory
@@ -86,7 +86,7 @@ enum SchemaJsonValue {
  * runtime: the build tools and the editor call the same code and write
  * the result themselves.
  */
-class SchemaGenerator {
+class GenerateSchema {
 
     /**
      * Package of the generated classes when a type does not set `as`.
@@ -116,7 +116,7 @@ class SchemaGenerator {
         'try', 'typedef', 'untyped', 'using', 'var', 'while'
     ];
 
-    var result:SchemaGeneratorResult = new SchemaGeneratorResult();
+    var result:GenerateSchemaResult = new GenerateSchemaResult();
 
     /** Class path of each enum, by name. */
     var enumPaths:Map<String,String> = new Map();
@@ -145,9 +145,9 @@ class SchemaGenerator {
      * @param collections Content of every `.collection` file of the project, used
      *                    to know the row type of a field that points to a collection
      */
-    public static function generate(schemas:Array<SchemaGeneratorSource>, ?collections:Array<SchemaGeneratorSource>):SchemaGeneratorResult {
+    public static function generate(schemas:Array<GenerateSchemaSource>, ?collections:Array<GenerateSchemaSource>):GenerateSchemaResult {
 
-        var generator = new SchemaGenerator();
+        var generator = new GenerateSchema();
         generator.run(schemas, collections != null ? collections : []);
         return generator.result;
 
@@ -169,7 +169,7 @@ class SchemaGenerator {
 
     }
 
-    function run(schemas:Array<SchemaGeneratorSource>, collections:Array<SchemaGeneratorSource>):Void {
+    function run(schemas:Array<GenerateSchemaSource>, collections:Array<GenerateSchemaSource>):Void {
 
         var enumNodes:Map<String,SchemaJsonValue> = new Map();
         var typeNodes:Map<String,SchemaJsonValue> = new Map();
