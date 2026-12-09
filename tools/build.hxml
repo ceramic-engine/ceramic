@@ -1,5 +1,4 @@
 -cp src
--cp ../runtime/src
 --main tools.Ceramic
 --library generate
 --library yaml

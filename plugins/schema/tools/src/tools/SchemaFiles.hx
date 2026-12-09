@@ -13,8 +13,8 @@ using StringTools;
  * Finds the `.schema` and `.collection` files of a project and writes the
  * Haxe classes generated from them in its `gen/` directory.
  *
- * The generation itself is done by `ceramic.GenerateSchema`, which is part
- * of the runtime so that the editor runs the exact same code.
+ * The generation itself is done by `ceramic.GenerateSchema`, which is shared
+ * with the runtime (`lib/src` of the plugin) so that the editor runs the exact same code.
  */
 class SchemaFiles {
 

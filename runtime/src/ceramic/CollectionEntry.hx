@@ -174,10 +174,12 @@ class CollectionEntry {
                                 value = rawValue;
                             }
                         }
+                        #if plugin_schema
                         else if (Schema.enumName(type) != null) {
                             // Enum of the schema: an abstract over its value name
                             value = Schema.enumValue(Schema.enumName(type), (''+rawValue).trim());
                         }
+                        #end
                         else {
                             var rawValue = (''+rawValue).toLowerCase().trim();
                             var resolvedEnum = Type.resolveEnum(type);

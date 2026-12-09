@@ -1,0 +1,15 @@
+plugin:
+    name: Schema
+    tools: tools.SchemaPlugin
+
+    runtime:
+
+        # Enabled by default
+        +plugins:
+            - schema
+
+        if plugin_schema:
+            +paths:
+                - '{plugin:cwd}/runtime/src'
+                # Code shared with the tools of the plugin
+                - '{plugin:cwd}/lib/src'

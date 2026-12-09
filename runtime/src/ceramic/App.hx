@@ -1503,11 +1503,6 @@ class App extends Entity {
         // Init field converters
         initFieldConverters();
 
-        #if ceramic_schema
-        // Register the enums and types generated from the schema files of the project
-        schema.SchemaTypes.init();
-        #end
-
         // Init collections
         if (settings.collections != null) {
             initCollections(settings.collections(), settings.appInfo);

@@ -91,7 +91,10 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<Str
                 continue;
             }
 
-            var componentClass:Class<Dynamic> = Schema.typeClass(type);
+            var componentClass:Class<Dynamic> = null;
+            #if plugin_schema
+            componentClass = Schema.typeClass(type);
+            #end
             if (componentClass == null) {
                 componentClass = Type.resolveClass(type);
             }
@@ -135,9 +138,14 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<Str
                     }
                     else {
                         if (propType != null && Std.isOfType(propValue, String)) {
-                            var enumName = Schema.enumName(propType);
+                            var enumName:String = null;
+                            #if plugin_schema
+                            enumName = Schema.enumName(propType);
+                            #end
                             if (enumName != null) {
+                                #if plugin_schema
                                 propValue = Schema.enumValue(enumName, propValue);
+                                #end
                             }
                             else {
                                 var resolvedEnum = Type.resolveEnum(propType);

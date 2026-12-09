@@ -118,6 +118,15 @@ class ToolsMacros {
                     Sys.println('  .');
                     #end
                 }
+
+                // Code shared between the tools and the runtime of the plugin
+                final pluginLibSrcPath = Path.join([pluginPath, 'lib/src']);
+                if (FileSystem.exists(pluginLibSrcPath) && FileSystem.isDirectory(pluginLibSrcPath)) {
+                    #if debug_plugins
+                    Sys.println('  -cp ../plugins/' + pluginBaseName + '/lib/src');
+                    #end
+                    Compiler.addClassPath('../plugins/' + pluginBaseName + '/lib/src');
+                }
                 #if debug_plugins
                 Sys.println('');
                 #end

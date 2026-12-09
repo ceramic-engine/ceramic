@@ -82,9 +82,10 @@ enum SchemaJsonValue {
  * }
  * ```
  *
- * This class has no dependency on the file system nor on the rest of the
- * runtime: the build tools and the editor call the same code and write
- * the result themselves.
+ * This class has no dependency on the file system nor on the runtime:
+ * it is in the `lib/src` directory of the plugin, which is shared by its
+ * tools and its runtime. The build tools and the editor call the same code
+ * and write the result themselves.
  */
 class GenerateSchema {
 

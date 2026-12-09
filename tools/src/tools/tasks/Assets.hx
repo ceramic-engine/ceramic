@@ -198,10 +198,6 @@ class Assets extends tools.Task {
             // In other situations, we are explicitly processing assets from and to specific paths
         }
 
-        // Schema files are only read by the build and by the editor:
-        // the app gets the classes generated from them instead
-        assets = assets.filter(asset -> !StringTools.endsWith(asset.name.toLowerCase(), '.schema'));
-
         // Transform assets with high level transformers
         if (!FileSystem.exists(transformedAssetsPath)) {
             FileSystem.createDirectory(transformedAssetsPath);

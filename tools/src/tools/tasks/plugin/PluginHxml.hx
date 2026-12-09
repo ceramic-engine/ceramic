@@ -113,6 +113,12 @@ class PluginHxml extends tools.Task {
         // Main entry point
         extraHxml.push('-main tools.ToolsPlugin');
 
+        // Code shared between the tools and the runtime of the plugin
+        var libSrcPath = Path.join([cwd, 'lib/src']);
+        if (FileSystem.exists(libSrcPath) && FileSystem.isDirectory(libSrcPath)) {
+            extraHxml.push('-cp lib/src');
+        }
+
         // Compute hxml (raw)
         var hxmlOriginalCwd = cwd;
         var rawHxml = '

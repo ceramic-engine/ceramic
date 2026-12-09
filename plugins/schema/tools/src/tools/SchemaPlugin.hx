@@ -1,0 +1,51 @@
+package tools;
+
+import haxe.io.Path;
+import tools.Context;
+import tools.Helpers.*;
+
+using StringTools;
+
+@:keep
+class SchemaPlugin {
+
+/// Tools
+
+    public function new() {}
+
+    public function init(context:Context):Void {
+
+        // Schema files are only read by the build and by the editor:
+        // the app gets the classes generated from them instead
+        context.assetsTransformers.push({
+            transform: transformAssets
+        });
+
+    }
+
+    public function extendProject(project:Project):Void {
+
+        var app = project.app;
+
+        // A project with schema files gets its generated types registered at startup
+        if (app.path != null && SchemaFiles.hasSchema(Path.directory(app.path), project)) {
+            if (app.hxml == null) app.hxml = '';
+            app.hxml += "\n" + "-D ceramic_schema";
+        }
+
+    }
+
+    public function ensureGeneratedFiles(projectPath:String, ?project:Project):Void {
+
+        // Classes generated from the schema files of the project
+        SchemaFiles.generate(projectPath, project);
+
+    }
+
+    public function transformAssets(assets:Array<tools.Asset>, transformedAssetsPath:String, changedPaths:Array<String>):Array<tools.Asset> {
+
+        return assets.filter(asset -> !asset.name.toLowerCase().endsWith('.schema'));
+
+    }
+
+}
