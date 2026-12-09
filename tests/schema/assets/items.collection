@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "type": "Item",
+  "rows": [
+    { "id": "KEY", "name": "Key", "price": 0, "rarity": "rare", "stackable": false, "sizes": [1, 2] },
+    { "id": "COIN", "name": "Coin", "price": 5, "weight": 0.1, "rarity": "Common", "stackable": true }
+  ]
+}

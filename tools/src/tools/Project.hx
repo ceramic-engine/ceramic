@@ -145,6 +145,11 @@ class Project {
 
         if (app.hxml == null) app.hxml = '';
 
+        // A project with schema files gets its generated types registered at startup
+        if (SchemaFiles.hasSchema(Path.directory(app.path), this)) {
+            app.hxml += "\n" + "-D ceramic_schema";
+        }
+
         var appInfo:Dynamic = {};
         if (Reflect.field(app, 'package') != null)
             Reflect.setField(appInfo, 'package', Reflect.field(appInfo, 'package'));

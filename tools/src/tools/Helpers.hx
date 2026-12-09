@@ -925,6 +925,9 @@ class Helpers {
             }
         }
 
+        // Classes generated from the schema files of the project
+        SchemaFiles.generate(projectPath, project);
+
     }
 
     public static function checkProjectHaxelibSetup(cwd:String, args:Array<String>) {

@@ -1,0 +1,166 @@
+package tools;
+
+import ceramic.SchemaGenerator;
+import haxe.Json;
+import haxe.io.Path;
+import sys.FileSystem;
+import sys.io.File;
+import tools.Helpers.*;
+
+using StringTools;
+
+/**
+ * Finds the `.schema` and `.collection` files of a project and writes the
+ * Haxe classes generated from them in its `gen/` directory.
+ *
+ * The generation itself is done by `ceramic.SchemaGenerator`, which is part
+ * of the runtime so that the editor runs the exact same code.
+ */
+class SchemaFiles {
+
+    /**
+     * File (relative to `gen/`) that lists what the last generation wrote,
+     * so that a class whose type was removed from the schema is removed too.
+     */
+    static inline var MANIFEST:String = 'schema/.generated.json';
+
+    /**
+     * The directories where the assets of the project are: its own `assets`
+     * directory, then the extra ones declared by the project and its plugins.
+     */
+    static function assetDirs(projectPath:String, ?project:Project):Array<String> {
+
+        var dirs = [Path.join([projectPath, 'assets'])];
+        if (project != null && project.app != null) {
+            var extraAssets:Array<String> = project.app.assets;
+            if (extraAssets != null) {
+                for (extra in extraAssets) {
+                    var dir = Path.isAbsolute(extra) ? extra : Path.join([projectPath, extra]);
+                    if (dirs.indexOf(dir) == -1) dirs.push(dir);
+                }
+            }
+        }
+        return dirs;
+
+    }
+
+    /**
+     * Every file with the given extension in the asset directories of the project.
+     * When the same relative path exists in several directories, the first one wins,
+     * like for any other asset.
+     */
+    static function find(projectPath:String, project:Project, extension:String):Array<String> {
+
+        var found:Array<String> = [];
+        var names = new Map<String,Bool>();
+        for (dir in assetDirs(projectPath, project)) {
+            if (FileSystem.exists(dir) && FileSystem.isDirectory(dir)) {
+                for (name in Files.getFlatDirectory(dir)) {
+                    if (name.toLowerCase().endsWith(extension) && !names.exists(name)) {
+                        names.set(name, true);
+                        found.push(Path.join([dir, name]));
+                    }
+                }
+            }
+        }
+        found.sort(Reflect.compare);
+        return found;
+
+    }
+
+    /**
+     * Whether the project has at least one `.schema` file.
+     */
+    public static function hasSchema(projectPath:String, ?project:Project):Bool {
+
+        return find(projectPath, project, '.schema').length > 0;
+
+    }
+
+    /**
+     * Generate the classes of the schema in the `gen/` directory of the project.
+     * Files are only written when their content changes, and the files of a
+     * previous generation that are not generated anymore are deleted.
+     * Stops with an error if a schema is not valid.
+     */
+    public static function generate(projectPath:String, ?project:Project):Void {
+
+        var genPath = Path.join([projectPath, 'gen']);
+        var manifestPath = Path.join([genPath, MANIFEST]);
+
+        var schemaPaths = find(projectPath, project, '.schema');
+        if (schemaPaths.length == 0 && !FileSystem.exists(manifestPath)) {
+            // No schema, and nothing generated before: nothing to do
+            return;
+        }
+
+        var schemas:Array<SchemaGeneratorSource> = [];
+        for (path in schemaPaths) {
+            schemas.push({ path: path, content: File.getContent(path) });
+        }
+        var collections:Array<SchemaGeneratorSource> = [];
+        for (path in find(projectPath, project, '.collection')) {
+            collections.push({ path: path, content: File.getContent(path) });
+        }
+
+        var result = SchemaGenerator.generate(schemas, collections);
+
+        if (result.errors.length > 0) {
+            for (message in result.errors) {
+                error(message);
+            }
+            fail('Invalid schema, see above.');
+        }
+
+        // Files of the previous generation
+        var previous:Array<String> = [];
+        if (FileSystem.exists(manifestPath)) {
+            try {
+                previous = Json.parse(File.getContent(manifestPath));
+            }
+            catch (e:Dynamic) {
+                previous = [];
+            }
+        }
+
+        // Write what changed
+        for (path in result.paths) {
+            var filePath = Path.join([genPath, path]);
+            var content = result.files.get(path);
+            if (!FileSystem.exists(filePath) || File.getContent(filePath) != content) {
+                var dir = Path.directory(filePath);
+                if (!FileSystem.exists(dir)) {
+                    FileSystem.createDirectory(dir);
+                }
+                File.saveContent(filePath, content);
+            }
+        }
+
+        // Delete what is not generated anymore
+        for (path in previous) {
+            if (result.files.exists(path)) continue;
+            if (path.indexOf('..') != -1 || Path.isAbsolute(path) || !path.endsWith('.hx')) continue;
+            var filePath = Path.join([genPath, path]);
+            if (FileSystem.exists(filePath) && !FileSystem.isDirectory(filePath)) {
+                FileSystem.deleteFile(filePath);
+            }
+        }
+
+        // Remember what was written
+        if (result.paths.length > 0) {
+            var manifestDir = Path.directory(manifestPath);
+            if (!FileSystem.exists(manifestDir)) {
+                FileSystem.createDirectory(manifestDir);
+            }
+            var manifest = Json.stringify(result.paths, null, '  ');
+            if (!FileSystem.exists(manifestPath) || File.getContent(manifestPath) != manifest) {
+                File.saveContent(manifestPath, manifest);
+            }
+        }
+        else if (FileSystem.exists(manifestPath)) {
+            FileSystem.deleteFile(manifestPath);
+        }
+
+    }
+
+}

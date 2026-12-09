@@ -113,12 +113,36 @@ class CollectionsMacro {
                     if (collectionData != null) {
                         for (pathPrefix in allAssetsPaths) {
                             var csvPath = Path.join([pathPrefix, collectionData + '.csv']);
+                            var isCollectionFile = false;
+                            if (!FileSystem.exists(csvPath)) {
+                                // No CSV: look for a `.collection` file (JSON with a `rows` array)
+                                var collectionPath = Path.join([pathPrefix, collectionData + '.collection']);
+                                if (FileSystem.exists(collectionPath)) {
+                                    csvPath = collectionPath;
+                                    isCollectionFile = true;
+                                }
+                            }
                             if (FileSystem.exists(csvPath)) {
 
 #if ceramic_debug_collections_macro
                                 trace('Read: $csvPath');
 #end
-                                var csvData = Csv.parse(File.getContent(csvPath));
+                                var csvData:Array<haxe.DynamicAccess<String>> = null;
+                                if (isCollectionFile) {
+                                    var rows:Array<Dynamic> = Json.parse(File.getContent(csvPath)).rows;
+                                    csvData = [];
+                                    if (rows != null) {
+                                        for (row in rows) {
+                                            var rowId:Dynamic = Reflect.field(row, 'id');
+                                            var rowEntry:haxe.DynamicAccess<String> = {};
+                                            if (rowId != null) rowEntry.set('id', Std.string(rowId));
+                                            csvData.push(rowEntry);
+                                        }
+                                    }
+                                }
+                                else {
+                                    csvData = Csv.parse(File.getContent(csvPath));
+                                }
 
                                 var entries = [];
                                 var entriesInInit = [];

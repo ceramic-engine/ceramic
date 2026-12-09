@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "enums": {
+    "Channel": { "doc": "The colour of a power line.", "values": ["White", "Red", "Blue"] },
+    "Rarity": ["common", "rare"]
+  },
+  "types": {
+    "Generator": {
+      "doc": "Powers the doors that point to it.",
+      "editor": { "width": 16, "height": 16 },
+      "fields": {
+        "channel": { "type": "Enum", "enum": "Channel", "default": "Red" },
+        "fallback": { "type": "Enum", "enum": "Channel" },
+        "maybe": { "type": "Enum", "enum": "Channel", "optional": true },
+        "delay": { "type": "Float", "default": 0.4, "min": 0, "max": 5, "doc": "Seconds before the power comes." },
+        "count": { "type": "Int", "default": 3 },
+        "enabled": { "type": "Bool", "default": true },
+        "label": { "type": "String", "default": "say \"hi\" for $5" },
+        "note": { "type": "String" },
+        "tint": { "type": "Color", "default": "#ff8800" },
+        "steps": { "type": "Array", "of": "Int", "default": [1, 2, 3] },
+        "tags": { "type": "Array", "of": "String" },
+        "limit": { "type": "Int", "optional": true }
+      }
+    },
+    "Door": {
+      "fields": {
+        "generators": { "type": "Array", "of": { "type": "Ref", "to": "Generator" } },
+        "screen": { "type": "Ref", "to": "Generator" },
+        "key": { "type": "Row", "collection": "items" }
+      }
+    },
+    "DoorState": {
+      "model": true,
+      "as": "game.model.DoorState",
+      "fields": {
+        "opened": { "type": "Bool" },
+        "progress": { "type": "Float", "track": "observe" },
+        "cache": { "type": "Int", "track": "none" }
+      }
+    },
+    "Item": {
+      "row": true,
+      "fields": {
+        "id": { "type": "String" },
+        "name": { "type": "String" },
+        "price": { "type": "Int" },
+        "weight": { "type": "Float", "default": 1.5 },
+        "rarity": { "type": "Enum", "enum": "Rarity" },
+        "stackable": { "type": "Bool" },
+        "sizes": { "type": "Array", "of": "Int" }
+      }
+    }
+  }
+}

@@ -4,22 +4,36 @@ import ceramic.Shortcuts.*;
 
 import haxe.DynamicAccess;
 
+using ceramic.Extensions;
+
 /**
- * Converter for component map fields in fragments and data serialization.
- * 
- * This converter handles maps of Component instances by storing and restoring
- * them using component initializer names. Components are instantiated from
- * registered initializers during deserialization, allowing fragments to 
- * declaratively specify which components an entity should have.
- * 
- * Note: This system requires the ceramic_use_component_initializers flag to be
- * enabled for full functionality.
- * 
+ * Converter for component map fields in fragments.
+ *
+ * Each entry of the map describes one component to create and attach:
+ *
+ * ```json
+ * "components": {
+ *     "hover": {
+ *         "type": "Hover",
+ *         "props": { "scaleOver": 1.2, "tint": "#FF0000" }
+ *     }
+ * }
+ * ```
+ *
+ * - `type` is the name of a type of the schema (see `Schema`) or a class path.
+ *   The class must implement `Component` and have a constructor without argument.
+ * - `props` are assigned to the component. Their types come from the optional
+ *   `schema` of the entry (field name to type), or from the field info of the
+ *   class when it has some. A value whose type has a converter (a color, a
+ *   texture...) goes through it, like the properties of a fragment item.
+ *
+ * An entry can also be a plain string, which is read as a `type` without props.
+ *
  * @see ConvertField
  * @see Component
  * @see Fragment
  */
-class ConvertComponentMap implements ConvertField<DynamicAccess<String>,Map<String,Component>> {
+class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<String,Component>> {
 
     /**
      * Create a new component map converter instance.
@@ -27,21 +41,15 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<String>,Map<Stri
     public function new() {}
 
     /**
-     * Convert a basic object mapping component names to initializer names
-     * into a map of actual Component instances.
-     * 
-     * Each entry in the basic object maps a component name (key) to a
-     * component initializer name (value). The initializer is looked up
-     * in the app's component initializers registry and used to create
-     * a new component instance.
-     * 
-     * @param instance The entity that will own these components
-     * @param field The name of the field being converted
-     * @param assets Assets instance for resource loading (unused for components)
-     * @param basic Object mapping component names to initializer names
-     * @param done Callback invoked with the map of instantiated components
+     * Create the components described by the given map.
+     *
+     * @param instance The entity the components are created for
+     * @param field The field name being converted
+     * @param assets Assets instance, given to the converters of the props
+     * @param basic Map of component names to their description
+     * @param done Callback with the map of created components
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:DynamicAccess<String>, done:Map<String,Component>->Void):Void {
+    public function basicToField(instance:Entity, field:String, assets:Assets, basic:DynamicAccess<Dynamic>, done:Map<String,Component>->Void):Void {
 
         if (basic == null) {
             done(null);
@@ -50,54 +58,130 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<String>,Map<Stri
 
         var value = new Map<String,Component>();
 
-        for (name in basic.keys()) {
-            // TODO extract arguments from value instead of treating it as initializer name directly
-            var initializerName = basic.get(name);
-
-            #if ceramic_use_component_initializers
-            if (app.componentInitializers.exists(initializerName)) {
-                var component = app.componentInitializers.get(initializerName)([]);
-                if (component != null) {
-                    @:privateAccess component.initializerName = initializerName;
-                    value.set(name, component);
-                }
+        // One more than the pending conversions, so that `done` cannot be
+        // called before every entry has been walked through
+        var pending = 1;
+        var finished = false;
+        function release() {
+            pending--;
+            if (pending == 0 && !finished) {
+                finished = true;
+                done(value);
             }
-            #if debug
-            else {
-                log.warning('Missing component initializer: ' + initializerName);
-            }
-            #end
-            #else
-            log.error('Not using component initializers anymore. Need to implement event based solution!');
-            #end
         }
 
-        done(value);
+        for (name in basic.keys()) {
+            var entry:Dynamic = basic.get(name);
+            if (entry == null) continue;
+
+            var type:String = null;
+            var props:DynamicAccess<Dynamic> = null;
+            var types:DynamicAccess<String> = null;
+            if (Std.isOfType(entry, String)) {
+                type = entry;
+            }
+            else {
+                type = entry.type;
+                props = entry.props;
+                types = entry.schema;
+            }
+
+            if (type == null) {
+                log.warning('Component $name has no type');
+                continue;
+            }
+
+            var componentClass:Class<Dynamic> = Schema.typeClass(type);
+            if (componentClass == null) {
+                componentClass = Type.resolveClass(type);
+            }
+            if (componentClass == null) {
+                log.warning('Component $name: unknown type $type');
+                continue;
+            }
+
+            var created:Dynamic = Type.createInstance(componentClass, []);
+            if (!Std.isOfType(created, Component) || !Std.isOfType(created, Entity)) {
+                log.warning('Component $name: type $type is not a component');
+                continue;
+            }
+
+            var component:Component = created;
+            var componentEntity:Entity = created;
+            @:privateAccess component.initializerName = type;
+            value.set(name, component);
+
+            if (props != null) {
+                var classPath = Type.getClassName(componentClass);
+                var hasFieldInfo = Reflect.field(componentClass, '_fieldInfo') != null;
+
+                for (prop in props.keys()) {
+                    var propValue:Dynamic = props.get(prop);
+
+                    var propType:String = types != null ? types.get(prop) : null;
+                    if (propType == null && hasFieldInfo) {
+                        propType = FieldInfo.typeOf(classPath, prop);
+                    }
+
+                    var converter = propType != null ? app.converters.get(propType) : null;
+                    if (converter != null) {
+                        pending++;
+                        converter.basicToField(componentEntity, prop, assets, propValue, function(converted:Dynamic) {
+                            if (!componentEntity.destroyed) {
+                                componentEntity.setProperty(prop, converted);
+                            }
+                            release();
+                        });
+                    }
+                    else {
+                        if (propType != null && Std.isOfType(propValue, String)) {
+                            var enumName = Schema.enumName(propType);
+                            if (enumName != null) {
+                                propValue = Schema.enumValue(enumName, propValue);
+                            }
+                            else {
+                                var resolvedEnum = Type.resolveEnum(propType);
+                                if (resolvedEnum != null) {
+                                    var valueStr:String = propValue;
+                                    for (constructName in Type.getEnumConstructs(resolvedEnum)) {
+                                        if (constructName.toLowerCase() == valueStr.toLowerCase()) {
+                                            propValue = Type.createEnum(resolvedEnum, constructName);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        componentEntity.setProperty(prop, propValue);
+                    }
+                }
+            }
+        }
+
+        release();
 
     }
 
     /**
-     * Convert a map of Component instances to a basic object for serialization.
-     * 
-     * Only components that have an initializer name are included in the
-     * serialized output. The resulting object maps component names to their
-     * initializer names, allowing them to be recreated later.
-     * 
-     * @param instance The entity that owns these components
-     * @param field The name of the field being converted
-     * @param value Map of component instances to serialize
-     * @return Object mapping component names to initializer names
+     * Convert a map of components back to its description. Only the type
+     * of each component is known from the instance: the props stay in the
+     * data the components were created from.
+     *
+     * @param instance The entity containing the components
+     * @param field The field name being converted
+     * @param value Map of component names to Component instances
+     * @return Map of component names to `{ type }`
      */
-    public function fieldToBasic(instance:Entity, field:String, value:Map<String,Component>):DynamicAccess<String> {
+    public function fieldToBasic(instance:Entity, field:String, value:Map<String,Component>):DynamicAccess<Dynamic> {
 
         if (value == null) return null;
 
-        var basic:DynamicAccess<String> = {};
+        var basic:DynamicAccess<Dynamic> = {};
 
         for (name in value.keys()) {
             var component = value.get(name);
             if (component != null && component.initializerName != null) {
-                basic.set(name, component.initializerName);
+                basic.set(name, { type: component.initializerName });
             }
         }
 

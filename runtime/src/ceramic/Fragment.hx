@@ -512,8 +512,11 @@ class Fragment extends Layer {
 
         // Components
         if (item.components != null && Reflect.fields(item.components).length > 0) {
+            // The components of an entity always have the same type, so this
+            // does not depend on the field info of the entity class
             var fieldType = typeOfItemField(item, 'components');
-            var converter = fieldType != null ? app.converters.get(fieldType) : null;
+            if (fieldType == null) fieldType = 'ceramic.ReadOnlyMap<String,ceramic.Component>';
+            var converter = app.converters.get(fieldType);
             if (converter != null) {
                 putItemField(item, instance, 'components', item.components, converter);
             }

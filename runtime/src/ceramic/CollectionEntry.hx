@@ -168,13 +168,25 @@ class CollectionEntry {
                         value = rawValue == null || rawValue == 'null' ? null : ''+rawValue;
 
                     default:
-                        var rawValue = (''+rawValue).toLowerCase().trim();
-                        var resolvedEnum = Type.resolveEnum(type);
-                        if (resolvedEnum != null) {
-                            for (name in Type.getEnumConstructs(resolvedEnum)) {
-                                if (name.toLowerCase() == rawValue) {
-                                    value = Type.createEnum(resolvedEnum, name);
-                                    break;
+                        if (Std.isOfType(rawValue, Array)) {
+                            // Array from a `.collection` file: kept as is
+                            if (type.startsWith('Array<')) {
+                                value = rawValue;
+                            }
+                        }
+                        else if (Schema.enumName(type) != null) {
+                            // Enum of the schema: an abstract over its value name
+                            value = Schema.enumValue(Schema.enumName(type), (''+rawValue).trim());
+                        }
+                        else {
+                            var rawValue = (''+rawValue).toLowerCase().trim();
+                            var resolvedEnum = Type.resolveEnum(type);
+                            if (resolvedEnum != null) {
+                                for (name in Type.getEnumConstructs(resolvedEnum)) {
+                                    if (name.toLowerCase() == rawValue) {
+                                        value = Type.createEnum(resolvedEnum, name);
+                                        break;
+                                    }
                                 }
                             }
                         }

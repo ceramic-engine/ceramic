@@ -2,6 +2,9 @@ package ceramic;
 
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
+import haxe.Json;
+
+using StringTools;
 
 /**
  * Asset for loading CSV database files.
@@ -115,7 +118,12 @@ class DatabaseAsset extends Asset {
 
             if (text != null) {
                 try {
-                    this.database = Csv.parse(text);
+                    if (path.toLowerCase().endsWith('.collection')) {
+                        this.database = parseCollection(text);
+                    }
+                    else {
+                        this.database = Csv.parse(text);
+                    }
                 } catch (e:Dynamic) {
                     status = BROKEN;
                     log.error('Failed to parse database at path: $path');
@@ -141,6 +149,22 @@ class DatabaseAsset extends Asset {
      * @param newFiles Map of current files and their modification times
      * @param previousFiles Map of previous files and their modification times
      */
+    /**
+     * Read the rows of a `.collection` file: a JSON object with a `rows` array.
+     * Rows keep the JSON type of their values (numbers, booleans, arrays),
+     * which `CollectionEntry.setRawData()` accepts as well as strings.
+     */
+    static function parseCollection(text:String):Array<DynamicAccess<String>> {
+
+        var json:Dynamic = Json.parse(text);
+        var rows:Array<Dynamic> = json != null ? json.rows : null;
+        if (rows == null) {
+            throw 'Missing rows in collection';
+        }
+        return cast rows;
+
+    }
+
     override function assetFilesDidChange(newFiles:ReadOnlyMap<String, Float>, previousFiles:ReadOnlyMap<String, Float>):Void {
 
         if (!app.backend.texts.supportsHotReloadPath())

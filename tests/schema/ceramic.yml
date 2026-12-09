@@ -1,0 +1,12 @@
+app:
+    package: ceramic.tests.schema
+    name: schema
+    displayName: schema
+    author: Ceramic
+    version: '1.0'
+
+    collections:
+        main:
+            items:
+                type: schema.Item
+                data: items

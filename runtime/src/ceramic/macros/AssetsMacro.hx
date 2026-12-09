@@ -117,7 +117,7 @@ class AssetsMacro {
             case 'shader': backendInfo.shaderExtensions();
             case 'font': ['fnt', 'ttf', 'otf'];
             case 'atlas': ['atlas'];
-            case 'database': ['csv'];
+            case 'database': ['csv', 'collection'];
             case 'fragments': ['fragments'];
             case 'bank': ['audio'];
             case 'mixer': ['mixer'];

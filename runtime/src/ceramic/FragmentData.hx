@@ -52,7 +52,7 @@ typedef FragmentData = {
      * Keys are component names, values are component type names or data.
      * These components are attached to the Fragment instance itself.
      */
-    public var components:DynamicAccess<String>;
+    public var components:DynamicAccess<Dynamic>;
 
     /**
      * Timeline animation tracks for animating entity properties.

@@ -221,7 +221,7 @@ class Asset extends Entity implements Observable {
                 case 'shader': app.backend.info.shaderExtensions();
                 case 'font': ['fnt', 'ttf', 'otf'];
                 case 'atlas': ['atlas'];
-                case 'database': ['csv'];
+                case 'database': ['csv', 'collection'];
                 case 'fragments': ['fragments'];
                 case 'bank': ['audio'];
                 case 'mixer': ['mixer'];

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#
+# Checks of the shared schema (see src/Project.hx): the classes generated from
+# assets/game.schema by the build, the registry filled at startup, a collection
+# read from assets/items.collection, and the errors reported by the generator.
+#
+# - headless node: run, every check must pass;
+# - clay web: built only.
+#
+# Usage: tests/schema/check.sh [extra ceramic options, e.g. --allow-multiple]
+#
+set -eu
+cd "$(dirname "$0")"
+
+echo "==> headless node"
+LOG="$(mktemp -t ceramic-schema)"
+ceramic headless run node --setup --assets "$@" > "$LOG" 2>&1 || true
+grep -E "schema:|FAILED" "$LOG" || true
+if ! grep -q "checks, 0 failed" "$LOG"; then
+    echo "headless node: FAILED (log: $LOG)"
+    exit 1
+fi
+
+echo "==> clay web"
+ceramic clay build web --setup --assets "$@"
+
+echo "schema: OK"
