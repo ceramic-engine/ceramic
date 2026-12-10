@@ -132,6 +132,29 @@ def forget(data, like):
     else:
         for entry in data.get('toc') or []: entry.pop('instances', None)
     lost = {t['uid'] for i, t in enumerate(data['defs']['tilesets']) if i < len(embedded) and embedded[i]}
+    lost_like = {t['uid'] for t in like['defs']['tilesets'] if t.get('embedAtlas')}
+    # What was drawn with a tile of the icons of LDtk is drawn with an icon: no tile comes back
+    for enum in data['defs']['enums']:
+        if enum.get('iconTilesetUid') in lost: enum['iconTilesetUid'] = None
+        for value in enum['values']:
+            if (value.get('tileRect') or {}).get('tilesetUid') in lost: value['tileRect'] = None
+    for layer in data['defs']['layers']:
+        for value in layer.get('intGridValues') or []:
+            if (value.get('tile') or {}).get('tilesetUid') in lost: value['tile'] = None
+        for group in layer['autoRuleGroups']:
+            if (group.get('icon') or {}).get('tilesetUid') in lost: group['icon'] = None
+    iconed = [e.get('renderMode') == 'Tile' and ((e.get('tileRect') or {}).get('tilesetUid') in lost_like or e.get('tileRect') is None) for e in like['defs']['entities']]
+    for index, entity in enumerate(data['defs']['entities']):
+        # The icon that stands for a tile of LDtk gives one of its three shapes, whichever
+        if index < len(iconed) and iconed[index]: entity['renderMode'] = 'icon'
+        rect = entity.get('tileRect')
+        if entity.get('tilesetId') in lost: entity['tilesetId'] = None
+        if rect is not None and rect.get('tilesetUid') in lost: rect = entity['tileRect'] = None
+        # LDtk draws an entity as a tile or as one of three shapes: without a tile, it is a shape
+        if rect is None:
+            if entity.get('renderMode') == 'Tile': entity['renderMode'] = 'Rectangle'
+            entity['tileRenderMode'] = 'FitInside'
+            if entity.get('tilesetId') is not None and 'kept' not in entity: entity['tilesetId'] = None
     def untile(item):
         # A tile of the icons of LDtk has no image to be cut from anymore
         tile = item.get('__tile')

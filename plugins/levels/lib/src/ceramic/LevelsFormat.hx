@@ -203,7 +203,7 @@ class LevelsFormat {
                     final type:LevelsJsonObject = types.get(name);
                     if (type.get('editor') is LevelsJsonObject) {
                         final editor:LevelsJsonObject = type.get('editor');
-                        for (key in ['tile', 'resizable']) if (editor.get(key) is LevelsJsonObject) (editor.get(key) : LevelsJsonObject).inlined = true;
+                        for (key in ['tile', 'icon', 'resizable']) if (editor.get(key) is LevelsJsonObject) (editor.get(key) : LevelsJsonObject).inlined = true;
                     }
                     if (type.get('fields') is LevelsJsonObject) {
                         final fields:LevelsJsonObject = type.get('fields');
@@ -214,6 +214,9 @@ class LevelsFormat {
         }
         for (layer in items(doc.get('layers'))) {
             inlineAll(layer.get('intGridValues'));
+            for (group in items(layer.get('ruleGroups'))) {
+                for (key in ['tile', 'icon']) if (group.get(key) is LevelsJsonObject) (group.get(key) : LevelsJsonObject).inlined = true;
+            }
             inlineAll(layer.get('intGridValuesGroups'));
             inlineItems(layer.get('ruleGroups'), 'rules');
         }
@@ -705,7 +708,11 @@ private class Importer extends Conversion {
         }
         doc.set('worlds', worlds);
 
-        return LevelsFormat.layout(new SchemaShape().toSchema(doc));
+        final shape = new SchemaShape();
+        for (item in LevelsFormat.items(defs.get('tilesets'))) {
+            if (item.get('embedAtlas') != null) shape.embedded.set(ids.get('tileset').get(item.get('uid')), true);
+        }
+        return LevelsFormat.layout(shape.toSchema(doc));
 
     }
 
@@ -1967,6 +1974,52 @@ private class SchemaShape extends Conversion {
 
     public function new() {}
 
+    /** The ids of the tilesets that were drawn from the atlas of icons of LDtk: a tile of theirs becomes an icon. */
+    public final embedded = new Map<String,Bool>();
+
+/// Icons
+
+    /**
+     * The icon that stands for a tile of the atlas of LDtk, or null when
+     * the rectangle is a tile of a tileset of the project. `color` is
+     * given when what holds the icon has its own color.
+     */
+    function iconOf(rect:Null<LevelsJsonObject>, ownColor:Bool):Null<LevelsJsonObject> {
+
+        if (rect == null || !embedded.exists(rect.get('tilesetUid'))) return null;
+        final found = LevelsLdtkIcons.at(rect.get('x'), rect.get('y'));
+        final icon = new LevelsJsonObject();
+        if (!ownColor && found != null) icon.set('color', found.color);
+        if (found != null && found.background != null) icon.set('background', found.background);
+        final parts:Array<Dynamic> = [];
+        if (found == null || found.name != null) {
+            final part = new LevelsJsonObject();
+            part.set('name', found != null ? found.name : 'square');
+            parts.push(part);
+        }
+        icon.set('parts', parts);
+        return icon.inline_();
+
+    }
+
+    /** A rectangle of tiles as a file writes it, or as the definitions do. */
+    function tileKey(item:LevelsJsonObject, from:String, tile:String, ownColor:Bool):Void {
+
+        final rect:LevelsJsonObject = object(item.get(from));
+        if (rect == null) return;
+        final icon = iconOf(rect, ownColor);
+        // The same object, the key replaced where it was
+        final keys = item.keys.copy();
+        final values = [for (key in keys) item.get(key)];
+        for (key in keys) item.remove(key);
+        for (i in 0...keys.length) {
+            if (keys[i] != from) item.set(keys[i], values[i]);
+            else if (icon != null) item.set('icon', icon);
+            else item.set(tile, tileOf(rect));
+        }
+
+    }
+
 /// From definitions to a schema
 
     public function toSchema(doc:LevelsJsonObject):LevelsJsonObject {
@@ -1986,12 +2039,14 @@ private class SchemaShape extends Conversion {
                 final editor = new LevelsJsonObject();
                 // LDtk writes -1 for a value that has no color
                 if (value.get('color') != null && (value.get('color') : Int) >= 0) editor.set('color', intToColor(value.get('color')));
-                if (value.get('tileRect') != null) editor.set('tile', tileOf(value.get('tileRect')));
+                final valueIcon = iconOf(object(value.get('tileRect')), true);
+                if (valueIcon != null) editor.set('icon', valueIcon);
+                else if (value.get('tileRect') != null) editor.set('tile', tileOf(value.get('tileRect')));
                 if (editor.keys.length > 0) out.set('editor', editor.inline_());
                 values.push(out);
             }
             node.set('values', values);
-            if (item.get('iconTilesetUid') != null) {
+            if (item.get('iconTilesetUid') != null && !embedded.exists(item.get('iconTilesetUid'))) {
                 final editor = new LevelsJsonObject();
                 editor.set('tileset', item.get('iconTilesetUid'));
                 node.set('editor', editor.inline_());
@@ -2046,6 +2101,11 @@ private class SchemaShape extends Conversion {
                     out.set(key, doc.get(key));
             }
         }
+        // A group of rules and a value of a grid are shown with a tile, or with an icon
+        for (layer in LevelsFormat.items(out.get('layers'))) {
+            for (value in LevelsFormat.items(layer.get('intGridValues'))) tileKey(value, 'tile', 'tile', true);
+            for (group in LevelsFormat.items(layer.get('ruleGroups'))) tileKey(group, 'icon', 'tile', false);
+        }
         // An entity names its type
         for (world in LevelsFormat.items(out.get('worlds'))) {
             for (level in LevelsFormat.items(world.get('levels'))) {
@@ -2086,11 +2146,38 @@ private class SchemaShape extends Conversion {
         editor.set('height', item.get('height'));
         for (key in ['pivotX', 'pivotY']) if (item.exists(key)) editor.set(key, item.get(key));
         editor.set('color', item.get('color'));
-        if (item.exists('renderMode')) editor.set('shape', item.get('renderMode'));
         final rect:LevelsJsonObject = object(item.get('tileRect'));
-        if (item.get('tilesetId') != null && (rect == null || rect.get('tilesetUid') != item.get('tilesetId'))) editor.set('tileset', item.get('tilesetId'));
-        if (rect != null) editor.set('tile', tileOf(rect));
-        if (item.exists('tileRenderMode')) editor.set('tileMode', item.get('tileRenderMode'));
+        var icon = iconOf(rect, true);
+        final ownTile = rect != null && icon == null;
+        if (icon == null && !ownTile) {
+            // Drawn as a shape by LDtk: the icon of that shape
+            icon = new LevelsJsonObject();
+            final part = new LevelsJsonObject();
+            part.set('name', switch (item.get('renderMode') : String) {
+                case 'Ellipse': 'circle';
+                case 'Cross': 'x';
+                default: 'square';
+            });
+            icon.set('parts', [part]);
+            icon.inline_();
+        }
+        if (icon != null) {
+            // How much LDtk filled the entity tells its background
+            final fill:Float = item.exists('fillOpacity') ? item.get('fillOpacity') : 0.08;
+            final background = fill <= 0 ? 'none' : (fill < 0.5 ? 'veil' : 'fill');
+            if (!icon.exists('background') && background != 'veil') {
+                final parts = icon.get('parts');
+                icon.remove('parts');
+                icon.set('background', background);
+                icon.set('parts', parts);
+            }
+            editor.set('icon', icon);
+        }
+        else {
+            if (item.get('tilesetId') != null && rect.get('tilesetUid') != item.get('tilesetId') && !embedded.exists(item.get('tilesetId'))) editor.set('tileset', item.get('tilesetId'));
+            editor.set('tile', tileOf(rect));
+            if (item.exists('tileRenderMode')) editor.set('tileMode', item.get('tileRenderMode'));
+        }
         if (item.exists('nineSliceBorders')) editor.set('nineSlice', item.get('nineSliceBorders'));
         final resizable = new LevelsJsonObject();
         if (item.exists('resizableX')) resizable.set('x', item.get('resizableX'));
@@ -2173,7 +2260,6 @@ private class SchemaShape extends Conversion {
 
     public function toDefs(doc:LevelsJsonObject):LevelsJsonObject {
 
-        if (!doc.exists('schema') && !doc.exists('levelType')) return doc;
         final schema:LevelsJsonObject = object(doc.get('schema'));
         final enumNodes:LevelsJsonObject = schema != null ? object(schema.get('enums')) : null;
         final typeNodes:LevelsJsonObject = schema != null ? object(schema.get('types')) : null;
@@ -2222,8 +2308,19 @@ private class SchemaShape extends Conversion {
                 for (key in ['width', 'height', 'pivotX', 'pivotY', 'color', 'tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) {
                     if (editor.exists(key)) item.set(key, editor.get(key));
                 }
-                if (editor.exists('shape')) item.set('renderMode', editor.get('shape'));
                 final tile:LevelsJsonObject = object(editor.get('tile'));
+                final icon:LevelsJsonObject = object(editor.get('icon'));
+                if (tile != null) item.set('renderMode', 'Tile');
+                else if (icon != null) {
+                    // LDtk has three shapes, and how much it fills them
+                    final parts = LevelsFormat.items(icon.get('parts'));
+                    final first:String = parts.length > 0 ? parts[0].get('name') : null;
+                    if (first == 'circle') item.set('renderMode', 'Ellipse');
+                    else if (first == 'x') item.set('renderMode', 'Cross');
+                    final background:String = icon.exists('background') ? icon.get('background') : 'veil';
+                    if (background == 'none') item.set('fillOpacity', 0);
+                    else if (background == 'fill') item.set('fillOpacity', 1);
+                }
                 if (editor.get('tileset') != null) item.set('tilesetId', editor.get('tileset'));
                 else if (tile != null) item.set('tilesetId', tile.get('tileset'));
                 if (tile != null) item.set('tileRect', rectOf(tile));
@@ -2255,7 +2352,7 @@ private class SchemaShape extends Conversion {
                 case 'levelType':
                 case 'layers':
                     place();
-                    out.set(key, doc.get(key));
+                    out.set(key, [for (layer in LevelsFormat.items(doc.get(key))) layerDefs(layer)]);
                     out.set('levelFields', levelFields);
                 case 'tilesets':
                     out.set(key, [for (tileset in LevelsFormat.items(doc.get(key))) {
@@ -2275,6 +2372,41 @@ private class SchemaShape extends Conversion {
         }
         place();
         if (!out.exists('levelFields')) out.set('levelFields', levelFields);
+        return out;
+
+    }
+
+    /** A layer whose groups and values name their tile the way LDtk does: an icon has no tile there. */
+    function layerDefs(layer:LevelsJsonObject):LevelsJsonObject {
+
+        final swap = (item:LevelsJsonObject, to:String) -> {
+            final copy = new LevelsJsonObject();
+            for (key in item.keys) {
+                if (key == 'tile') copy.set(to, item.get(key) != null ? rectOf(item.get(key)) : null);
+                else if (key != 'icon') copy.set(key, item.get(key));
+            }
+            return copy;
+        };
+        final out = new LevelsJsonObject();
+        for (key in layer.keys) {
+            switch key {
+                case 'intGridValues':
+                    out.set(key, [for (value in LevelsFormat.items(layer.get(key))) {
+                        final copy = swap(value, 'tile');
+                        // LDtk always writes the key
+                        if (!copy.exists('tile')) {
+                            final again = new LevelsJsonObject();
+                            for (k in value.keys) again.set(k == 'icon' ? 'tile' : k, k == 'icon' ? null : copy.get(k));
+                            again;
+                        }
+                        else copy;
+                    }]);
+                case 'ruleGroups':
+                    out.set(key, [for (group in LevelsFormat.items(layer.get(key))) swap(group, 'icon')]);
+                default:
+                    out.set(key, layer.get(key));
+            }
+        }
         return out;
 
     }

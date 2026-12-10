@@ -35,7 +35,8 @@
         "editor": {
           "width": 16,
           "height": 16,
-          "color": "#FFCC00"
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
         }
       },
       "Keeper": {
@@ -46,7 +47,8 @@
         "editor": {
           "width": 16,
           "height": 16,
-          "color": "#FFCC00"
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
         }
       },
       "Marker": {
@@ -58,7 +60,8 @@
           "height": 16,
           "pivotX": 0.5,
           "pivotY": 1,
-          "color": "#FFCC00"
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
         }
       },
       "Ghost": {
@@ -66,7 +69,8 @@
         "editor": {
           "width": 16,
           "height": 16,
-          "color": "#FFCC00"
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
         }
       }
     }
@@ -86,23 +90,17 @@
       "color": "#3E8948",
       "gridSize": 8,
       "intGridValues": [
-        { "value": 1, "identifier": "walls", "color": "#6C8F1D", "tile": { "tilesetUid": "def-0002", "x": 256, "y": 32, "w": 16, "h": 16 }, "groupUid": 0 },
-        { "value": 2, "identifier": "water", "color": "#33ADCC", "tile": { "tilesetUid": "def-0002", "x": 64, "y": 144, "w": 16, "h": 16 }, "groupUid": 0 },
-        { "value": 3, "identifier": "ladder", "color": "#CF805E", "tile": { "tilesetUid": "def-0002", "x": 32, "y": 96, "w": 16, "h": 16 }, "groupUid": 0 },
-        { "value": 4, "identifier": "lava", "color": "#FF0000", "tile": { "tilesetUid": "def-0002", "x": 48, "y": 144, "w": 16, "h": 16 }, "groupUid": 0 }
+        { "value": 1, "identifier": "walls", "color": "#6C8F1D", "icon": { "background": "fill", "parts": [] }, "groupUid": 0 },
+        { "value": 2, "identifier": "water", "color": "#33ADCC", "icon": { "parts": [{ "name": "droplet" }] }, "groupUid": 0 },
+        { "value": 3, "identifier": "ladder", "color": "#CF805E", "icon": { "parts": [{ "name": "chevrons-up" }] }, "groupUid": 0 },
+        { "value": 4, "identifier": "lava", "color": "#FF0000", "icon": { "parts": [{ "name": "flame-kindling" }] }, "groupUid": 0 }
       ],
       "tileset": "def-0001",
       "ruleGroups": [
         {
           "id": "def-0009",
           "name": "Wall drop shadows",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 80,
-            "y": 72,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 80, "y": 72, "w": 8, "h": 8 },
           "rules": [
             { "seed": 103, "size": 3, "tiles": [[106]], "breakOnMatch": false, "pattern": [0,0,0,1,-1000001,0,0,0,0], "flipX": true, "perlinSeed": 908770 },
             { "seed": 102, "size": 5, "tiles": [[118]], "breakOnMatch": false, "pattern": [0,0,1,0,0,0,0,1,0,0,0,0,-1000001,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 6593596 }
@@ -111,13 +109,7 @@
         {
           "id": "def-0010",
           "name": "Wall fog",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 88,
-            "y": 64,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 88, "y": 64, "w": 8, "h": 8 },
           "rules": [
             { "seed": 100, "size": 3, "tiles": [[119]], "pattern": [1,1,1,1,1,1,1,1,-1], "flipX": true, "flipY": true, "outOfBoundsValue": 1, "perlinSeed": 6522365 },
             { "seed": 99, "size": 3, "tiles": [[95]], "pattern": [1,1,1,1,1,1,1,1,1], "outOfBoundsValue": 1, "perlinSeed": 7250971 }
@@ -126,13 +118,7 @@
         {
           "id": "def-0011",
           "name": "Water",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 8,
-            "y": 80,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 8, "y": 80, "w": 8, "h": 8 },
           "rules": [
             { "seed": 28, "size": 3, "tiles": [[120], [121], [122]], "pattern": [0,-2,0,-2,2,-2,0,0,0], "perlinSeed": 313467 },
             { "seed": 31, "size": 3, "tiles": [[120], [121], [122]], "chance": 0.55, "pattern": [0,-1000001,0,0,2,0,0,0,0], "perlinSeed": 1550742, "perlinScale": 0.06 },
@@ -148,13 +134,7 @@
         {
           "id": "def-0012",
           "name": "Lava",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 32,
-            "y": 80,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 32, "y": 80, "w": 8, "h": 8 },
           "rules": [
             { "seed": 80, "size": 3, "tiles": [[99]], "breakOnMatch": false, "pattern": [4,0,0,4,-4,0,4,4,0], "flipX": true, "perlinSeed": 4922461 },
             { "seed": 36, "size": 3, "tiles": [[112]], "pattern": [0,4,0,-4,4,-4,4,4,4], "perlinSeed": 4390085 },
@@ -165,13 +145,7 @@
         {
           "id": "def-0013",
           "name": "Misc props",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 40,
-            "y": 40,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 40, "y": 40, "w": 8, "h": 8 },
           "rules": [
             { "seed": 85, "size": 5, "tiles": [[64]], "chance": 0.2, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinActive": true, "perlinSeed": 8026598, "perlinScale": 0.77 },
             { "seed": 33, "size": 5, "tiles": [[65,77]], "chance": 0.17, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,1,1,1,0], "tileMode": "Stamp", "pivotX": 0.5, "pivotY": 0.5, "perlinActive": true, "perlinSeed": 5431587, "perlinScale": 0.99 },
@@ -181,13 +155,7 @@
         {
           "id": "def-0014",
           "name": "Ladders",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 48,
-            "y": 48,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 48, "y": 48, "w": 8, "h": 8 },
           "rules": [
             { "seed": 64, "size": 5, "tiles": [[66]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,3,0,0], "perlinSeed": 3079004 },
             { "seed": 63, "size": 3, "tiles": [[78]], "pattern": [0,-1000001,0,0,1,0,0,3,0], "perlinSeed": 6162057 },
@@ -198,13 +166,7 @@
         {
           "id": "def-0015",
           "name": "Thin platforms",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 56,
-            "y": 8,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 56, "y": 8, "w": 8, "h": 8 },
           "rules": [
             { "seed": 26, "size": 3, "tiles": [[30]], "pattern": [0,-1000001,0,0,1,1,0,-1,1], "flipX": true, "perlinSeed": 8308428 },
             { "seed": 66, "size": 3, "tiles": [[19]], "pattern": [0,-1000001,1,0,1,1,0,-1,0], "perlinSeed": 6488958 },
@@ -215,13 +177,7 @@
         {
           "id": "def-0016",
           "name": "Vegetation",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 48,
-            "y": 80,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 48, "y": 80, "w": 8, "h": 8 },
           "rules": [
             { "seed": 32, "size": 5, "tiles": [[252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,1,0,0,0,-1000001,1,1,0,0,-1000001,0,0,0,0,0,0,0], "flipX": true, "perlinSeed": 7023974 },
             { "seed": 34, "size": 5, "tiles": [[125], [252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinSeed": 8901260 },
@@ -233,13 +189,7 @@
         {
           "id": "def-0017",
           "name": "Walls",
-          "icon": {
-            "tilesetUid": "def-0001",
-            "x": 0,
-            "y": 8,
-            "w": 8,
-            "h": 8
-          },
+          "tile": { "tileset": "def-0001", "x": 0, "y": 8, "w": 8, "h": 8 },
           "rules": [
             { "seed": 67, "size": 5, "tiles": [[26]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,1,0,0,0,-1,1,-1,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 4405514 },
             { "seed": 51, "size": 3, "tiles": [[12]], "pattern": [0,-1,0,-1,1,0,0,0,0], "flipX": true, "perlinSeed": 6909367 },
