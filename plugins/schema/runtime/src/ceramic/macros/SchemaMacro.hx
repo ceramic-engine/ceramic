@@ -1,0 +1,191 @@
+package ceramic.macros;
+
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+
+using StringTools;
+#end
+
+/**
+ * Registers the hand written classes of a project that are types of the
+ * schema: those marked `@schema`, with their fields marked `@field`.
+ *
+ * ```haxe
+ * @schema({ name: 'Door' })
+ * class DoorState extends Model {
+ *     @field public var locked:Bool = false;
+ *     @field({ min: 0, max: 5 }) public var openDuration:Float = 0.4;
+ * }
+ * ```
+ *
+ * The build tools find the source files that hold such classes and list
+ * their modules in the generated `schema.SchemaTypes`, which calls
+ * `register()` with them. Listing them there is also what makes the
+ * compiler read a class nothing else of the project refers to.
+ */
+class SchemaMacro {
+
+    /**
+     * Expands to the registration of every `@schema` class and enum of the
+     * given modules.
+     * @param modules Module paths (`game.model.DoorState`), as constant strings
+     * @param taken Names of the types and enums of the `.schema` files, as constant
+     *              strings: a class cannot have one of them
+     */
+    macro public static function register(modules:Expr, ?taken:Expr):Expr {
+
+        var pos = Context.currentPos();
+        var exprs:Array<Expr> = [];
+        var names:Map<String,String> = new Map();
+        for (name in strings(taken)) {
+            names.set(name, 'a schema file');
+        }
+
+        for (module in strings(modules)) {
+            var types:Array<Type> = null;
+            try {
+                types = Context.getModule(module);
+            }
+            catch (e:Dynamic) {
+                Context.error('Schema: the module $module could not be read: $e', pos);
+            }
+            for (type in types) {
+                switch type {
+                    case TInst(ref, _):
+                        var classType = ref.get();
+                        var meta = classType.meta.extract('schema');
+                        if (meta.length == 0) continue;
+                        var path = pathOf(classType.pack, classType.name);
+                        var name = nameOf(meta[0], classType.name);
+                        claim(names, name, path, classType.pos);
+                        // The fields are given their values by name: none of them can be removed as unused
+                        if (!classType.meta.has(':keep')) classType.meta.add(':keep', [], classType.pos);
+                        var fields:Array<Expr> = [];
+                        collectFields(classType, fields, new Map());
+                        // (a class of a module that is not named after it is reached through the module)
+                        var modulePath = classType.module;
+                        var reached = modulePath == path || modulePath.endsWith('.' + classType.name) || modulePath == classType.name
+                            ? modulePath : modulePath + '.' + classType.name;
+                        var typeExpr = Context.parse(reached, pos);
+                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}));
+
+                    case TAbstract(ref, _):
+                        var abstractType = ref.get();
+                        var meta = abstractType.meta.extract('schema');
+                        if (meta.length == 0) continue;
+                        var path = pathOf(abstractType.pack, abstractType.name);
+                        var name = nameOf(meta[0], abstractType.name);
+                        claim(names, name, path, abstractType.pos);
+                        if (!abstractType.meta.has(':enum')) {
+                            Context.error('Schema: $path is marked @schema but is not an enum abstract', abstractType.pos);
+                        }
+                        var values:Array<Expr> = [];
+                        if (abstractType.impl != null) {
+                            for (field in abstractType.impl.get().statics.get()) {
+                                if (field.meta.has(':enum') && field.meta.has(':impl')) {
+                                    values.push(macro $v{field.name});
+                                }
+                            }
+                        }
+                        exprs.push(macro ceramic.Schema.registerEnum($v{name}, $v{path}, $a{values}));
+
+                    default:
+                }
+            }
+        }
+
+        return macro $b{exprs};
+
+    }
+
+#if macro
+
+    static function strings(expr:Null<Expr>):Array<String> {
+
+        var result:Array<String> = [];
+        if (expr == null) return result;
+        switch expr.expr {
+            case EArrayDecl(values):
+                for (value in values) {
+                    switch value.expr {
+                        case EConst(CString(text, _)): result.push(text);
+                        default: Context.error('Schema: a constant string is expected', value.pos);
+                    }
+                }
+            case EConst(CIdent('null')):
+            default:
+                Context.error('Schema: an array of constant strings is expected', expr.pos);
+        }
+        return result;
+
+    }
+
+    static function pathOf(pack:Array<String>, name:String):String {
+
+        return pack.length > 0 ? pack.join('.') + '.' + name : name;
+
+    }
+
+    /**
+     * The name of a type in data files: the `name` of its `@schema`, or the name of its class.
+     */
+    static function nameOf(meta:MetadataEntry, fallback:String):String {
+
+        if (meta.params != null && meta.params.length > 0) {
+            switch meta.params[0].expr {
+                case EObjectDecl(fields):
+                    for (field in fields) {
+                        if (field.field == 'name') {
+                            switch field.expr.expr {
+                                case EConst(CString(text, _)): return text;
+                                default: Context.error('Schema: the name of a type must be a constant string', field.expr.pos);
+                            }
+                        }
+                    }
+                default:
+                    Context.error('Schema: the parameter of @schema must be an object, as in @schema({ name: \'Door\' })', meta.params[0].pos);
+            }
+        }
+        return fallback;
+
+    }
+
+    static function claim(names:Map<String,String>, name:String, path:String, pos:Position):Void {
+
+        var owner = names.get(name);
+        if (owner != null) {
+            Context.error('Schema: two types are named $name ($path and $owner)', pos);
+        }
+        names.set(name, path);
+
+    }
+
+    /**
+     * The `@field` fields of a class and of the classes it extends, as
+     * `{ name, type }` expressions, in declaration order, a parent first.
+     */
+    static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>):Void {
+
+        if (classType.superClass != null) {
+            collectFields(classType.superClass.t.get(), into, seen);
+        }
+        for (field in classType.fields.get()) {
+            if (!field.meta.has('field') || seen.exists(field.name)) continue;
+            switch field.kind {
+                case FVar(_, _):
+                    seen.set(field.name, true);
+                    var type = TypeTools.toString(field.type);
+                    into.push(macro { name: $v{field.name}, type: $v{type} });
+                default:
+                    Context.error('Schema: @field is for a variable, ${field.name} is not one', field.pos);
+            }
+        }
+
+    }
+
+#end
+
+}

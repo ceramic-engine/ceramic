@@ -69,11 +69,60 @@ class SchemaFiles {
     }
 
     /**
-     * Whether the project has at least one `.schema` file.
+     * The directories where the source files of the project are: its `src`
+     * directory, then the extra class paths it declares inside its own
+     * directory. The class paths of libraries and of plugins are not looked at.
+     */
+    static function sourceDirs(projectPath:String, ?project:Project):Array<String> {
+
+        var root = Path.normalize(projectPath);
+        var dirs = [Path.join([root, 'src'])];
+        if (project != null && project.app != null) {
+            var paths:Array<String> = project.app.paths;
+            if (paths != null) {
+                for (extra in paths) {
+                    var dir = Path.normalize(Path.isAbsolute(extra) ? extra : Path.join([root, extra]));
+                    if (!dir.startsWith(root + '/') || dir == Path.join([root, 'gen'])) continue;
+                    if (dirs.indexOf(dir) == -1) dirs.push(dir);
+                }
+            }
+        }
+        return dirs;
+
+    }
+
+    /**
+     * The modules of the project that hold a class or an enum marked `@schema`
+     * (`game.model.DoorState`), sorted. Only the text of each file is looked
+     * at: a file that does not contain `@schema` is not a candidate, and the
+     * compiler tells which types of a candidate really are marked.
+     */
+    public static function modules(projectPath:String, ?project:Project):Array<String> {
+
+        var found:Array<String> = [];
+        var marked = ~/(^|[^A-Za-z0-9_:@])@schema\b/m;
+        for (dir in sourceDirs(projectPath, project)) {
+            if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) continue;
+            for (name in Files.getFlatDirectory(dir)) {
+                if (!name.endsWith('.hx') || name.endsWith('import.hx')) continue;
+                var content = File.getContent(Path.join([dir, name]));
+                if (content.indexOf('@schema') == -1 || !marked.match(content)) continue;
+                var module = name.substr(0, name.length - 3).replace('/', '.').replace('\\', '.');
+                if (found.indexOf(module) == -1) found.push(module);
+            }
+        }
+        found.sort(Reflect.compare);
+        return found;
+
+    }
+
+    /**
+     * Whether the project has a schema: at least one `.schema` file, or a
+     * class marked `@schema`.
      */
     public static function hasSchema(projectPath:String, ?project:Project):Bool {
 
-        return find(projectPath, project, '.schema').length > 0;
+        return find(projectPath, project, '.schema').length > 0 || modules(projectPath, project).length > 0;
 
     }
 
@@ -89,7 +138,8 @@ class SchemaFiles {
         var manifestPath = Path.join([genPath, MANIFEST]);
 
         var schemaPaths = find(projectPath, project, '.schema');
-        if (schemaPaths.length == 0 && !FileSystem.exists(manifestPath)) {
+        var classModules = modules(projectPath, project);
+        if (schemaPaths.length == 0 && classModules.length == 0 && !FileSystem.exists(manifestPath)) {
             // No schema, and nothing generated before: nothing to do
             return;
         }
@@ -103,7 +153,7 @@ class SchemaFiles {
             collections.push({ path: path, content: File.getContent(path) });
         }
 
-        var result = GenerateSchema.generate(schemas, collections);
+        var result = GenerateSchema.generate(schemas, collections, classModules);
 
         if (result.errors.length > 0) {
             for (message in result.errors) {

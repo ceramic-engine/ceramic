@@ -17,13 +17,54 @@ class Schema {
 
     static var enumNamesByClassPath:Map<String,String> = new Map();
 
+    static var typeFieldNames:Map<String,Array<String>> = new Map();
+
+    static var typeFieldTypes:Map<String,Map<String,String>> = new Map();
+
     /**
      * Register a type of the schema with the class that implements it.
+     * @param name Name of the type in data files
+     * @param typeClass The class an object of that type is
+     * @param fields Its fields with their Haxe type, in declaration order: those of
+     *               the schema file, or the `@field` fields of a hand written class
      */
-    public static function registerType(name:String, typeClass:Class<Dynamic>):Void {
+    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String}>):Void {
 
         typeClasses.set(name, typeClass);
         typeNamesByClassPath.set(Type.getClassName(typeClass), name);
+
+        if (fields != null) {
+            var names:Array<String> = [];
+            var types:Map<String,String> = new Map();
+            for (field in fields) {
+                names.push(field.name);
+                types.set(field.name, field.type);
+            }
+            typeFieldNames.set(name, names);
+            typeFieldTypes.set(name, types);
+        }
+
+    }
+
+    /**
+     * The fields of the type with the given name, in declaration order.
+     * An empty array if there is no such type.
+     */
+    public static function fieldNames(name:String):ReadOnlyArray<String> {
+
+        var names = typeFieldNames.get(name);
+        return names != null ? names : [];
+
+    }
+
+    /**
+     * The Haxe type of a field of the type with the given name (`Float`,
+     * `Array<game.Generator>`...), or `null` if there is no such field.
+     */
+    public static function fieldType(name:String, field:String):String {
+
+        var types = typeFieldTypes.get(name);
+        return types != null ? types.get(field) : null;
 
     }
 

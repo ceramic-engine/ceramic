@@ -95,6 +95,7 @@ class Project extends Entity {
                         props: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
                     },
                     plain: 'Hover',
+                    glow: { type: 'Glow', props: { strength: 2.5, tint: '#00FF00' } },
                     broken: { type: 'does.not.Exist' }
                 }
             }]
@@ -126,6 +127,13 @@ class Project extends Entity {
                     check('components: prop through a converter', hover.tint == ceramic.Color.fromRGB(0xFF, 0x88, 0x00));
                     check('components: schema enum prop', hover.channel == Channel.Blue);
                     check('components: prop without a type', hover.label == 'plain');
+                }
+                // A component that is a type of the schema: named by its type, its fields typed by the registry
+                final glow:game.Glow.GlowEffect = quad != null ? cast quad.component('glow') : null;
+                check('components: a type of the schema written as a class', glow != null);
+                if (glow != null) {
+                    check('components: its float field', glow.strength == 2.5);
+                    check('components: its color field, converted without a type in the file', glow.tint == ceramic.Color.fromRGB(0x00, 0xFF, 0x00));
                 }
                 final plain:Hover = quad != null ? cast quad.component('plain') : null;
                 check('components: type given as a string', plain != null && plain.scaleOver == 1.0);
@@ -234,6 +242,22 @@ class Project extends Entity {
         check('registry: type class', Schema.typeClass('Generator') == Generator);
         check('registry: type with a custom class path', Schema.typeClass('DoorState') == DoorState);
         check('registry: unknown type', Schema.typeClass('Nope') == null);
+
+        // Hand written classes marked `@schema`
+        check('class: registered under the name of its @schema', Schema.typeClass('Lamp') == game.Lamp.LampState);
+        check('class: its name is found from its class', Schema.typeName('game.LampState') == 'Lamp');
+        check('class: created by name', Std.isOfType(Schema.create('Lamp'), game.Lamp.LampState));
+        check('class: its @field fields in declaration order', Schema.fieldNames('Lamp').join(',') == 'power,range,tint,mood,neighbours');
+        check('class: a field that is not marked is not one of the schema', Schema.fieldType('Lamp', 'lit') == null);
+        check('class: type of a Float field', Schema.fieldType('Lamp', 'power') == 'Float');
+        check('class: type of a Color field', Schema.fieldType('Lamp', 'tint') == 'ceramic.Color');
+        check('class: type of an array of references', Schema.fieldType('Lamp', 'neighbours') == 'Array<game.LampState>');
+        check('class: a class of the module that is not marked is not registered', Schema.typeName('game.LampHelper') == null);
+        check('class: an enum abstract marked @schema', Schema.enumValues('Mood') != null && Schema.enumValues('Mood').join(',') == 'Calm,Angry');
+        check('class: its name is found from its type', Schema.enumName('game.Mood') == 'Mood');
+        // The types of a schema file tell their fields the same way
+        check('registry: fields of a generated type', Schema.fieldNames('Door').join(',') == 'generators,screen,key');
+        check('registry: type of a field of a generated type', Schema.fieldType('Generator', 'delay') == 'Float');
         check('registry: type name', Schema.typeName('schema.Door') == 'Door');
         check('registry: type name of a custom class path', Schema.typeName('game.model.DoorState') == 'DoorState');
 
@@ -319,7 +343,17 @@ class Project extends Entity {
         final types = result.files.get('schema/SchemaTypes.hx');
         check('generator: registry', types != null
             && types.indexOf('registerEnum("Mode", "schema.Mode", ["Off", "On"])') != -1
-            && types.indexOf('registerType("Shelf", demo.things.Shelf)') != -1);
+            && types.indexOf('registerType("Shelf", demo.things.Shelf, [') != -1
+            // Without a class marked @schema, the macro that reads them is not called
+            && types.indexOf('SchemaMacro') == -1);
+
+        // The modules that hold classes marked @schema are given to the macro, with the names that are taken
+        final withClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" } } } } }' }], null, ['game.Lamp']);
+        final listed = withClasses.files.get('schema/SchemaTypes.hx');
+        check('generator: modules of the classes', listed != null && listed.indexOf('ceramic.macros.SchemaMacro.register(["game.Lamp"], ["A"]);') != -1);
+        // A project with classes and no schema file still gets its registry
+        final onlyClasses = GenerateSchema.generate([], null, ['game.Lamp']);
+        check('generator: classes without a schema file', onlyClasses.errors.length == 0 && onlyClasses.files.exists('schema/SchemaTypes.hx'));
 
         // Same input, same output
         final again = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);

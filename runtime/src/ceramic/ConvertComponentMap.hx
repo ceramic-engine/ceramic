@@ -122,6 +122,13 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<Str
                     var propValue:Dynamic = props.get(prop);
 
                     var propType:String = types != null ? types.get(prop) : null;
+                    #if plugin_schema
+                    // A type of the schema tells the type of its fields by itself
+                    if (propType == null) {
+                        var schemaName = Schema.typeClass(type) != null ? type : Schema.typeName(classPath);
+                        if (schemaName != null) propType = Schema.fieldType(schemaName, prop);
+                    }
+                    #end
                     if (propType == null && hasFieldInfo) {
                         propType = FieldInfo.typeOf(classPath, prop);
                     }

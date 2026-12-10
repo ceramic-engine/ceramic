@@ -119,6 +119,10 @@ class GenerateSchema {
 
     var result:GenerateSchemaResult = new GenerateSchemaResult();
 
+    var modules:Array<String> = [];
+
+    var typeFields:Map<String,Array<{name:String, type:String}>> = new Map();
+
     /** Class path of each enum, by name. */
     var enumPaths:Map<String,String> = new Map();
 
@@ -145,10 +149,14 @@ class GenerateSchema {
      * @param schemas Content of every `.schema` file of the project
      * @param collections Content of every `.collection` file of the project, used
      *                    to know the row type of a field that points to a collection
+     * @param modules Module paths of the source files of the project that hold classes
+     *                marked `@schema` (`game.model.DoorState`): they are registered
+     *                with the generated types (see `ceramic.macros.SchemaMacro`)
      */
-    public static function generate(schemas:Array<GenerateSchemaSource>, ?collections:Array<GenerateSchemaSource>):GenerateSchemaResult {
+    public static function generate(schemas:Array<GenerateSchemaSource>, ?collections:Array<GenerateSchemaSource>, ?modules:Array<String>):GenerateSchemaResult {
 
         var generator = new GenerateSchema();
+        if (modules != null) generator.modules = modules;
         generator.run(schemas, collections != null ? collections : []);
         return generator.result;
 
@@ -241,7 +249,7 @@ class GenerateSchema {
             generateType(name, typeNodes.get(name));
         }
 
-        if (enumNames.length > 0 || typeNames.length > 0) {
+        if (enumNames.length > 0 || typeNames.length > 0 || modules.length > 0) {
             generateTypesFile();
         }
 
@@ -387,6 +395,8 @@ class GenerateSchema {
                 fieldTypes.push({ name: fieldName, type: haxeType.type });
             }
         }
+
+        typeFields.set(name, fieldTypes);
 
         if (!isRow) {
             // Field types, as the field info macro would write them.
@@ -579,7 +589,14 @@ class GenerateSchema {
             buf.add('        ceramic.Schema.registerEnum(${quote(name)}, ${quote(enumPaths.get(name))}, [${values.join(', ')}]);\n');
         }
         for (name in typeNames) {
-            buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)});\n');
+            var fields = typeFields.get(name);
+            var listed = fields != null ? [for (field in fields) '{ name: ${quote(field.name)}, type: ${quote(field.type)} }'] : [];
+            buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)}, [${listed.join(', ')}]);\n');
+        }
+        if (modules.length > 0) {
+            // The classes of the project marked `@schema`: read by the compiler, with their real types
+            var taken = [for (name in enumNames) quote(name)].concat([for (name in typeNames) quote(name)]);
+            buf.add('        ceramic.macros.SchemaMacro.register([${[for (module in modules) quote(module)].join(', ')}], [${taken.join(', ')}]);\n');
         }
         buf.add('\n    }\n\n}\n');
 
