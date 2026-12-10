@@ -178,6 +178,15 @@ class Project extends Entity {
         check('defaults: arrays are not shared', generator.steps.length == 3);
 
         final door = new Door();
+        check('point field starts empty', door.spot == null);
+        door.spot = new ceramic.Point(12, 34);
+        check('point field holds a point', door.spot.x == 12 && door.spot.y == 34);
+        check('tile field starts empty', door.sign == null);
+        door.sign = new ceramic.SchemaTile('Tiles', 16, 32, 16, 16);
+        check('tile field holds a tile', door.sign.tileset == 'Tiles' && door.sign.y == 32 && door.sign.width == 16);
+        check('reference by tags starts empty', door.target == null);
+        door.anything = door;
+        check('open reference holds anything', door.anything == door);
         check('defaults: array of references', door.generators != null && door.generators.length == 0);
         check('defaults: reference', door.screen == null);
         check('defaults: row', door.key == null);
@@ -256,7 +265,9 @@ class Project extends Entity {
         check('class: an enum abstract marked @schema', Schema.enumValues('Mood') != null && Schema.enumValues('Mood').join(',') == 'Calm,Angry');
         check('class: its name is found from its type', Schema.enumName('game.Mood') == 'Mood');
         // The types of a schema file tell their fields the same way
-        check('registry: fields of a generated type', Schema.fieldNames('Door').join(',') == 'generators,screen,key');
+        check('registry: fields of a generated type', Schema.fieldNames('Door').join(',') == 'generators,screen,key,spot,sign,target,anything');
+        check('registry: type of a point field', Schema.fieldType('Door', 'spot') == 'ceramic.Point');
+        check('registry: type of a tile field', Schema.fieldType('Door', 'sign') == 'ceramic.SchemaTile');
         check('registry: type of a field of a generated type', Schema.fieldType('Generator', 'delay') == 'Float');
         check('registry: type name', Schema.typeName('schema.Door') == 'Door');
         check('registry: type name of a custom class path', Schema.typeName('game.model.DoorState') == 'DoorState');

@@ -438,6 +438,10 @@ class GenerateSchema {
             case 'Bool': { type: 'Bool', base: 'Bool', nullable: false };
             case 'String': { type: 'String', base: 'String', nullable: false };
             case 'Color': { type: 'ceramic.Color', base: 'Color', nullable: false };
+            // A place, in pixels: where it is counted from is up to what holds the field (the corner of a level, for an entity)
+            case 'Point': { type: 'ceramic.Point', base: 'Point', nullable: true };
+            // A rectangle of pixels in the image of a tileset
+            case 'Tile': { type: 'ceramic.SchemaTile', base: 'Tile', nullable: true };
             case 'Enum':
                 var enumName = stringOf(get(field, 'enum'));
                 if (enumName == null || !enumPaths.exists(enumName)) {
@@ -449,7 +453,11 @@ class GenerateSchema {
                 }
             case 'Ref':
                 var to = stringOf(get(field, 'to'));
-                if (to == null || !typePaths.exists(to)) {
+                if (to == null) {
+                    // Any type, or the types that have one of the tags of "toTags": nothing tells the class
+                    { type: 'Any', base: 'Ref', nullable: true };
+                }
+                else if (!typePaths.exists(to)) {
                     error('$where points to an unknown type' + (to != null ? ' ("$to")' : ''));
                     null;
                 }
@@ -514,7 +522,7 @@ class GenerateSchema {
                     case 'Bool': 'false';
                     case 'Color': '0xFFFFFF';
                     case 'Array': '[]';
-                    case 'String' | 'Ref' | 'Row': null;
+                    case 'String' | 'Ref' | 'Row' | 'Point' | 'Tile': null;
                     default:
                         if (base.startsWith('Enum:')) {
                             // Like the level editor does: a required enum starts on its first value

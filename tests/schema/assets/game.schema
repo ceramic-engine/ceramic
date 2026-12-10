@@ -27,7 +27,11 @@
       "fields": {
         "generators": { "type": "Array", "of": { "type": "Ref", "to": "Generator" } },
         "screen": { "type": "Ref", "to": "Generator" },
-        "key": { "type": "Row", "collection": "items" }
+        "key": { "type": "Row", "collection": "items" },
+        "spot": { "type": "Point" },
+        "sign": { "type": "Tile", "tileset": "Tiles" },
+        "target": { "type": "Ref", "toTags": ["Target"] },
+        "anything": { "type": "Ref" }
       }
     },
     "DoorState": {
