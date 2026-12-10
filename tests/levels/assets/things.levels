@@ -23,6 +23,12 @@
   "schema": {
     "types": {
       "Lamp": {
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
+        },
         "fields": {
           "power": { "type": "Float" },
           "range": { "type": "Int" },
@@ -31,30 +37,21 @@
           "neighbours": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } },
           "keeper": { "type": "Ref", "to": "Lamp" },
           "unknownToTheClass": { "type": "Int" }
-        },
-        "editor": {
-          "width": 16,
-          "height": 16,
-          "color": "#FFCC00",
-          "icon": { "parts": [{ "name": "square" }] }
         }
       },
       "Keeper": {
-        "fields": {
-          "name": { "type": "String" },
-          "age": { "type": "Int" }
-        },
         "editor": {
           "width": 16,
           "height": 16,
           "color": "#FFCC00",
           "icon": { "parts": [{ "name": "square" }] }
+        },
+        "fields": {
+          "name": { "type": "String" },
+          "age": { "type": "Int" }
         }
       },
       "Marker": {
-        "fields": {
-          "speed": { "type": "Float" }
-        },
         "editor": {
           "width": 16,
           "height": 16,
@@ -62,16 +59,19 @@
           "pivotY": 1,
           "color": "#FFCC00",
           "icon": { "parts": [{ "name": "square" }] }
+        },
+        "fields": {
+          "speed": { "type": "Float" }
         }
       },
       "Ghost": {
-        "fields": {},
         "editor": {
           "width": 16,
           "height": 16,
           "color": "#FFCC00",
           "icon": { "parts": [{ "name": "square" }] }
-        }
+        },
+        "fields": {}
       }
     }
   },

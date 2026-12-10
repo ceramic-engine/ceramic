@@ -2067,8 +2067,8 @@ private class SchemaShape extends Conversion {
             final name:String = item.get('name');
             final node = new LevelsJsonObject();
             if (item.get('doc') != null) node.set('doc', item.get('doc'));
-            node.set('fields', fieldsOf(item.get('fields'), name, enumNames, typeNames));
             node.set('editor', editorOf(item));
+            node.set('fields', fieldsOf(item.get('fields'), name, enumNames, typeNames));
             types.set(name, node);
         }
 
@@ -2203,46 +2203,48 @@ private class SchemaShape extends Conversion {
         final fields = new LevelsJsonObject();
         for (def in LevelsFormat.items(defs)) {
             final type:String = def.get('type');
-            var node = new LevelsJsonObject();
+            // What the field is, or what each of its items is for an array, in the order a schema file writes it
+            final what = new LevelsJsonObject();
             switch type {
-                case 'F_Int': node.set('type', 'Int');
-                case 'F_Float': node.set('type', 'Float');
-                case 'F_Bool': node.set('type', 'Bool');
-                case 'F_String': node.set('type', 'String');
+                case 'F_Int': what.set('type', 'Int');
+                case 'F_Float': what.set('type', 'Float');
+                case 'F_Bool': what.set('type', 'Bool');
+                case 'F_String': what.set('type', 'String');
                 case 'F_Text':
-                    node.set('type', 'String');
-                    node.set('multiline', true);
+                    what.set('type', 'String');
+                    what.set('multiline', true);
                 case 'F_Path':
-                    node.set('type', 'String');
-                    node.set('asset', 'file');
-                case 'F_Color': node.set('type', 'Color');
+                    what.set('type', 'String');
+                    what.set('asset', 'file');
+                case 'F_Color': what.set('type', 'Color');
                 case 'F_Enum':
-                    node.set('type', 'Enum');
-                    node.set('enum', enumNames.get(def.get('enum')));
+                    what.set('type', 'Enum');
+                    what.set('enum', enumNames.get(def.get('enum')));
                 case 'F_EntityRef':
-                    node.set('type', 'Ref');
+                    what.set('type', 'Ref');
                     final allowed:String = def.exists('allowedRefs') ? def.get('allowedRefs') : 'OnlySame';
                     switch allowed {
-                        case 'OnlySame': if (owner != null) node.set('to', owner);
-                        case 'OnlySpecificEntity': if (def.get('allowedRefsEntityUid') != null) node.set('to', typeNames.get(def.get('allowedRefsEntityUid')));
-                        case 'OnlyTags': node.set('toTags', def.exists('allowedRefTags') ? def.get('allowedRefTags') : []);
+                        case 'OnlySame': if (owner != null) what.set('to', owner);
+                        case 'OnlySpecificEntity': if (def.get('allowedRefsEntityUid') != null) what.set('to', typeNames.get(def.get('allowedRefsEntityUid')));
+                        case 'OnlyTags': what.set('toTags', def.exists('allowedRefTags') ? def.get('allowedRefTags') : []);
                         default:
                     }
-                    if (def.get('allowOutOfLevelRef') == false) node.set('sameLevel', true);
-                case 'F_Point': node.set('type', 'Point');
+                    if (def.get('allowOutOfLevelRef') == false) what.set('sameLevel', true);
+                case 'F_Point': what.set('type', 'Point');
                 case 'F_Tile':
-                    node.set('type', 'Tile');
-                    if (def.get('tilesetUid') != null) node.set('tileset', def.get('tilesetUid'));
+                    what.set('type', 'Tile');
+                    if (def.get('tilesetUid') != null) what.set('tileset', def.get('tilesetUid'));
                 default: fail('field ${def.get('name')} has a type the schema does not have ($type)');
             }
-            for (key in ['min', 'max']) if (def.get(key) != null) node.set(key, def.get(key));
+            for (key in ['min', 'max']) if (def.get(key) != null) what.set(key, def.get(key));
+            var node = what;
             if (def.get('isArray') == true) {
-                final array = new LevelsJsonObject();
-                array.set('type', 'Array');
-                array.set('of', node);
-                if (def.get('arrayMinLength') != null) array.set('min', def.get('arrayMinLength'));
-                if (def.get('arrayMaxLength') != null) array.set('max', def.get('arrayMaxLength'));
-                node = array;
+                node = new LevelsJsonObject();
+                node.set('type', 'Array');
+                if (def.get('arrayMinLength') != null) node.set('min', def.get('arrayMinLength'));
+                if (def.get('arrayMaxLength') != null) node.set('max', def.get('arrayMaxLength'));
+                // The type alone when nothing else is said of the items
+                node.set('of', what.keys.length == 1 ? what.get('type') : what);
             }
             if (def.get('canBeNull') == true) node.set('optional', true);
             final given:LevelsJsonObject = object(def.get('defaultOverride'));
@@ -2252,12 +2254,12 @@ private class SchemaShape extends Conversion {
                 if (type == 'F_Color' && (value is Int)) value = intToColor(value);
                 node.set('default', value);
             }
-            if (def.get('doc') != null) node.set('doc', def.get('doc'));
             final editor = new LevelsJsonObject();
             if (def.get('editorDisplayMode') == 'Hidden') editor.set('show', false);
             if (def.get('useForSmartColor') == true) editor.set('tint', true);
             if (def.get('exportToToc') == true) editor.set('toc', true);
             if (editor.keys.length > 0) node.set('editor', editor);
+            if (def.get('doc') != null) node.set('doc', def.get('doc'));
             fields.set(def.get('name'), node);
         }
         return fields;
