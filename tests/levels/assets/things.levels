@@ -1,118 +1,23 @@
 {
   "levels": 1,
   "id": "a26276c0-7820-11ed-b6fd-ed05d55c9a75",
-  "settings": {
-    "appBuildId": 496858,
-    "bgColor": "#1B2037",
-    "defaultLevelBgColor": "#1B2037",
-    "jsonStyle": "Compact",
-    "levelNamePattern": "%world_Level_%idx",
-    "tutorialDesc": "Rules can be used to render various biome elements, such as Dirt, Water or Lava.\n\nPress [SHIFT + R] to toggle auto-layers rendering",
-    "flags": ["ExportOldTableOfContentData","UseMultilinesType"]
-  },
+  "levelBgColor": "#1B2037",
   "tilesets": [
     {
       "id": "def-0001",
       "name": "Cavernas_by_Adam_Saltsman",
-      "relPath": "atlas/Cavernas_by_Adam_Saltsman.png",
+      "image": "atlas/Cavernas_by_Adam_Saltsman.png",
       "pxWid": 96,
       "pxHei": 256,
-      "tileGridSize": 8,
-      "savedSelections": [
-        {
-          "ids": [0,1,2,3,4,5,6],
-          "mode": "Random"
-        },
-        {
-          "ids": [120,121,122],
-          "mode": "Random"
-        },
-        {
-          "ids": [56,57,58,59],
-          "mode": "Random"
-        },
-        {
-          "ids": [32,44,33,45,34,46,35,47],
-          "mode": "Random"
-        },
-        {
-          "ids": [9,10],
-          "mode": "Random"
-        },
-        {
-          "ids": [20,21,22],
-          "mode": "Random"
-        },
-        {
-          "ids": [25,40],
-          "mode": "Random"
-        },
-        {
-          "ids": [168,180],
-          "mode": "Stamp"
-        },
-        {
-          "ids": [169,181],
-          "mode": "Stamp"
-        },
-        {
-          "ids": [170,182],
-          "mode": "Stamp"
-        },
-        {
-          "ids": [156,157,158],
-          "mode": "Random"
-        },
-        {
-          "ids": [140,141],
-          "mode": "Random"
-        },
-        {
-          "ids": [142,143],
-          "mode": "Random"
-        },
-        {
-          "ids": [154,155],
-          "mode": "Random"
-        },
-        {
-          "ids": [152,153],
-          "mode": "Random"
-        },
-        {
-          "ids": [164,165],
-          "mode": "Random"
-        },
-        {
-          "ids": [265,277,289],
-          "mode": "Random"
-        },
-        {
-          "ids": [266,278,290],
-          "mode": "Random"
-        },
-        {
-          "ids": [268,280,292],
-          "mode": "Random"
-        },
-        {
-          "ids": [269,281,293],
-          "mode": "Random"
-        },
-        {
-          "ids": [252,264,276,288],
-          "mode": "Random"
-        }
-      ]
+      "tileSize": 8
     },
     {
       "id": "def-0002",
       "name": "Internal_Icons",
-      "relPath": null,
-      "embedAtlas": "LdtkIcons",
+      "image": null,
       "pxWid": 512,
       "pxHei": 1024,
-      "tileGridSize": 16
+      "tileSize": 16
     }
   ],
   "enums": [],
@@ -170,24 +75,22 @@
       "id": "def-0007",
       "name": "Things",
       "type": "Entities",
-      "uiColor": "#3E8948",
-      "gridSize": 8,
-      "hideFieldsWhenInactive": true
+      "color": "#3E8948",
+      "gridSize": 8
     },
     {
       "id": "def-0008",
       "name": "IntGrid_layer",
       "type": "IntGrid",
-      "uiColor": "#3E8948",
+      "color": "#3E8948",
       "gridSize": 8,
-      "hideFieldsWhenInactive": true,
       "intGridValues": [
         { "value": 1, "identifier": "walls", "color": "#6C8F1D", "tile": { "tilesetUid": "def-0002", "x": 256, "y": 32, "w": 16, "h": 16 }, "groupUid": 0 },
         { "value": 2, "identifier": "water", "color": "#33ADCC", "tile": { "tilesetUid": "def-0002", "x": 64, "y": 144, "w": 16, "h": 16 }, "groupUid": 0 },
         { "value": 3, "identifier": "ladder", "color": "#CF805E", "tile": { "tilesetUid": "def-0002", "x": 32, "y": 96, "w": 16, "h": 16 }, "groupUid": 0 },
         { "value": 4, "identifier": "lava", "color": "#FF0000", "tile": { "tilesetUid": "def-0002", "x": 48, "y": 144, "w": 16, "h": 16 }, "groupUid": 0 }
       ],
-      "tilesetDefUid": "def-0001",
+      "tileset": "def-0001",
       "ruleGroups": [
         {
           "id": "def-0009",
@@ -200,8 +103,8 @@
             "h": 8
           },
           "rules": [
-            { "seed": 103, "size": 3, "tileRectsIds": [[106]], "breakOnMatch": false, "pattern": [0,0,0,1,-1000001,0,0,0,0], "flipX": true, "perlinSeed": 908770 },
-            { "seed": 102, "size": 5, "tileRectsIds": [[118]], "breakOnMatch": false, "pattern": [0,0,1,0,0,0,0,1,0,0,0,0,-1000001,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 6593596 }
+            { "seed": 103, "size": 3, "tiles": [[106]], "breakOnMatch": false, "pattern": [0,0,0,1,-1000001,0,0,0,0], "flipX": true, "perlinSeed": 908770 },
+            { "seed": 102, "size": 5, "tiles": [[118]], "breakOnMatch": false, "pattern": [0,0,1,0,0,0,0,1,0,0,0,0,-1000001,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 6593596 }
           ]
         },
         {
@@ -215,8 +118,8 @@
             "h": 8
           },
           "rules": [
-            { "seed": 100, "size": 3, "tileRectsIds": [[119]], "pattern": [1,1,1,1,1,1,1,1,-1], "flipX": true, "flipY": true, "outOfBoundsValue": 1, "perlinSeed": 6522365 },
-            { "seed": 99, "size": 3, "tileRectsIds": [[95]], "pattern": [1,1,1,1,1,1,1,1,1], "outOfBoundsValue": 1, "perlinSeed": 7250971 }
+            { "seed": 100, "size": 3, "tiles": [[119]], "pattern": [1,1,1,1,1,1,1,1,-1], "flipX": true, "flipY": true, "outOfBoundsValue": 1, "perlinSeed": 6522365 },
+            { "seed": 99, "size": 3, "tiles": [[95]], "pattern": [1,1,1,1,1,1,1,1,1], "outOfBoundsValue": 1, "perlinSeed": 7250971 }
           ]
         },
         {
@@ -230,15 +133,15 @@
             "h": 8
           },
           "rules": [
-            { "seed": 28, "size": 3, "tileRectsIds": [[120], [121], [122]], "pattern": [0,-2,0,-2,2,-2,0,0,0], "perlinSeed": 313467 },
-            { "seed": 31, "size": 3, "tileRectsIds": [[120], [121], [122]], "chance": 0.55, "pattern": [0,-1000001,0,0,2,0,0,0,0], "perlinSeed": 1550742, "perlinScale": 0.06 },
-            { "seed": 42, "size": 3, "tileRectsIds": [[132]], "pattern": [0,2,0,0,-1000001,0,0,0,0], "perlinSeed": 3205865 },
-            { "seed": 43, "size": 3, "tileRectsIds": [[108,109,110]], "pattern": [0,0,0,-2,2,-2,2,2,2], "tileMode": "Stamp", "pivotX": 0.5, "pivotY": 1, "perlinSeed": 3564442 },
-            { "seed": 44, "size": 3, "tileRectsIds": [[97]], "chance": 0.53, "pattern": [0,2,0,-2,2,-2,0,0,0], "perlinSeed": 4152691 },
-            { "seed": 45, "size": 3, "tileRectsIds": [[123]], "pattern": [0,-2,0,0,2,0,0,0,0], "perlinSeed": 1578000 },
-            { "seed": 46, "size": 1, "tileRectsIds": [[134]], "pattern": [2], "perlinSeed": 869252 },
-            { "seed": 29, "size": 5, "tileRectsIds": [[15]], "pattern": [0,0,2,0,0,0,0,2,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0], "flipX": true, "perlinSeed": 2560524 },
-            { "seed": 30, "size": 5, "tileRectsIds": [[16], [49]], "pattern": [0,0,2,0,0,0,0,2,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 902285 }
+            { "seed": 28, "size": 3, "tiles": [[120], [121], [122]], "pattern": [0,-2,0,-2,2,-2,0,0,0], "perlinSeed": 313467 },
+            { "seed": 31, "size": 3, "tiles": [[120], [121], [122]], "chance": 0.55, "pattern": [0,-1000001,0,0,2,0,0,0,0], "perlinSeed": 1550742, "perlinScale": 0.06 },
+            { "seed": 42, "size": 3, "tiles": [[132]], "pattern": [0,2,0,0,-1000001,0,0,0,0], "perlinSeed": 3205865 },
+            { "seed": 43, "size": 3, "tiles": [[108,109,110]], "pattern": [0,0,0,-2,2,-2,2,2,2], "tileMode": "Stamp", "pivotX": 0.5, "pivotY": 1, "perlinSeed": 3564442 },
+            { "seed": 44, "size": 3, "tiles": [[97]], "chance": 0.53, "pattern": [0,2,0,-2,2,-2,0,0,0], "perlinSeed": 4152691 },
+            { "seed": 45, "size": 3, "tiles": [[123]], "pattern": [0,-2,0,0,2,0,0,0,0], "perlinSeed": 1578000 },
+            { "seed": 46, "size": 1, "tiles": [[134]], "pattern": [2], "perlinSeed": 869252 },
+            { "seed": 29, "size": 5, "tiles": [[15]], "pattern": [0,0,2,0,0,0,0,2,0,0,0,2,1,0,0,0,0,0,0,0,0,0,0,0,0], "flipX": true, "perlinSeed": 2560524 },
+            { "seed": 30, "size": 5, "tiles": [[16], [49]], "pattern": [0,0,2,0,0,0,0,2,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 902285 }
           ]
         },
         {
@@ -252,10 +155,10 @@
             "h": 8
           },
           "rules": [
-            { "seed": 80, "size": 3, "tileRectsIds": [[99]], "breakOnMatch": false, "pattern": [4,0,0,4,-4,0,4,4,0], "flipX": true, "perlinSeed": 4922461 },
-            { "seed": 36, "size": 3, "tileRectsIds": [[112]], "pattern": [0,4,0,-4,4,-4,4,4,4], "perlinSeed": 4390085 },
-            { "seed": 37, "size": 3, "tileRectsIds": [[124]], "pattern": [0,-4,0,0,4,0,0,0,0], "perlinSeed": 1365474 },
-            { "seed": 38, "size": 1, "tileRectsIds": [[100]], "pattern": [4], "perlinSeed": 8403599 }
+            { "seed": 80, "size": 3, "tiles": [[99]], "breakOnMatch": false, "pattern": [4,0,0,4,-4,0,4,4,0], "flipX": true, "perlinSeed": 4922461 },
+            { "seed": 36, "size": 3, "tiles": [[112]], "pattern": [0,4,0,-4,4,-4,4,4,4], "perlinSeed": 4390085 },
+            { "seed": 37, "size": 3, "tiles": [[124]], "pattern": [0,-4,0,0,4,0,0,0,0], "perlinSeed": 1365474 },
+            { "seed": 38, "size": 1, "tiles": [[100]], "pattern": [4], "perlinSeed": 8403599 }
           ]
         },
         {
@@ -269,9 +172,9 @@
             "h": 8
           },
           "rules": [
-            { "seed": 85, "size": 5, "tileRectsIds": [[64]], "chance": 0.2, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinActive": true, "perlinSeed": 8026598, "perlinScale": 0.77 },
-            { "seed": 33, "size": 5, "tileRectsIds": [[65,77]], "chance": 0.17, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,1,1,1,0], "tileMode": "Stamp", "pivotX": 0.5, "pivotY": 0.5, "perlinActive": true, "perlinSeed": 5431587, "perlinScale": 0.99 },
-            { "seed": 49, "size": 5, "tileRectsIds": [[32], [44], [33], [45], [34], [46], [35], [47]], "chance": 0.63, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,1,1,1,0,0,0,1,0,0], "perlinSeed": 7824201 }
+            { "seed": 85, "size": 5, "tiles": [[64]], "chance": 0.2, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinActive": true, "perlinSeed": 8026598, "perlinScale": 0.77 },
+            { "seed": 33, "size": 5, "tiles": [[65,77]], "chance": 0.17, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,-1000001,-1000001,-1000001,0,0,1,1,1,0], "tileMode": "Stamp", "pivotX": 0.5, "pivotY": 0.5, "perlinActive": true, "perlinSeed": 5431587, "perlinScale": 0.99 },
+            { "seed": 49, "size": 5, "tiles": [[32], [44], [33], [45], [34], [46], [35], [47]], "chance": 0.63, "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,1,1,1,0,0,0,1,0,0], "perlinSeed": 7824201 }
           ]
         },
         {
@@ -285,10 +188,10 @@
             "h": 8
           },
           "rules": [
-            { "seed": 64, "size": 5, "tileRectsIds": [[66]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,3,0,0], "perlinSeed": 3079004 },
-            { "seed": 63, "size": 3, "tileRectsIds": [[78]], "pattern": [0,-1000001,0,0,1,0,0,3,0], "perlinSeed": 6162057 },
-            { "seed": 40, "size": 3, "tileRectsIds": [[66]], "breakOnMatch": false, "pattern": [0,0,0,0,-1000001,0,0,3,0], "perlinSeed": 1137913 },
-            { "seed": 41, "size": 1, "tileRectsIds": [[78]], "pattern": [3], "perlinSeed": 6377351 }
+            { "seed": 64, "size": 5, "tiles": [[66]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,3,0,0], "perlinSeed": 3079004 },
+            { "seed": 63, "size": 3, "tiles": [[78]], "pattern": [0,-1000001,0,0,1,0,0,3,0], "perlinSeed": 6162057 },
+            { "seed": 40, "size": 3, "tiles": [[66]], "breakOnMatch": false, "pattern": [0,0,0,0,-1000001,0,0,3,0], "perlinSeed": 1137913 },
+            { "seed": 41, "size": 1, "tiles": [[78]], "pattern": [3], "perlinSeed": 6377351 }
           ]
         },
         {
@@ -302,10 +205,10 @@
             "h": 8
           },
           "rules": [
-            { "seed": 26, "size": 3, "tileRectsIds": [[30]], "pattern": [0,-1000001,0,0,1,1,0,-1,1], "flipX": true, "perlinSeed": 8308428 },
-            { "seed": 66, "size": 3, "tileRectsIds": [[19]], "pattern": [0,-1000001,1,0,1,1,0,-1,0], "perlinSeed": 6488958 },
-            { "seed": 84, "size": 3, "tileRectsIds": [[105]], "breakOnMatch": false, "pattern": [0,3,0,0,1,0,0,-1000001,0], "perlinSeed": 1687944 },
-            { "seed": 27, "size": 3, "tileRectsIds": [[105]], "breakOnMatch": false, "pattern": [0,-1000001,0,0,1,0,0,-1,0], "perlinSeed": 97504770 }
+            { "seed": 26, "size": 3, "tiles": [[30]], "pattern": [0,-1000001,0,0,1,1,0,-1,1], "flipX": true, "perlinSeed": 8308428 },
+            { "seed": 66, "size": 3, "tiles": [[19]], "pattern": [0,-1000001,1,0,1,1,0,-1,0], "perlinSeed": 6488958 },
+            { "seed": 84, "size": 3, "tiles": [[105]], "breakOnMatch": false, "pattern": [0,3,0,0,1,0,0,-1000001,0], "perlinSeed": 1687944 },
+            { "seed": 27, "size": 3, "tiles": [[105]], "breakOnMatch": false, "pattern": [0,-1000001,0,0,1,0,0,-1,0], "perlinSeed": 97504770 }
           ]
         },
         {
@@ -319,11 +222,11 @@
             "h": 8
           },
           "rules": [
-            { "seed": 32, "size": 5, "tileRectsIds": [[252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,1,0,0,0,-1000001,1,1,0,0,-1000001,0,0,0,0,0,0,0], "flipX": true, "perlinSeed": 7023974 },
-            { "seed": 34, "size": 5, "tileRectsIds": [[125], [252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinSeed": 8901260 },
-            { "seed": 47, "size": 3, "tileRectsIds": [[26]], "chance": 0.79, "pattern": [0,0,0,1,-1,0,1,-1,0], "flipX": true, "perlinSeed": 1342479 },
-            { "seed": 50, "size": 3, "tileRectsIds": [[38], [56], [57], [58], [59]], "chance": 0.8, "breakOnMatch": false, "pattern": [0,0,0,0,-1,0,0,1,0], "perlinSeed": 4953503 },
-            { "seed": 48, "size": 5, "tileRectsIds": [[126], [127], [147], [148]], "chance": 0.42, "breakOnMatch": false, "pattern": [0,0,1,0,0,0,0,1,0,0,0,0,-1000001,0,0,0,0,-1000001,0,0,0,0,-1000001,0,0], "perlinSeed": 9614313 }
+            { "seed": 32, "size": 5, "tiles": [[252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,1,0,0,0,-1000001,1,1,0,0,-1000001,0,0,0,0,0,0,0], "flipX": true, "perlinSeed": 7023974 },
+            { "seed": 34, "size": 5, "tiles": [[125], [252], [264], [276], [288]], "chance": 0.3, "pattern": [0,0,0,0,0,0,0,0,0,0,0,0,-1000001,0,0,0,0,1,0,0,0,0,1,0,0], "perlinSeed": 8901260 },
+            { "seed": 47, "size": 3, "tiles": [[26]], "chance": 0.79, "pattern": [0,0,0,1,-1,0,1,-1,0], "flipX": true, "perlinSeed": 1342479 },
+            { "seed": 50, "size": 3, "tiles": [[38], [56], [57], [58], [59]], "chance": 0.8, "breakOnMatch": false, "pattern": [0,0,0,0,-1,0,0,1,0], "perlinSeed": 4953503 },
+            { "seed": 48, "size": 5, "tiles": [[126], [127], [147], [148]], "chance": 0.42, "breakOnMatch": false, "pattern": [0,0,1,0,0,0,0,1,0,0,0,0,-1000001,0,0,0,0,-1000001,0,0,0,0,-1000001,0,0], "perlinSeed": 9614313 }
           ]
         },
         {
@@ -337,16 +240,16 @@
             "h": 8
           },
           "rules": [
-            { "seed": 67, "size": 5, "tileRectsIds": [[26]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,1,0,0,0,-1,1,-1,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 4405514 },
-            { "seed": 51, "size": 3, "tileRectsIds": [[12]], "pattern": [0,-1,0,-1,1,0,0,0,0], "flipX": true, "perlinSeed": 6909367 },
-            { "seed": 52, "size": 3, "tileRectsIds": [[49]], "chance": 0.4, "pattern": [0,-1,0,0,1,0,0,0,0], "perlinSeed": 6210940 },
-            { "seed": 53, "size": 3, "tileRectsIds": [[36]], "pattern": [0,0,0,-1,1,0,0,-1,0], "flipX": true, "perlinSeed": 142435 },
-            { "seed": 54, "size": 3, "tileRectsIds": [[24]], "pattern": [0,0,0,-1,1,0,0,0,0], "flipX": true, "perlinSeed": 9150678 },
-            { "seed": 55, "size": 3, "tileRectsIds": [[13]], "pattern": [0,-1,0,0,1,0,0,0,0], "perlinSeed": 2976180 },
-            { "seed": 56, "size": 3, "tileRectsIds": [[37]], "pattern": [0,0,0,0,1,0,0,-1,0], "perlinSeed": 1358051 },
-            { "seed": 57, "size": 1, "tileRectsIds": [[25]], "chance": 0.83, "pattern": [1], "xModulo": 2, "checker": "Horizontal", "perlinSeed": 1787092, "perlinScale": 0.43 },
-            { "seed": 58, "size": 1, "tileRectsIds": [[1], [2], [3], [4], [5], [6]], "chance": 0.41, "pattern": [1], "perlinSeed": 9436988, "perlinScale": 0.29, "perlinOctaves": 3 },
-            { "seed": 59, "size": 1, "tileRectsIds": [[0]], "pattern": [1], "perlinSeed": 7681030 }
+            { "seed": 67, "size": 5, "tiles": [[26]], "breakOnMatch": false, "pattern": [0,0,0,0,0,0,1,0,0,0,-1,1,-1,0,0,0,0,0,0,0,0,0,0,0,0], "perlinSeed": 4405514 },
+            { "seed": 51, "size": 3, "tiles": [[12]], "pattern": [0,-1,0,-1,1,0,0,0,0], "flipX": true, "perlinSeed": 6909367 },
+            { "seed": 52, "size": 3, "tiles": [[49]], "chance": 0.4, "pattern": [0,-1,0,0,1,0,0,0,0], "perlinSeed": 6210940 },
+            { "seed": 53, "size": 3, "tiles": [[36]], "pattern": [0,0,0,-1,1,0,0,-1,0], "flipX": true, "perlinSeed": 142435 },
+            { "seed": 54, "size": 3, "tiles": [[24]], "pattern": [0,0,0,-1,1,0,0,0,0], "flipX": true, "perlinSeed": 9150678 },
+            { "seed": 55, "size": 3, "tiles": [[13]], "pattern": [0,-1,0,0,1,0,0,0,0], "perlinSeed": 2976180 },
+            { "seed": 56, "size": 3, "tiles": [[37]], "pattern": [0,0,0,0,1,0,0,-1,0], "perlinSeed": 1358051 },
+            { "seed": 57, "size": 1, "tiles": [[25]], "chance": 0.83, "pattern": [1], "xModulo": 2, "checker": "Horizontal", "perlinSeed": 1787092, "perlinScale": 0.43 },
+            { "seed": 58, "size": 1, "tiles": [[1], [2], [3], [4], [5], [6]], "chance": 0.41, "pattern": [1], "perlinSeed": 9436988, "perlinScale": 0.29, "perlinOctaves": 3 },
+            { "seed": 59, "size": 1, "tiles": [[0]], "pattern": [1], "perlinSeed": 7681030 }
           ]
         }
       ]
@@ -355,17 +258,16 @@
       "id": "def-0018",
       "name": "Sky",
       "type": "AutoLayer",
-      "uiColor": "#124E89",
+      "color": "#124E89",
       "gridSize": 8,
-      "hideFieldsWhenInactive": true,
-      "autoSourceLayerDefUid": "def-0008",
-      "tilesetDefUid": "def-0001",
+      "source": "def-0008",
+      "tileset": "def-0001",
       "ruleGroups": [
         {
           "id": "def-0019",
           "name": "Stars",
           "rules": [
-            { "seed": 93, "size": 3, "tileRectsIds": [[216], [217], [218], [219]], "chance": 0.14, "breakOnMatch": false, "pattern": [0,0,0,0,-1000001,0,0,-1000001,0], "tileRandomXMin": -5, "tileRandomXMax": 5, "tileRandomYMin": -5, "tileRandomYMax": 5, "perlinActive": true, "perlinSeed": 7577971 }
+            { "seed": 93, "size": 3, "tiles": [[216], [217], [218], [219]], "chance": 0.14, "breakOnMatch": false, "pattern": [0,0,0,0,-1000001,0,0,-1000001,0], "tileRandomXMin": -5, "tileRandomXMax": 5, "tileRandomYMin": -5, "tileRandomYMax": 5, "perlinActive": true, "perlinSeed": 7577971 }
           ]
         }
       ]
@@ -376,7 +278,7 @@
     {
       "id": "c9533b30-c640-11ed-ad34-4b074b658372",
       "name": "World",
-      "worldLayout": "LinearHorizontal",
+      "layout": "LinearHorizontal",
       "levels": [
         {
           "id": "a2b563a0-66b0-11ec-9cd7-fd8a9b24800f",

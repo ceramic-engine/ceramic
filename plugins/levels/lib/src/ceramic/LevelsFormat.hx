@@ -15,6 +15,12 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * its number, as `seed`: its random draws start from it, so an exported
  * rule gets it back as its uid and every other uid is numbered around.
  *
+ * It keeps of LDtk what the runtime reads or what the Ceramic editor has
+ * a use for, under shorter names (see `Kinds`). The settings of the LDtk
+ * app are not kept: an export gives them the default of LDtk. The cells
+ * of an IntGrid layer that is made from another one (`source`) are not
+ * kept either: an export cuts them again from the cells of that layer.
+ *
  * This class is pure: it reads and gives trees (see `LevelsJson`) and never
  * touches a file. The auto tiles of an exported file are left empty: the
  * rule engine fills them (see `LevelsExport` in the runtime of the plugin).
@@ -273,6 +279,9 @@ private class Kind {
 
     public var refs:Map<String,String> = new Map();
 
+    /** Keys of LDtk a `.levels` file does not keep: an export gives them their default. */
+    public var dropped:Map<String,Bool> = new Map();
+
     public function new(order:Array<String>) {
 
         this.order = order;
@@ -286,6 +295,13 @@ private class Kind {
             defaults.set(pairs[i], pairs[i + 1]);
             i += 2;
         }
+        return this;
+
+    }
+
+    public function drops(keys:Array<String>):Kind {
+
+        for (key in keys) dropped.set(key, true);
         return this;
 
     }
@@ -344,19 +360,28 @@ private class Kinds {
         'defaultEntityWidth', 16, 'defaultEntityHeight', 16, 'bgColor', '#40465B', 'defaultLevelBgColor', '#696A79',
         'minifyJson', false, 'jsonStyle', 'Minified', 'exportTiled', false, 'simplifiedExport', false, 'imageExportMode', 'None',
         'exportLevelBg', true, 'pngFilePattern', null, 'backupOnSave', false, 'backupLimit', 10, 'backupRelPath', null,
-        'levelNamePattern', 'Level_%idx', 'tutorialDesc', null, 'customCommands', [], 'flags', []
+        'levelNamePattern', 'Level_%idx', 'tutorialDesc', null, 'customCommands', [], 'flags', [], 'appBuildId', 0
+    ]).renames(['defaultLevelBgColor', 'levelBgColor']).drops([
+        // Settings of the LDtk app, and what a new type of entity or a name of level starts with there
+        'appBuildId', 'identifierStyle', 'defaultPivotX', 'defaultPivotY', 'defaultEntityWidth', 'defaultEntityHeight', 'bgColor',
+        'minifyJson', 'jsonStyle', 'exportTiled', 'simplifiedExport', 'imageExportMode', 'exportLevelBg', 'pngFilePattern',
+        'backupOnSave', 'backupLimit', 'backupRelPath', 'levelNamePattern', 'tutorialDesc', 'customCommands', 'flags'
     ]);
 
     public static final world = new Kind([
         'iid', 'identifier', 'defaultLevelWidth', 'defaultLevelHeight', 'worldGridWidth', 'worldGridHeight', 'worldLayout', 'levels'
-    ]).handles(['iid', 'levels']).renames(['identifier', 'name']).withDefaults([
+    ]).handles(['iid', 'levels']).renames([
+        'identifier', 'name', 'worldLayout', 'layout', 'worldGridWidth', 'gridWidth', 'worldGridHeight', 'gridHeight'
+    ]).withDefaults([
         'worldLayout', 'Free', 'worldGridWidth', 256, 'worldGridHeight', 256, 'defaultLevelWidth', 256, 'defaultLevelHeight', 256
     ]);
 
     public static final tileset = new Kind([
         '__cWid', '__cHei', 'identifier', 'uid', 'relPath', 'embedAtlas', 'pxWid', 'pxHei', 'tileGridSize', 'spacing', 'padding',
         'tags', 'tagsSourceEnumUid', 'enumTags', 'customData', 'savedSelections', 'cachedPixelData'
-    ]).handles(['__cWid', '__cHei', 'uid', 'cachedPixelData']).renames(['identifier', 'name']).refers(['tagsSourceEnumUid', 'enum']).withDefaults([
+    ]).handles(['__cWid', '__cHei', 'uid', 'cachedPixelData']).renames([
+        'identifier', 'name', 'relPath', 'image', 'tileGridSize', 'tileSize'
+    ]).drops(['embedAtlas', 'tags', 'savedSelections']).refers(['tagsSourceEnumUid', 'enum']).withDefaults([
         'embedAtlas', null, 'spacing', 0, 'padding', 0, 'tags', [], 'tagsSourceEnumUid', null, 'enumTags', [], 'customData', [],
         'savedSelections', []
     ]);
@@ -403,11 +428,17 @@ private class Kinds {
         'excludedTags', 'autoTilesKilledByOtherLayerUid', 'uiFilterTags', 'useAsyncRender', 'intGridValues', 'intGridValuesGroups',
         'autoRuleGroups', 'autoSourceLayerDefUid', 'tilesetDefUid', 'tilePivotX', 'tilePivotY', 'biomeFieldUid',
         'intGridSourceLayerDefUid'
-    ]).handles(['__type', 'uid', 'autoRuleGroups', 'biomeFieldUid', 'intGridSourceLayerDefUid']).renames(['identifier', 'name']).refers([
+    ]).handles(['__type', 'uid', 'autoRuleGroups', 'biomeFieldUid', 'intGridSourceLayerDefUid']).renames([
+        'identifier', 'name', 'uiColor', 'color', 'displayOpacity', 'opacity', 'pxOffsetX', 'offsetX', 'pxOffsetY', 'offsetY',
+        'autoTilesKilledByOtherLayerUid', 'hiddenBy', 'autoSourceLayerDefUid', 'source', 'tilesetDefUid', 'tileset'
+    ]).drops([
+        'guideGridWid', 'guideGridHei', 'guideColor', 'guideOpacity', 'hideFieldsWhenInactive', 'canSelectWhenInactive',
+        'uiFilterTags', 'useAsyncRender'
+    ]).refers([
         'autoTilesKilledByOtherLayerUid', 'layer', 'autoSourceLayerDefUid', 'layer', 'tilesetDefUid', 'tileset'
     ]).withDefaults([
         'doc', null, 'uiColor', null, 'guideGridWid', 0, 'guideGridHei', 0, 'guideColor', null, 'guideOpacity', 0.33,
-        'displayOpacity', 1, 'inactiveOpacity', 1, 'hideInList', false, 'hideFieldsWhenInactive', false,
+        'displayOpacity', 1, 'inactiveOpacity', 1, 'hideInList', false, 'hideFieldsWhenInactive', true,
         'canSelectWhenInactive', true, 'renderInWorldView', true, 'pxOffsetX', 0, 'pxOffsetY', 0, 'parallaxFactorX', 0,
         'parallaxFactorY', 0, 'parallaxScaling', true, 'requiredTags', [], 'excludedTags', [],
         'autoTilesKilledByOtherLayerUid', null, 'uiFilterTags', [], 'useAsyncRender', false, 'intGridValues', [],
@@ -416,7 +447,7 @@ private class Kinds {
 
     public static final ruleGroup = new Kind([
         'uid', 'name', 'color', 'icon', 'active', 'isOptional', 'rules', 'usesWizard', 'requiredBiomeValues', 'biomeRequirementMode'
-    ]).handles(['uid', 'rules']).withDefaults([
+    ]).handles(['uid', 'rules']).renames(['isOptional', 'optional']).drops(['usesWizard']).withDefaults([
         'color', null, 'icon', null, 'active', true, 'isOptional', false, 'usesWizard', false, 'requiredBiomeValues', [],
         'biomeRequirementMode', 0
     ]);
@@ -426,7 +457,7 @@ private class Kinds {
         'tileRandomFlipX', 'tileRandomFlipY', 'xModulo', 'yModulo', 'xOffset', 'yOffset', 'tileXOffset', 'tileYOffset',
         'tileRandomXMin', 'tileRandomXMax', 'tileRandomYMin', 'tileRandomYMax', 'checker', 'tileMode', 'pivotX', 'pivotY',
         'outOfBoundsValue', 'invalidated', 'perlinActive', 'perlinSeed', 'perlinScale', 'perlinOctaves'
-    ]).handles(['uid']).withDefaults([
+    ]).handles(['uid']).renames(['tileRectsIds', 'tiles']).drops(['invalidated']).withDefaults([
         'active', true, 'alpha', 1, 'chance', 1, 'breakOnMatch', true, 'patternAlt', null, 'flipX', false, 'flipY', false,
         'tileRandomFlipX', false, 'tileRandomFlipY', false, 'xModulo', 1, 'yModulo', 1, 'xOffset', 0, 'yOffset', 0,
         'tileXOffset', 0, 'tileYOffset', 0, 'tileRandomXMin', 0, 'tileRandomXMax', 0, 'tileRandomYMin', 0, 'tileRandomYMax', 0,
@@ -441,8 +472,9 @@ private class Kinds {
     ]).handles([
         '__header__', 'iid', 'uid', '__bgColor', '__smartColor', '__bgPos', 'externalRelPath', 'fieldInstances', 'layerInstances', '__neighbours'
     ]).renames([
-        'identifier', 'name', 'worldX', 'x', 'worldY', 'y', 'worldDepth', 'depth', 'pxWid', 'width', 'pxHei', 'height'
-    ]).withDefaults([
+        'identifier', 'name', 'worldX', 'x', 'worldY', 'y', 'worldDepth', 'depth', 'pxWid', 'width', 'pxHei', 'height',
+        'bgRelPath', 'bgImage'
+    ]).drops(['useAutoIdentifier']).withDefaults([
         'worldDepth', 0, 'seed', null, 'bgColor', null, 'useAutoIdentifier', false, 'bgRelPath', null, 'bgPos', null,
         'bgPivotX', 0.5, 'bgPivotY', 0.5
     ]);
@@ -455,7 +487,7 @@ private class Kinds {
         '__identifier', '__type', '__cWid', '__cHei', '__gridSize', '__opacity', '__pxTotalOffsetX', '__pxTotalOffsetY',
         '__tilesetDefUid', '__tilesetRelPath', 'iid', 'levelId', 'layerDefUid', 'optionalRules', 'intGridCsv', 'autoLayerTiles',
         'gridTiles', 'entityInstances'
-    ]).refers(['overrideTilesetUid', 'tileset']).withDefaults([
+    ]).renames(['pxOffsetX', 'offsetX', 'pxOffsetY', 'offsetY', 'overrideTilesetUid', 'tileset']).refers(['overrideTilesetUid', 'tileset']).withDefaults([
         'pxOffsetX', 0, 'pxOffsetY', 0, 'visible', true, 'overrideTilesetUid', null
     ]);
 
@@ -621,9 +653,7 @@ private class Importer extends Conversion {
         doc.set('levels', LevelsFormat.VERSION);
         doc.set('id', ldtk.get('iid'));
 
-        final settings = new LevelsJsonObject();
-        copyIn(ldtk, Kinds.root, settings);
-        if (settings.keys.length > 0) doc.set('settings', settings);
+        copyIn(ldtk, Kinds.root, doc);
         final external = ldtk.get('externalLevels') == true;
         if (external) doc.set('externalLevels', true);
 
@@ -638,7 +668,6 @@ private class Importer extends Conversion {
         final ldtkWorlds = LevelsFormat.items(ldtk.get('worlds'));
         if (ldtkWorlds.length > 0) {
             for (item in ldtkWorlds) worlds.push(world(item, item.get('iid'), external));
-            if (ldtk.get('dummyWorldIid') != null) doc.set('dummyWorldId', ldtk.get('dummyWorldIid'));
         }
         else {
             // A file with a single world keeps its settings at the root
@@ -661,7 +690,7 @@ private class Importer extends Conversion {
 
         final keys = kind.order.concat(sortedExtraKeys(source, kind.order));
         for (key in keys) {
-            if (kind.handled.exists(key) || !source.exists(key)) continue;
+            if (kind.handled.exists(key) || kind.dropped.exists(key) || !source.exists(key)) continue;
             var value:Dynamic = source.get(key);
             final ref = kind.refs.get(key);
             if (ref != null) value = idOf(ref, value);
@@ -739,7 +768,11 @@ private class Importer extends Conversion {
             final field = fieldDefs.get(item.get('biomeFieldUid'));
             if (field != null) out.set('biomeField', field.get('identifier'));
         }
-        if (item.get('intGridSourceLayerDefUid') != null) out.set('intGridSourceLayerDefUid', idOf('layer', item.get('intGridSourceLayerDefUid')));
+        if (item.get('type') == 'IntGrid' && item.get('intGridSourceLayerDefUid') != null) {
+            // Its cells are those of another IntGrid layer, cut smaller
+            if (out.exists('source')) fail('layer ${item.get('identifier')} both reads a layer for its rules and copies one');
+            out.set('source', idOf('layer', item.get('intGridSourceLayerDefUid')));
+        }
         final groups:Array<Dynamic> = [];
         for (group in LevelsFormat.items(item.get('autoRuleGroups'))) {
             final outGroup = new LevelsJsonObject();
@@ -813,7 +846,7 @@ private class Importer extends Conversion {
 
         // The grid, one row of cells per line
         final cells = list(item.get('intGridCsv'));
-        if (def.get('type') == 'IntGrid' && cells.length > 0) {
+        if (def.get('type') == 'IntGrid' && cells.length > 0 && def.get('intGridSourceLayerDefUid') == null) {
             final gridSize:Int = def.get('gridSize');
             final cols = ceilDiv(level.get('pxWid'), gridSize);
             final rows = ceilDiv(level.get('pxHei'), gridSize);
@@ -1017,10 +1050,7 @@ private class Exporter extends Conversion {
         final version:Int = doc.get('levels');
         if (version > LevelsFormat.VERSION) fail('this file has version $version, this version of the plugin reads up to ${LevelsFormat.VERSION}');
 
-        var settings = object(doc.get('settings'));
-        if (settings == null) settings = new LevelsJsonObject();
-        flags = settings.exists('flags') ? list(settings.get('flags')) : [];
-        if (settings.exists('defaultLevelBgColor')) defaultLevelBgColor = settings.get('defaultLevelBgColor');
+        if (doc.exists('levelBgColor')) defaultLevelBgColor = doc.get('levelBgColor');
 
         // Numbers first: definitions name each other in any order
         reserveRuleSeeds(doc);
@@ -1055,8 +1085,11 @@ private class Exporter extends Conversion {
 
         final out = new LevelsJsonObject();
         final values = new LevelsJsonObject();
-        copyOut(settings, Kinds.root, values);
-        final multiWorlds = flags.indexOf('MultiWorlds') != -1 || worlds.length != 1;
+        copyOut(doc, Kinds.root, values);
+        final multiWorlds = worlds.length != 1;
+        // What LDtk does for a project made today
+        flags = multiWorlds ? ['MultiWorlds', 'UseMultilinesType'] : ['UseMultilinesType'];
+        values.set('flags', flags.copy());
 
         final header = new LevelsJsonObject();
         header.set('fileType', 'LDtk Project JSON');
@@ -1090,7 +1123,7 @@ private class Exporter extends Conversion {
             for (key in ['worldLayout', 'worldGridWidth', 'worldGridHeight', 'defaultLevelWidth', 'defaultLevelHeight']) values.set(key, null);
             values.set('levels', []);
             values.set('worlds', outWorlds);
-            values.set('dummyWorldIid', doc.exists('dummyWorldId') ? doc.get('dummyWorldId') : doc.get('id'));
+            values.set('dummyWorldIid', doc.get('id'));
         }
         else {
             final single = outWorlds[0];
@@ -1216,19 +1249,19 @@ private class Exporter extends Conversion {
     function tilesetCols(tileset:LevelsJsonObject):Int {
 
         // No image, no tile
-        if (tileset.get('relPath') == null && tileset.get('embedAtlas') == null) return 0;
+        if (tileset.get('image') == null) return 0;
         final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
         final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
-        return ceilDiv((tileset.get('pxWid') : Int) - padding * 2, (tileset.get('tileGridSize') : Int) + spacing);
+        return ceilDiv((tileset.get('pxWid') : Int) - padding * 2, (tileset.get('tileSize') : Int) + spacing);
 
     }
 
     function tilesetRows(tileset:LevelsJsonObject):Int {
 
-        if (tileset.get('relPath') == null && tileset.get('embedAtlas') == null) return 0;
+        if (tileset.get('image') == null) return 0;
         final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
         final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
-        return ceilDiv((tileset.get('pxHei') : Int) - padding * 2, (tileset.get('tileGridSize') : Int) + spacing);
+        return ceilDiv((tileset.get('pxHei') : Int) - padding * 2, (tileset.get('tileSize') : Int) + spacing);
 
     }
 
@@ -1293,7 +1326,11 @@ private class Exporter extends Conversion {
         values.set('__type', item.get('type'));
         values.set('biomeFieldUid', item.get('biomeField') != null ? fieldUids.get('/' + item.get('biomeField')) : null);
         // Only a grid layer has this key
-        if (item.get('type') == 'IntGrid') values.set('intGridSourceLayerDefUid', uidOf('layer', item.get('intGridSourceLayerDefUid')));
+        if (item.get('type') == 'IntGrid') {
+            // What a grid layer names as its source is the layer it is made from, not one its rules read
+            values.set('intGridSourceLayerDefUid', uidOf('layer', item.get('source')));
+            values.set('autoSourceLayerDefUid', null);
+        }
         final groups:Array<Dynamic> = [];
         for (group in LevelsFormat.items(item.get('ruleGroups'))) {
             final groupValues = new LevelsJsonObject();
@@ -1312,7 +1349,7 @@ private class Exporter extends Conversion {
             groups.push(ordered(groupValues, Kinds.ruleGroup, new LevelsJsonObject()));
         }
         values.set('autoRuleGroups', groups);
-        copyUnknown(item, Kinds.layerDef, ['id', 'ruleGroups', 'biomeField', 'intGridSourceLayerDefUid'], values);
+        copyUnknown(item, Kinds.layerDef, ['id', 'ruleGroups', 'biomeField'], values);
         return ordered(values, Kinds.layerDef, new LevelsJsonObject());
 
     }
@@ -1432,7 +1469,7 @@ private class Exporter extends Conversion {
         final gridSize:Int = def.get('gridSize');
         final cols = ceilDiv(level.get('width'), gridSize);
         final rows = ceilDiv(level.get('height'), gridSize);
-        final tilesetId:String = item.get('overrideTilesetUid') != null ? item.get('overrideTilesetUid') : def.get('tilesetDefUid');
+        final tilesetId:String = item.get('tileset') != null ? item.get('tileset') : def.get('tileset');
         final tileset = tilesetId != null ? tilesets.get(tilesetId) : null;
 
         final values = new LevelsJsonObject();
@@ -1442,13 +1479,13 @@ private class Exporter extends Conversion {
         values.set('__cWid', cols);
         values.set('__cHei', rows);
         values.set('__gridSize', gridSize);
-        values.set('__opacity', def.exists('displayOpacity') ? def.get('displayOpacity') : 1);
-        final offsetX:Int = item.exists('pxOffsetX') ? item.get('pxOffsetX') : 0;
-        final offsetY:Int = item.exists('pxOffsetY') ? item.get('pxOffsetY') : 0;
-        values.set('__pxTotalOffsetX', offsetX + (def.exists('pxOffsetX') ? (def.get('pxOffsetX') : Int) : 0));
-        values.set('__pxTotalOffsetY', offsetY + (def.exists('pxOffsetY') ? (def.get('pxOffsetY') : Int) : 0));
+        values.set('__opacity', def.exists('opacity') ? def.get('opacity') : 1);
+        final offsetX:Int = item.exists('offsetX') ? item.get('offsetX') : 0;
+        final offsetY:Int = item.exists('offsetY') ? item.get('offsetY') : 0;
+        values.set('__pxTotalOffsetX', offsetX + (def.exists('offsetX') ? (def.get('offsetX') : Int) : 0));
+        values.set('__pxTotalOffsetY', offsetY + (def.exists('offsetY') ? (def.get('offsetY') : Int) : 0));
         values.set('__tilesetDefUid', tileset != null ? uidOf('tileset', tilesetId) : null);
-        values.set('__tilesetRelPath', tileset != null ? tileset.get('relPath') : null);
+        values.set('__tilesetRelPath', tileset != null ? tileset.get('image') : null);
         values.set('iid', item.get('id'));
         values.set('levelId', levelUid);
         values.set('layerDefUid', uidOf('layer', item.get('layer')));
@@ -1456,10 +1493,16 @@ private class Exporter extends Conversion {
 
         final csv:Array<Dynamic> = [];
         if (def.get('type') == 'IntGrid') {
-            final cells = list(item.get('cells'));
-            for (y in 0...rows) {
-                final row:Array<Dynamic> = y < cells.length ? list(cells[y]) : [];
-                for (x in 0...cols) csv.push(x < row.length ? row[x] : 0);
+            final source = def.get('source') != null ? sourceCells(def, level, cols, rows) : null;
+            if (source != null) {
+                for (value in source) csv.push(value);
+            }
+            else {
+                final cells = list(item.get('cells'));
+                for (y in 0...rows) {
+                    final row:Array<Dynamic> = y < cells.length ? list(cells[y]) : [];
+                    for (x in 0...cols) csv.push(x < row.length ? row[x] : 0);
+                }
             }
         }
         values.set('intGridCsv', csv);
@@ -1488,13 +1531,54 @@ private class Exporter extends Conversion {
 
     }
 
+    /**
+     * The cells of an IntGrid layer that is made from another one: each
+     * cell of its source, cut in smaller cells that hold the same value.
+     * Null when the two grids do not fit (LDtk then leaves the layer as it is).
+     */
+    function sourceCells(def:LevelsJsonObject, level:LevelsJsonObject, cols:Int, rows:Int):Null<Array<Int>> {
+
+        var sourceDef:LevelsJsonObject = null;
+        var sourceLayer:LevelsJsonObject = null;
+        for (other in LevelsFormat.items(level.get('layers'))) {
+            if (other.get('layer') == def.get('source')) sourceLayer = other;
+        }
+        for (other in LevelsFormat.items(doc.get('layers'))) {
+            if (other.get('id') == def.get('source')) sourceDef = other;
+        }
+        if (sourceDef == null || sourceLayer == null) return null;
+        final sourceGrid:Int = sourceDef.get('gridSize');
+        final gridSize:Int = def.get('gridSize');
+        final ratio = Std.int(sourceGrid / gridSize);
+        if (sourceGrid % gridSize != 0 || ratio <= 0) return null;
+
+        final result = [for (_ in 0...cols * rows) 0];
+        final sourceRows = list(sourceLayer.get('cells'));
+        for (sy in 0...sourceRows.length) {
+            final row:Array<Dynamic> = list(sourceRows[sy]);
+            for (sx in 0...row.length) {
+                final value:Int = row[sx];
+                if (value <= 0) continue;
+                for (dy in 0...ratio) {
+                    for (dx in 0...ratio) {
+                        final x = sx * ratio + dx;
+                        final y = sy * ratio + dy;
+                        if (x < cols && y < rows) result[x + y * cols] = value;
+                    }
+                }
+            }
+        }
+        return result;
+
+    }
+
     function tileSourceX(tileset:LevelsJsonObject, tileId:Int):Int {
 
         final cols = tilesetCols(tileset);
         final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
         final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
         final cx = cols > 0 ? tileId - cols * Std.int(tileId / cols) : 0;
-        return padding + cx * ((tileset.get('tileGridSize') : Int) + spacing);
+        return padding + cx * ((tileset.get('tileSize') : Int) + spacing);
 
     }
 
@@ -1504,7 +1588,7 @@ private class Exporter extends Conversion {
         final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
         final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
         final cy = cols > 0 ? Std.int(tileId / cols) : 0;
-        return padding + cy * ((tileset.get('tileGridSize') : Int) + spacing);
+        return padding + cy * ((tileset.get('tileSize') : Int) + spacing);
 
     }
 
@@ -1744,7 +1828,7 @@ private class Exporter extends Conversion {
             final places:Array<Dynamic> = [];
             final data:Array<Dynamic> = [];
             for (world in worlds) {
-                final layout:String = world.exists('worldLayout') ? world.get('worldLayout') : 'Free';
+                final layout:String = world.exists('layout') ? world.get('layout') : 'Free';
                 final free = layout == 'Free' || layout == 'GridVania';
                 // LDtk lines up the levels of a linear world itself, 48 pixels apart
                 var along = 0;

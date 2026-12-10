@@ -5,8 +5,9 @@ Compares an LDtk project to the one that came back from a `.levels` file.
 The numbers LDtk gives to definitions (uid) are not kept by a `.levels`
 file, which gives new ones when it is exported: each number is replaced by
 what it names before the two files are compared. What a `.levels` file
-does not hold is left out: auto tiles (the rule engine computes them) and
-the pixel data of tilesets (computed from their image).
+does not hold is left out: auto tiles (the rule engine computes them), the
+pixel data of tilesets (computed from their image), and the settings of
+the LDtk app it does not keep (see DROPPED).
 
 Usage: compare.py <original.ldtk> <back.ldtk>
 """
@@ -62,6 +63,64 @@ def normalize(value, table, key=None):
         return 'F_Enum(%s)' % table.get(int(value[7:-1]), value)
     return value
 
+# What a `.levels` file does not keep of LDtk, by kind of object: an export gives it the default of LDtk
+DROPPED = {
+    'root': ['appBuildId', 'identifierStyle', 'defaultPivotX', 'defaultPivotY', 'defaultEntityWidth', 'defaultEntityHeight',
+             'bgColor', 'minifyJson', 'jsonStyle', 'exportTiled', 'simplifiedExport', 'imageExportMode', 'exportLevelBg',
+             'pngFilePattern', 'backupOnSave', 'backupLimit', 'backupRelPath', 'levelNamePattern', 'tutorialDesc',
+             'customCommands', 'flags'],
+    'tileset': ['embedAtlas', 'tags', 'savedSelections'],
+    'layer': ['guideGridWid', 'guideGridHei', 'guideColor', 'guideOpacity', 'hideFieldsWhenInactive', 'canSelectWhenInactive',
+              'uiFilterTags', 'useAsyncRender'],
+    'group': ['usesWizard'],
+    'rule': ['invalidated'],
+    'level': ['useAutoIdentifier'],
+}
+
+def forget(data, like):
+    """Takes out of a project what a `.levels` file does not keep. `like` is the original: what it had decides some cases."""
+    def drop(item, kind):
+        for key in DROPPED[kind]: item.pop(key, None)
+    drop(data, 'root')
+    # The id of the world of a project that has several is not kept
+    if like.get('worlds'): data.pop('dummyWorldIid', None)
+    embedded = [bool(t.get('embedAtlas')) for t in like['defs']['tilesets']]
+    for i, tileset in enumerate(data['defs']['tilesets']):
+        # A tileset drawn from the icons of LDtk comes back without image, so without tiles
+        if i < len(embedded) and embedded[i]:
+            tileset.pop('__cWid', None)
+            tileset.pop('__cHei', None)
+        drop(tileset, 'tileset')
+    made = set()
+    for layer in data['defs']['layers']:
+        drop(layer, 'layer')
+        if layer.get('intGridSourceLayerDefUid') is not None: made.add(layer['uid'])
+        for group in layer['autoRuleGroups']:
+            drop(group, 'group')
+            for rule in group['rules']: drop(rule, 'rule')
+    multilines = 'UseMultilinesType' in (like.get('flags') or [])
+    old_toc = 'ExportOldTableOfContentData' in (like.get('flags') or [])
+    text_fields = set()
+    for owner in data['defs']['entities'] + [{'fieldDefs': data['defs']['levelFields']}]:
+        for field in owner['fieldDefs']:
+            if field['type'] == 'F_Text':
+                text_fields.add(field['uid'])
+                # LDtk now says Multilines for a text of several lines: an older project said String
+                if not multilines: field['__type'] = field['__type'].replace('String', 'Multilines')
+    if not old_toc:
+        pass
+    else:
+        for entry in data.get('toc') or []: entry.pop('instances', None)
+    for level in all_levels(data):
+        drop(level, 'level')
+        for instance in level.get('fieldInstances') or []:
+            if instance['defUid'] in text_fields and not multilines: instance['__type'] = instance['__type'].replace('String', 'Multilines')
+        for layer in level.get('layerInstances') or []:
+            for entity in layer.get('entityInstances') or []:
+                for instance in entity.get('fieldInstances') or []:
+                    if instance['defUid'] in text_fields and not multilines: instance['__type'] = instance['__type'].replace('String', 'Multilines')
+    return data
+
 def diff(a, b, path, out):
     if len(out) >= 40: return
     if isinstance(a, dict) and isinstance(b, dict):
@@ -92,7 +151,8 @@ added = []
 original = json.load(open(sys.argv[1]))
 back = json.load(open(sys.argv[2]))
 out = []
-diff(normalize(original, names(original)), normalize(back, names(back)), 'root', out)
+kept = json.loads(json.dumps(original))
+diff(normalize(forget(kept, original), names(original)), normalize(forget(json.loads(json.dumps(back)), original), names(back)), 'root', out)
 
 def rule_uids(data):
     return [r['uid'] for l in data['defs']['layers'] for g in l['autoRuleGroups'] for r in g['rules']]
