@@ -27,6 +27,9 @@ class LevelsFormat {
     /** The version of the JSON of LDtk an export writes. */
     public static inline final LDTK_VERSION = '1.5.4';
 
+    /** The versions of LDtk a project is converted from: those that start with this. */
+    public static inline final LDTK_SERIES = '1.5';
+
     /** Whether a parsed document is a `.levels` file of this format. */
     public static function isLevels(doc:Dynamic):Bool {
 
@@ -590,6 +593,13 @@ private class Importer extends Conversion {
 
         final defs = object(ldtk.get('defs'));
         if (defs == null) fail('this is not the JSON of an LDtk project (no "defs")');
+
+        // Older versions name and store things another way, and are not converted
+        final jsonVersion:String = ldtk.get('jsonVersion');
+        if (jsonVersion == null || !StringTools.startsWith(jsonVersion, LevelsFormat.LDTK_SERIES + '.')) {
+            fail('this project was saved by LDtk ' + (jsonVersion != null ? jsonVersion : 'of an unknown version')
+                + ': only projects of LDtk ${LevelsFormat.LDTK_SERIES} are converted. Open it in LDtk ${LevelsFormat.LDTK_VERSION} and save it first');
+        }
 
         // Ids first: definitions name each other in any order
         for (item in LevelsFormat.items(defs.get('tilesets'))) ids.get('tileset').set(item.get('uid'), newId());
