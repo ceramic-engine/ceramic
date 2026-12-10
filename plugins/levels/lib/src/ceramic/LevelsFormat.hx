@@ -1990,7 +1990,8 @@ private class SchemaShape extends Conversion {
         final found = LevelsLdtkIcons.at(rect.get('x'), rect.get('y'));
         final icon = new LevelsJsonObject();
         if (!ownColor && found != null) icon.set('color', found.color);
-        if (found != null && found.background != null) icon.set('background', found.background);
+        // A veil is what an icon has when it says nothing
+        if (found != null && found.background != null && found.background != 'veil') icon.set('background', found.background);
         final parts:Array<Dynamic> = [];
         if (found == null || found.name != null) {
             final part = new LevelsJsonObject();
@@ -2011,13 +2012,16 @@ private class SchemaShape extends Conversion {
             item.remove(from);
             return;
         }
-        final icon = iconOf(rect, ownColor);
+        var icon = iconOf(rect, ownColor);
+        // A tile of LDtk that is only a pattern draws nothing here
+        final nothing = icon != null && list(icon.get('parts')).length == 0;
         // The same object, the key replaced where it was
         final keys = item.keys.copy();
         final values = [for (key in keys) item.get(key)];
         for (key in keys) item.remove(key);
         for (i in 0...keys.length) {
             if (keys[i] != from) item.set(keys[i], values[i]);
+            else if (nothing) continue;
             else if (icon != null) item.set('icon', icon);
             else item.set(tile, tileOf(rect));
         }
