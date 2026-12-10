@@ -1996,6 +1996,9 @@ private class SchemaShape extends Conversion {
         if (found == null || found.name != null) {
             final part = new LevelsJsonObject();
             part.set('name', found != null ? found.name : 'square');
+            if (found != null && found.rotate != 0) part.set('rotate', found.rotate);
+            if (found != null && found.flipX) part.set('flipX', true);
+            if (found != null && found.flipY) part.set('flipY', true);
             parts.push(part);
         }
         icon.set('parts', parts);
