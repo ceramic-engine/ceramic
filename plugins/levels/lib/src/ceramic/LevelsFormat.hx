@@ -650,6 +650,7 @@ private class Importer extends Conversion {
         if (defs == null) fail('this is not the JSON of an LDtk project (no "defs")');
 
         // Older versions name and store things another way, and are not converted
+        if (ldtk.get('defaultGridSize') != null) projectGrid = ldtk.get('defaultGridSize');
         final jsonVersion:String = ldtk.get('jsonVersion');
         if (jsonVersion == null || !StringTools.startsWith(jsonVersion, LevelsFormat.LDTK_SERIES + '.')) {
             fail('this project was saved by LDtk ' + (jsonVersion != null ? jsonVersion : 'of an unknown version')
@@ -841,6 +842,7 @@ private class Importer extends Conversion {
         out.set('id', item.get('iid'));
         copyIn(item, Kinds.level, out);
         if (external) out.set('external', true);
+        pointGrid = projectGrid;
         final fields = fieldValues(item.get('fieldInstances'));
         if (fields.keys.length > 0) out.set('fields', fields);
 
@@ -898,6 +900,7 @@ private class Importer extends Conversion {
         }
 
         final entities = LevelsFormat.items(item.get('entityInstances'));
+        pointGrid = def.get('gridSize');
         if (entities.length > 0) out.set('entities', [for (entity in entities) this.entity(entity)]);
         return out;
 
@@ -946,6 +949,11 @@ private class Importer extends Conversion {
      * The values someone entered, by name of field. A field left at its
      * default is not there.
      */
+    var projectGrid:Int = 16;
+
+    /** The size of a cell where the points being read are: the grid of the layer of an entity, the one of the project for a level. */
+    var pointGrid:Int = 16;
+
     function fieldValues(instances:Dynamic):LevelsJsonObject {
 
         final out = new LevelsJsonObject();
@@ -973,6 +981,26 @@ private class Importer extends Conversion {
         if (params.length == 0) return null;
         final value:Dynamic = params[0];
         if (type == 'F_Color' && (value is Int)) return intToColor(value);
+        // LDtk writes a point as "cx,cy", in cells: the file holds pixels from the corner of the level
+        if (type == 'F_Point' && (value is String)) {
+            final parts = (value : String).split(',');
+            if (parts.length == 2) {
+                final point = new LevelsJsonObject();
+                point.set('x', Std.parseInt(parts[0]) * pointGrid);
+                point.set('y', Std.parseInt(parts[1]) * pointGrid);
+                return point;
+            }
+        }
+        // And a tile as "x,y,w,h", in pixels of the image of its tileset
+        if (type == 'F_Tile' && (value is String)) {
+            final parts = (value : String).split(',');
+            if (parts.length == 4) {
+                final tile = new LevelsJsonObject();
+                final keys = ['x', 'y', 'w', 'h'];
+                for (i in 0...4) tile.set(keys[i], Std.parseInt(parts[i]));
+                return tile;
+            }
+        }
         // LDtk keeps the line breaks of a text escaped: the file holds the text itself
         if ((type == 'F_String' || type == 'F_Text' || type == 'F_Path') && (value is String)) return unescape(value);
         return value;
@@ -1409,6 +1437,7 @@ private class Exporter extends Conversion {
         values.set('externalRelPath', null);
 
         final levelFields = LevelsFormat.items(doc.get('levelFields'));
+        pointGrid = doc.exists('defaultGridSize') ? doc.get('defaultGridSize') : 16;
         final entered = object(item.get('fields'));
         final instances = [for (field in levelFields) fieldInstance(field, '', entered)];
         values.set('fieldInstances', instances.map(instance -> instance.json));
@@ -1625,6 +1654,7 @@ private class Exporter extends Conversion {
         final pivotX:Float = def.exists('pivotX') ? def.get('pivotX') : 0;
         final pivotY:Float = def.exists('pivotY') ? def.get('pivotY') : 0;
         final gridSize:Int = layerDef.get('gridSize');
+        pointGrid = gridSize;
         final entered = object(item.get('fields'));
         final instances = [for (field in LevelsFormat.items(def.get('fields'))) fieldInstance(field, def.get('id'), entered)];
 
@@ -1685,6 +1715,9 @@ private class Exporter extends Conversion {
     }
 
     /** `"x,y,w,h"` as the rectangle LDtk writes. */
+    /** The size of a cell where the points being written are. */
+    var pointGrid:Int = 16;
+
     function tileRect(raw:Dynamic, field:LevelsJsonObject):Dynamic {
 
         if (!(raw is String)) return null;
@@ -1724,7 +1757,17 @@ private class Exporter extends Conversion {
         final editorValues:Array<Dynamic> = [];
         var smartColor:Null<Int> = null;
         final smart = field.get('useForSmartColor') == true;
-        for (item in raw) {
+        for (given in raw) {
+            var item:Dynamic = given;
+            // LDtk writes a point as "cx,cy" in cells, and a tile as "x,y,w,h"
+            if (type == 'F_Point' && (item is LevelsJsonObject)) {
+                final point:LevelsJsonObject = item;
+                item = Std.int((point.get('x') : Int) / pointGrid) + ',' + Std.int((point.get('y') : Int) / pointGrid);
+            }
+            else if (type == 'F_Tile' && (item is LevelsJsonObject)) {
+                final tile:LevelsJsonObject = item;
+                item = tile.get('x') + ',' + tile.get('y') + ',' + tile.get('w') + ',' + tile.get('h');
+            }
             var value:Dynamic = null;
             var editorKind = 'V_String';
             switch type {
@@ -1865,6 +1908,9 @@ private class Exporter extends Conversion {
                         along += (layout == 'LinearHorizontal' ? (level.get('width') : Int) : (level.get('height') : Int)) + 48;
                     }
                     for (layer in LevelsFormat.items(level.get('layers'))) {
+                        for (layerDef in LevelsFormat.items(doc.get('layers'))) {
+                            if (layerDef.get('id') == layer.get('layer')) pointGrid = layerDef.get('gridSize');
+                        }
                         for (entity in LevelsFormat.items(layer.get('entities'))) {
                             if (entity.get('type') != def.get('id')) continue;
                             final place = entityPlaces.get(entity.get('id'));
