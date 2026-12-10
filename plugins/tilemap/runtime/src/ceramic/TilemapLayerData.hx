@@ -61,6 +61,17 @@ class TilemapLayerData extends Model {
 
     #end
 
+    #if plugin_levels
+
+    /**
+     * Reference to the layer of a level this layer data was generated from.
+     * Only set when the tilemap originates from a `.levels` file.
+     */
+    @:plugin('levels')
+    @observe public var levelLayer:LevelLayer = null;
+
+    #end
+
     /**
      * The name of the layer
      */

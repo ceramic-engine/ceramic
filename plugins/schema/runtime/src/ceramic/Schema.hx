@@ -19,6 +19,21 @@ class Schema {
 
     static var typeFieldNames:Map<String,Array<String>> = new Map();
 
+    static var typeConstructorArguments:Map<String,Array<String>> = new Map();
+
+    static var noArguments:Array<String> = [];
+
+    /**
+     * The fields whose value the constructor of a type takes, in the order
+     * of its arguments. An empty array for a constructor without argument.
+     */
+    public static function constructorArguments(name:String):ReadOnlyArray<String> {
+
+        var names = typeConstructorArguments.get(name);
+        return names != null ? names : noArguments;
+
+    }
+
     static var typeFieldTypes:Map<String,Map<String,String>> = new Map();
 
     /**
@@ -27,8 +42,14 @@ class Schema {
      * @param typeClass The class an object of that type is
      * @param fields Its fields with their Haxe type, in declaration order: those of
      *               the schema file, or the `@field` fields of a hand written class
+     * @param constructorArguments For a hand written class whose constructor takes
+     *               arguments: the field each one takes its value from
      */
-    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String}>):Void {
+    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String}>, ?constructorArguments:Array<String>):Void {
+
+        if (constructorArguments != null && constructorArguments.length > 0) {
+            typeConstructorArguments.set(name, constructorArguments);
+        }
 
         typeClasses.set(name, typeClass);
         typeNamesByClassPath.set(Type.getClassName(typeClass), name);

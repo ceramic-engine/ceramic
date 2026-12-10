@@ -1,0 +1,309 @@
+package;
+
+import ceramic.App;
+import ceramic.Assets;
+import ceramic.Entity;
+import ceramic.InitSettings;
+import ceramic.LdtkData;
+import ceramic.Level;
+import ceramic.Levels;
+
+using ceramic.LevelsPlugin;
+using ceramic.TilemapPlugin;
+
+/**
+ * Checks of the levels plugin (see `check.sh`): a `.levels` file is loaded
+ * and gives what the same file gives through the ldtk plugin, which the
+ * levels plugin started as a renamed copy of.
+ */
+class Project extends Entity {
+
+    var checks = 0;
+
+    var failures = 0;
+
+    var assets:Assets;
+
+    function new(settings:InitSettings) {
+
+        super();
+
+        settings.targetWidth = 320;
+        settings.targetHeight = 240;
+
+        App.app.onceReady(this, ready);
+
+    }
+
+    function ready() {
+
+        assets = new Assets();
+        assets.add('tilemap:caves');
+        assets.addLevels('caves');
+        assets.addLevels('things');
+        assets.onceComplete(this, success -> {
+            try {
+                check('assets: loaded', success);
+                sameAsLdtk();
+                spawnOfALevel();
+                spawnOfAWorld();
+            }
+            catch (e:Dynamic) {
+                fail('uncaught: $e');
+            }
+            finish();
+        });
+        assets.load();
+
+        // Never hangs: a load that does not end is a failure
+        ceramic.Timer.delay(this, 20.0, () -> {
+            fail('timed out');
+            finish();
+        });
+
+    }
+
+    /**
+     * The same file read by the two plugins: same worlds, levels, layers and tiles.
+     */
+    function sameAsLdtk():Void {
+
+        final levels:Levels = assets.levels('caves');
+        final ldtk:LdtkData = assets.ldtk('caves');
+        check('levels: data', levels != null);
+        check('ldtk: data', ldtk != null);
+        if (levels == null || ldtk == null) return;
+
+        check('levels: asset is linked to its data', assets.levelsAsset('caves').levels == levels && levels.asset == assets.levelsAsset('caves'));
+        check('worlds: same count', levels.worlds.length == ldtk.worlds.length && levels.worlds.length > 0);
+        check('definitions: same layers', levels.defs.layers.length == ldtk.defs.layers.length && levels.defs.layers.length > 0);
+        check('definitions: same tilesets', levels.defs.tilesets.length == ldtk.defs.tilesets.length && levels.defs.tilesets.length > 0);
+
+        var compared = 0;
+        var tiles = 0;
+        for (w in 0...levels.worlds.length) {
+            final world = levels.worlds[w];
+            final ldtkWorld = ldtk.worlds[w];
+            check('world $w: same levels', world.levels.length == ldtkWorld.levels.length && world.levels.length > 0);
+            for (l in 0...world.levels.length) {
+                final level:Level = world.levels[l];
+                final ldtkLevel = ldtkWorld.levels[l];
+                final name = level.identifier;
+                check('level $name: same identifier', level.identifier == ldtkLevel.identifier && level.iid == ldtkLevel.iid);
+                check('level $name: same size', level.pxWid == ldtkLevel.pxWid && level.pxHei == ldtkLevel.pxHei);
+                check('level $name: same layers', level.layerInstances.length == ldtkLevel.layerInstances.length);
+                check('level $name: tilemap data', level.ceramicTilemap != null && ldtkLevel.ceramicTilemap != null);
+                if (level.ceramicTilemap == null || ldtkLevel.ceramicTilemap == null) continue;
+                check('level $name: tilemap is linked to its level', level.ceramicTilemap.level == level);
+                final map = level.ceramicTilemap;
+                final ldtkMap = ldtkLevel.ceramicTilemap;
+                check('level $name: same tilemap size', map.width == ldtkMap.width && map.height == ldtkMap.height);
+                check('level $name: same tilemap layers', map.layers.length == ldtkMap.layers.length && map.layers.length > 0);
+                for (i in 0...map.layers.length) {
+                    final layer = map.layers[i];
+                    final ldtkLayer = ldtkMap.layers[i];
+                    var same = layer.name == ldtkLayer.name && layer.columns == ldtkLayer.columns && layer.rows == ldtkLayer.rows;
+                    same = same && sameTiles(layer.tiles, ldtkLayer.tiles) && sameTiles(layer.computedTiles, ldtkLayer.computedTiles);
+                    check('level $name: layer ${layer.name} has the same tiles', same);
+                    if (layer.computedTiles != null) for (tile in layer.computedTiles) if ((tile : Int) != 0) tiles++;
+                    check('level $name: layer ${layer.name} is linked to its level layer', layer.levelLayer != null);
+                    compared++;
+                }
+            }
+        }
+        check('levels: layers were compared', compared > 0);
+        check('levels: auto layers gave tiles', tiles > 0);
+
+    }
+
+    static inline final LAMP_A = '1a000000-0000-11ee-0000-000000000001';
+
+    static inline final LAMP_B = '1a000000-0000-11ee-0000-000000000002';
+
+    static inline final LAMP_C = '1a000000-0000-11ee-0000-000000000003';
+
+    static inline final KEEPER = '0b000000-0000-11ee-0000-000000000001';
+
+    static inline final MARKER = '0b000000-0000-11ee-0000-000000000002';
+
+    static inline final GHOST = '0b000000-0000-11ee-0000-000000000003';
+
+    function entityOf(level:Level, iid:String):ceramic.LevelEntity {
+
+        for (entity in level.entities()) {
+            if (entity.iid == iid) return entity;
+        }
+        return null;
+
+    }
+
+    /**
+     * The objects of the entities of one level: created on demand, filled
+     * in four steps, references followed to another level.
+     */
+    function spawnOfALevel():Void {
+
+        final levels:Levels = assets.levels('things');
+        check('spawn: data', levels != null && levels.worlds.length > 0 && levels.worlds[0].levels.length == 2);
+        if (levels == null) return;
+        final first = levels.worlds[0].levels[0];
+        final second = levels.worlds[0].levels[1];
+        check('spawn: entities of a level', first.entities().length == 4 && second.entities().length == 2);
+
+        // Nothing exists until the game asks
+        final lampA = entityOf(first, LAMP_A);
+        check('spawn: nothing is created by loading', lampA != null && lampA.spawned == null);
+        check('spawn: an entity of a type of the schema can have an object', ceramic.LevelsSpawner.canSpawn(lampA));
+        check('spawn: an entity of no type cannot', !ceramic.LevelsSpawner.canSpawn(entityOf(first, GHOST)));
+
+        // Only the lamps of the first level
+        final made = first.spawnEntities(entity -> entity.def.identifier == 'Lamp');
+        check('spawn: the batch gives its objects', made.length == 2);
+        final a:game.Lamp = cast lampA.spawned;
+        final b:game.Lamp = cast entityOf(first, LAMP_B).spawned;
+        check('spawn: objects of the class of their type', a != null && b != null && Std.isOfType(a, game.Lamp));
+        if (a == null || b == null) return;
+
+        check('spawn: float field', a.power == 3.5);
+        check('spawn: int field', a.range == 7);
+        check('spawn: color field', a.tint == ceramic.Color.fromRGB(0xFF, 0x88, 0x00));
+        check('spawn: string field', a.label == 'first');
+        check('spawn: a field the entity does not give keeps the default of the class', b.power == 1.0 && b.range == 2);
+
+        // What tells where it comes from, added by the interface
+        check('spawn: spawnEntity', a.spawnEntity == lampA);
+        check('spawn: spawnLevel', a.spawnLevel == first);
+
+        // References are the objects, and they are followed: to an entity the filter left out, and to another level
+        check('spawn: array of references', a.neighbours.length == 2 && a.neighbours[0] == b);
+        final c:game.Lamp = cast entityOf(second, LAMP_C).spawned;
+        check('spawn: a reference creates its target in another level', c != null && a.neighbours[1] == c && c.label == 'third' && c.power == 9.0);
+        check('spawn: the object of another level knows its level', c != null && c.spawnLevel == second);
+        final keeper:game.Keeper = cast entityOf(second, KEEPER).spawned;
+        check('spawn: a reference creates its target of another type', keeper != null && a.keeper == keeper);
+        check('spawn: references in both directions', b.neighbours.length == 1 && b.neighbours[0] == a);
+
+        // spawn() is called once, when everything is filled
+        check('spawn: called once', a.spawnCalls == 1 && b.spawnCalls == 1 && c != null && c.spawnCalls == 1);
+        check('spawn: references are there when it is called', a.neighboursAtSpawn == 2 && b.neighboursAtSpawn == 1);
+        check('spawn: the fields of a referenced object are there too', a.keeperNameAtSpawn == 'Ada');
+
+        // The constructor takes the field of the same name
+        check('spawn: constructor argument from the field of its name', keeper != null && keeper.nameGivenToConstructor == 'Ada' && keeper.name == 'Ada');
+        check('spawn: the other fields of that object', keeper != null && keeper.age == 40);
+
+        // What the filter left out and nothing refers to is not created
+        check('spawn: the filter leaves the rest alone', entityOf(first, MARKER).spawned == null);
+        check('spawn: an entity of no type has no object', entityOf(first, GHOST).spawn() == null);
+
+        // A second call creates nothing again
+        final again = first.spawnEntities(entity -> entity.def.identifier == 'Lamp');
+        check('spawn: a second call gives the same objects', again.length == 2 && again[0] == a && a.spawnCalls == 1);
+        check('spawn: an entity gives its object', lampA.spawn() == a);
+
+        // Visuals: placed from their entity, and put where the game says
+        final parent = new ceramic.Visual();
+        final visuals = first.spawnVisuals(parent);
+        check('spawn: visuals alone', visuals.length == 1 && Std.isOfType(visuals[0], game.Marker));
+        final marker:game.Marker = cast entityOf(first, MARKER).spawned;
+        if (marker != null) {
+            check('spawn: a visual is placed from its entity', marker.x == 12 * 8 && marker.y == 20 * 8 && marker.width == 16 && marker.height == 16);
+            check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
+            check('spawn: in the parent given', marker.parent == parent);
+            check('spawn: its field', marker.speed == 2.0 && marker.spawned);
+            check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 96 && marker.entityWidth == 16);
+            check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
+        }
+        check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 2);
+
+        // The end of a level: its objects go, those of the other level stay
+        first.destroySpawned();
+        check('spawn: destroyed with their level', a.destroyed && b.destroyed && lampA.spawned == null && (marker == null || marker.destroyed));
+        check('spawn: the objects of another level stay', c != null && !c.destroyed && entityOf(second, LAMP_C).spawned == c);
+        parent.destroy();
+        levels.destroySpawned();
+        check('spawn: destroyed with everything', c != null && c.destroyed && keeper != null && keeper.destroyed);
+
+    }
+
+    /**
+     * The objects of a whole world, and the two hooks that create or give back an object.
+     */
+    function spawnOfAWorld():Void {
+
+        final levels:Levels = assets.levels('things');
+        if (levels == null) return;
+        final world = levels.worlds[0];
+        check('world: its entities are those of its levels', world.entities().length == 6);
+
+        // An object made by the game for one entity, and one that existed before for another
+        final ownKeeper = new game.Keeper('made by the game');
+        final kept = new game.Lamp();
+        kept.label = 'kept';
+        levels.spawnCreate = entity -> entity.iid == KEEPER ? ownKeeper : null;
+        levels.spawnRestore = entity -> entity.iid == LAMP_B ? kept : null;
+
+        final made = world.spawnEntities();
+        check('world: every entity of a type', made.length == 5);
+        final first = world.levels[0];
+        final second = world.levels[1];
+        check('world: spawnCreate gives the object', entityOf(second, KEEPER).spawned == ownKeeper);
+        // (a field the constructor takes is not assigned again: the game gave this object its name)
+        check('world: and it is filled like any other', ownKeeper.age == 40 && ownKeeper.name == 'made by the game');
+        check('world: spawnRestore gives the object', entityOf(first, LAMP_B).spawned == kept);
+        final a:game.Lamp = cast entityOf(first, LAMP_A).spawned;
+        check('world: references reach the objects given by the hooks', a != null && a.keeper == ownKeeper && a.neighbours[0] == kept);
+        check('world: spawn() is called on them too', kept.spawnCalls == 1);
+
+        levels.spawnCreate = null;
+        levels.spawnRestore = null;
+        world.destroySpawned();
+        check('world: destroyed', a != null && a.destroyed && kept.destroyed && ownKeeper.destroyed);
+
+        // The objects go with the asset
+        final again = world.spawnEntities();
+        final one:ceramic.Entity = again.length > 0 ? cast again[0] : null;
+        assets.levelsAsset('things').destroy();
+        check('asset: its objects are destroyed with it', one != null && one.destroyed);
+
+    }
+
+    function sameTiles(a:ceramic.ReadOnlyArray<ceramic.TilemapTile>, b:ceramic.ReadOnlyArray<ceramic.TilemapTile>):Bool {
+
+        if (a == null || b == null) return a == null && b == null;
+        if (a.length != b.length) return false;
+        for (i in 0...a.length) {
+            if ((a[i] : Int) != (b[i] : Int)) return false;
+        }
+        return true;
+
+    }
+
+    function check(name:String, ok:Bool):Void {
+
+        checks++;
+        if (!ok) fail(name);
+
+    }
+
+    function fail(name:String):Void {
+
+        failures++;
+        App.app.logger.error('FAILED $name');
+
+    }
+
+    var finished = false;
+
+    function finish():Void {
+
+        if (finished) return;
+        finished = true;
+        App.app.logger.info('levels: $checks checks, $failures failed');
+        #if (headless && nodejs)
+        js.Node.process.exit(failures == 0 ? 0 : 1);
+        #end
+
+    }
+
+}

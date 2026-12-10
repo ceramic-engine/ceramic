@@ -1,0 +1,15 @@
+plugin:
+    name: Levels
+
+    # Levels are shown with the tilemap plugin: a project lists both
+    #
+    #     plugins:
+    #         - tilemap
+    #         - levels
+
+    runtime:
+        if plugin_levels:
+            +paths:
+                - '{plugin:cwd}/runtime/src'
+                # The rule engine of auto layers
+                - '{plugin:cwd}/../../git/ldtk-haxe-api/src'

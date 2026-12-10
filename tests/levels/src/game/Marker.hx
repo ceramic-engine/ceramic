@@ -1,0 +1,37 @@
+package game;
+
+import ceramic.Level;
+import ceramic.LevelEntity;
+import ceramic.Quad;
+import ceramic.Spawn;
+
+/**
+ * A visual created from the `Marker` entities of a level, with fields of
+ * its own for where it comes from.
+ */
+@schema
+class Marker extends Quad implements Spawn {
+
+    @field public var speed:Float = 1.0;
+
+    @spawnEntity var source:LevelEntity;
+
+    @spawnCol public var col:Int = -1;
+
+    @spawnRow public var row:Int = -1;
+
+    @spawnX public var levelX:Float = -1;
+
+    @spawnWidth public var entityWidth:Int = -1;
+
+    public var spawned:Bool = false;
+
+    public function spawn():Void {
+        spawned = true;
+    }
+
+    public function sourceIid():String {
+        return source != null ? source.iid : null;
+    }
+
+}

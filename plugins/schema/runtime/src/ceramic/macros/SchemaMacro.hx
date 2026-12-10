@@ -64,13 +64,15 @@ class SchemaMacro {
                         // The fields are given their values by name: none of them can be removed as unused
                         if (!classType.meta.has(':keep')) classType.meta.add(':keep', [], classType.pos);
                         var fields:Array<Expr> = [];
-                        collectFields(classType, fields, new Map());
+                        var fieldNames = new Map<String,Bool>();
+                        collectFields(classType, fields, fieldNames);
+                        var arguments = constructorArguments(classType, fieldNames, path);
                         // (a class of a module that is not named after it is reached through the module)
                         var modulePath = classType.module;
                         var reached = modulePath == path || modulePath.endsWith('.' + classType.name) || modulePath == classType.name
                             ? modulePath : modulePath + '.' + classType.name;
                         var typeExpr = Context.parse(reached, pos);
-                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}));
+                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}, $v{arguments}));
 
                     case TAbstract(ref, _):
                         var abstractType = ref.get();
@@ -160,6 +162,40 @@ class SchemaMacro {
             Context.error('Schema: two types are named $name ($path and $owner)', pos);
         }
         names.set(name, path);
+
+    }
+
+    /**
+     * The names of the arguments of the constructor of a class, each one
+     * the name of the `@field` it takes its value from. An argument that
+     * has no field of its name is an error, unless it is optional: then the
+     * arguments stop before it.
+     */
+    static function constructorArguments(classType:ClassType, fieldNames:Map<String,Bool>, path:String):Array<String> {
+
+        var result:Array<String> = [];
+        var current = classType;
+        // The constructor of the class, or the one it inherits
+        while (current != null && current.constructor == null) {
+            current = current.superClass != null ? current.superClass.t.get() : null;
+        }
+        if (current == null) return result;
+        switch TypeTools.follow(current.constructor.get().type) {
+            case TFun(args, _):
+                for (arg in args) {
+                    if (fieldNames.exists(arg.name)) {
+                        result.push(arg.name);
+                    }
+                    else if (arg.opt) {
+                        break;
+                    }
+                    else {
+                        Context.error('Schema: the constructor of $path takes "${arg.name}", but the class has no @field of that name to fill it', current.constructor.get().pos);
+                    }
+                }
+            default:
+        }
+        return result;
 
     }
 

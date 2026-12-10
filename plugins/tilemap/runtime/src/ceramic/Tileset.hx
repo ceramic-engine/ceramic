@@ -60,6 +60,16 @@ class Tileset extends Model {
 
     #end
 
+    #if plugin_levels
+
+    /**
+     * Reference to the tileset of a `.levels` file this tileset was generated from.
+     */
+    @:plugin('levels')
+    @observe public var levelTileset:LevelTileset = null;
+
+    #end
+
     /**
      * First global id. Maps to the first tile in this tileset.
      */
@@ -391,6 +401,9 @@ class Tileset extends Model {
             slopes: slopes,
             #if plugin_ldtk
             ldtkTileset: ldtkTileset,
+            #end
+            #if plugin_levels
+            levelTileset: levelTileset,
             #end
         }
 

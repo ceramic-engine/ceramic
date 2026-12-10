@@ -1,0 +1,11 @@
+app:
+    package: ceramic.tests.levels
+    name: levels
+    displayName: levels
+    author: Ceramic
+    version: '1.0'
+
+    plugins:
+        - tilemap
+        - ldtk
+        - levels
