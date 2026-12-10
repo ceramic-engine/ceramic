@@ -32,6 +32,11 @@ class LevelFieldDef {
      */
     public var isArray:Bool;
 
+    /**
+     * `true` if the definition gives a value to an instance that has none of its own
+     */
+    public var hasDefault:Bool = false;
+
     public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
 
         this.defs = defs;
@@ -41,6 +46,7 @@ class LevelFieldDef {
             identifier = json.get('identifier');
             uid = Std.int(json.get('uid'));
             isArray = json.get('isArray');
+            hasDefault = json.get('defaultOverride') != null;
         }
 
     }

@@ -1,5 +1,6 @@
 plugin:
     name: Levels
+    tools: tools.LevelsPlugin
 
     # Levels are shown with the tilemap plugin: a project lists both
     #
@@ -10,6 +11,8 @@ plugin:
     runtime:
         if plugin_levels:
             +paths:
+                # The format of .levels files (lib/src) is shared with the tools and the editor,
+                # the rule engine of auto layers is the one of LDtk
                 - '{plugin:cwd}/runtime/src'
-                # The rule engine of auto layers
+                - '{plugin:cwd}/lib/src'
                 - '{plugin:cwd}/../../git/ldtk-haxe-api/src'

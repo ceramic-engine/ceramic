@@ -79,6 +79,24 @@ class Project extends Entity {
         check('definitions: same layers', levels.defs.layers.length == ldtk.defs.layers.length && levels.defs.layers.length > 0);
         check('definitions: same tilesets', levels.defs.tilesets.length == ldtk.defs.tilesets.length && levels.defs.tilesets.length > 0);
 
+        // A rule can stop at an opaque tile. A `.levels` file does not say which tiles are
+        // opaque, the pixels of the tileset do: on a backend that cannot read them, take what
+        // the LDtk file stores, so that both sides know the same thing
+        if (!App.app.backend.textures.supportsFetchTexturePixels()) {
+            for (t in 0...levels.defs.tilesets.length) {
+                levels.defs.tilesets[t].opaqueTiles = ldtk.defs.tilesets[t].opaqueTiles;
+            }
+            for (world in levels.worlds) {
+                for (level in world.levels) {
+                    for (layer in level.layerInstances) {
+                        if (!ceramic.LevelRuleRunner.canRun(layer)) continue;
+                        ceramic.LevelRuleRunner.get(layer).invalidateRules();
+                        ceramic.LevelRuleRunner.refreshAutoLayer(layer);
+                    }
+                }
+            }
+        }
+
         var compared = 0;
         var tiles = 0;
         for (w in 0...levels.worlds.length) {
@@ -207,11 +225,11 @@ class Project extends Entity {
         check('spawn: visuals alone', visuals.length == 1 && Std.isOfType(visuals[0], game.Marker));
         final marker:game.Marker = cast entityOf(first, MARKER).spawned;
         if (marker != null) {
-            check('spawn: a visual is placed from its entity', marker.x == 12 * 8 && marker.y == 20 * 8 && marker.width == 16 && marker.height == 16);
+            check('spawn: a visual is placed from its entity', marker.x == 12 * 8 + 4 && marker.y == 20 * 8 + 8 && marker.width == 16 && marker.height == 16);
             check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
             check('spawn: its field', marker.speed == 2.0 && marker.spawned);
-            check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 96 && marker.entityWidth == 16);
+            check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 100 && marker.entityWidth == 16);
             check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
         }
         check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 2);

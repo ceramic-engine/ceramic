@@ -93,6 +93,20 @@ original = json.load(open(sys.argv[1]))
 back = json.load(open(sys.argv[2]))
 out = []
 diff(normalize(original, names(original)), normalize(back, names(back)), 'root', out)
+
+def rule_uids(data):
+    return [r['uid'] for l in data['defs']['layers'] for g in l['autoRuleGroups'] for r in g['rules']]
+
+# The random draws of a rule start from its uid: it is the one number that has to come back
+if rule_uids(original) != rule_uids(back): out.append('root.defs.layers: the uids of the rules changed')
+def everything(value):
+    # The groups of values of a layer are numbered inside the layer
+    if isinstance(value, dict): return [value] + [x for k, v in value.items() if k != 'intGridValuesGroups' for x in everything(v)]
+    if isinstance(value, list): return [x for v in value for x in everything(v)]
+    return []
+taken = [v['uid'] for v in everything(back['defs']) if isinstance(v, dict) and isinstance(v.get('uid'), int)] + [l['uid'] for l in all_levels(back)]
+if len(taken) != len(set(taken)): out.append('root: the same uid is given twice in the file that came back')
+
 order = []
 # Older versions of LDtk wrote their keys in another order
 # A project with a file per level comes back in one file: its levels are compared elsewhere

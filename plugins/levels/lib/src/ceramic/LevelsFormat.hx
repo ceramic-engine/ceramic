@@ -11,7 +11,9 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * equal to its default. Definitions (layers, tilesets, enums, types of
  * entity, groups of rules) are named by a generated id that never changes,
  * with their name beside it, instead of the numbers LDtk takes from a
- * counter. Levels and entities keep the `iid` LDtk gave them.
+ * counter. Levels and entities keep the `iid` LDtk gave them. A rule keeps
+ * its number, as `seed`: its random draws start from it, so an exported
+ * rule gets it back as its uid and every other uid is numbered around.
  *
  * This class is pure: it reads and gives trees (see `LevelsJson`) and never
  * touches a file. The auto tiles of an exported file are left empty: the
@@ -117,6 +119,48 @@ class LevelsFormat {
             }
         }
         return layout(doc);
+
+    }
+
+    /**
+     * Switches a whole document from one file to one file per level, or
+     * back: sets what new levels get (`externalLevels`) and the `external`
+     * key of every level that holds its content. The document given is
+     * changed. With `names`, only the levels named are changed and what
+     * new levels get is kept.
+     */
+    public static function setExternal(doc:LevelsJsonObject, external:Bool, ?names:Array<String>):LevelsJsonObject {
+
+        if (names == null) withKey(doc, 'externalLevels', external, ['tilesets', 'enums', 'entities', 'layers', 'levelFields', 'worlds']);
+        for (world in items(doc.get('worlds'))) {
+            for (level in items(world.get('levels'))) {
+                if (level.exists('file')) continue;
+                if (names != null && !names.contains(level.get('name'))) continue;
+                withKey(level, 'external', external, ['fields', 'layers']);
+            }
+        }
+        return doc;
+
+    }
+
+    /**
+     * Sets a key that is only written when `true`, before the first of the keys given.
+     */
+    static function withKey(object:LevelsJsonObject, key:String, value:Bool, before:Array<String>):Void {
+
+        final keys = object.keys.copy();
+        final values = [for (k in keys) object.get(k)];
+        for (k in keys) object.remove(k);
+        var done = !value;
+        for (i in 0...keys.length) {
+            if (keys[i] == key) continue;
+            if (!done && before.contains(keys[i])) {
+                object.set(key, true);
+                done = true;
+            }
+            object.set(keys[i], values[i]);
+        }
+        if (!done) object.set(key, true);
 
     }
 
@@ -694,6 +738,8 @@ private class Importer extends Conversion {
             final rules:Array<Dynamic> = [];
             for (rule in LevelsFormat.items(group.get('rules'))) {
                 final outRule = new LevelsJsonObject();
+                // The random draws of a rule start from this number
+                outRule.set('seed', rule.get('uid'));
                 copyIn(rule, Kinds.rule, outRule);
                 rules.push(outRule);
             }
@@ -873,6 +919,60 @@ private class Exporter extends Conversion {
 
     var nextUid = 1;
 
+    /**
+     * The numbers rules have: the random draws of a rule start from its
+     * number, so a rule keeps it and nothing else takes it.
+     */
+    final ruleSeeds = new Map<Int,Bool>();
+
+    final givenRuleSeeds = new Map<Int,Bool>();
+
+    function newUid():Int {
+
+        while (ruleSeeds.exists(nextUid)) nextUid++;
+        return nextUid++;
+
+    }
+
+    /**
+     * The number after every number given.
+     */
+    function lastUid():Int {
+
+        var last = nextUid;
+        for (seed in ruleSeeds.keys()) if (seed >= last) last = seed + 1;
+        return last;
+
+    }
+
+    function ruleUid(rule:LevelsJsonObject):Int {
+
+        final seed:Dynamic = rule.get('seed');
+        if ((seed is Int) && !givenRuleSeeds.exists(seed)) {
+            givenRuleSeeds.set(seed, true);
+            return seed;
+        }
+        // No number, or the number of another rule: a new one
+        final uid = newUid();
+        givenRuleSeeds.set(uid, true);
+        ruleSeeds.set(uid, true);
+        return uid;
+
+    }
+
+    function reserveRuleSeeds(doc:LevelsJsonObject):Void {
+
+        for (layer in LevelsFormat.items(doc.get('layers'))) {
+            for (group in LevelsFormat.items(layer.get('ruleGroups'))) {
+                for (rule in LevelsFormat.items(group.get('rules'))) {
+                    final seed:Dynamic = rule.get('seed');
+                    if (seed is Int) ruleSeeds.set(seed, true);
+                }
+            }
+        }
+
+    }
+
     /** The number given to each definition, by its id. */
     final uids:Map<String,Map<String,Int>> = [
         'tileset' => new Map(), 'enum' => new Map(), 'entity' => new Map(), 'layer' => new Map(), 'group' => new Map()
@@ -913,17 +1013,18 @@ private class Exporter extends Conversion {
         if (settings.exists('defaultLevelBgColor')) defaultLevelBgColor = settings.get('defaultLevelBgColor');
 
         // Numbers first: definitions name each other in any order
+        reserveRuleSeeds(doc);
         for (item in LevelsFormat.items(doc.get('tilesets'))) number('tileset', item, tilesets);
         for (item in LevelsFormat.items(doc.get('enums'))) number('enum', item, enums);
         for (item in LevelsFormat.items(doc.get('entities'))) {
             number('entity', item, entityDefs);
-            for (field in LevelsFormat.items(item.get('fields'))) fieldUids.set(item.get('id') + '/' + field.get('name'), nextUid++);
+            for (field in LevelsFormat.items(item.get('fields'))) fieldUids.set(item.get('id') + '/' + field.get('name'), newUid());
         }
         for (item in LevelsFormat.items(doc.get('layers'))) {
             number('layer', item, layerDefs);
-            for (group in LevelsFormat.items(item.get('ruleGroups'))) uids.get('group').set(group.get('id'), nextUid++);
+            for (group in LevelsFormat.items(item.get('ruleGroups'))) uids.get('group').set(group.get('id'), newUid());
         }
-        for (field in LevelsFormat.items(doc.get('levelFields'))) fieldUids.set('/' + field.get('name'), nextUid++);
+        for (field in LevelsFormat.items(doc.get('levelFields'))) fieldUids.set('/' + field.get('name'), newUid());
 
         final worlds = LevelsFormat.items(doc.get('worlds'));
         for (world in worlds) {
@@ -989,7 +1090,7 @@ private class Exporter extends Conversion {
             values.set('dummyWorldIid', single.get('iid'));
         }
         values.set('toc', tableOfContent(worlds));
-        values.set('nextUid', nextUid);
+        values.set('nextUid', lastUid());
 
         ordered(values, Kinds.root, out);
         return out;
@@ -1001,7 +1102,7 @@ private class Exporter extends Conversion {
         final id:String = item.get('id');
         if (id == null) fail('a definition has no id ($kind ${item.get('name')})');
         if (uids.get(kind).exists(id)) fail('two definitions have the id $id ($kind)');
-        uids.get(kind).set(id, nextUid++);
+        uids.get(kind).set(id, newUid());
         into.set(id, item);
 
     }
@@ -1192,8 +1293,8 @@ private class Exporter extends Conversion {
             for (rule in LevelsFormat.items(group.get('rules'))) {
                 final ruleValues = new LevelsJsonObject();
                 copyOut(rule, Kinds.rule, ruleValues);
-                ruleValues.set('uid', nextUid++);
-                copyUnknown(rule, Kinds.rule, [], ruleValues);
+                ruleValues.set('uid', ruleUid(rule));
+                copyUnknown(rule, Kinds.rule, ['seed'], ruleValues);
                 rules.push(ordered(ruleValues, Kinds.rule, new LevelsJsonObject()));
             }
             groupValues.set('rules', rules);
@@ -1215,7 +1316,7 @@ private class Exporter extends Conversion {
         final layout:String = values.get('worldLayout');
         final free = layout == 'Free' || layout == 'GridVania';
         // Numbers of the levels first: a layer holds the one of its level
-        final levelUids = [for (level in levels) nextUid++];
+        final levelUids = [for (level in levels) newUid()];
         values.set('levels', [for (i in 0...levels.length) level(levels[i], levelUids[i], item, levels, free)]);
         if (!free) {
             for (level in LevelsFormat.items(values.get('levels'))) {

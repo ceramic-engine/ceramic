@@ -42,28 +42,59 @@ class LevelsParser {
     }
 
     /**
-     * Parses raw LDtk JSON data into an Levels structure.
-     * @param rawLevelsData The raw JSON string from an LDtk project file
-     * @param loadExternalLevelData Callback to load external level files (for multi-file projects)
-     * @return The parsed Levels object, or null if parsing fails
+     * Reads the text of a `.levels` file as a document (see `LevelsFormat`).
+     * @return The document, or null when the text is not a `.levels` file
      */
-    public function parseLevels(rawLevelsData:String, loadExternalLevelData:(source:String, callback:(rawLevelData:String)->Void)->Void):Levels {
-
-        var levelsData:Levels = null;
+    public function readDocument(rawLevelsData:String):LevelsJson.LevelsJsonObject {
 
         try {
-            return new Levels(Json.parse(rawLevelsData), function(source:String, callback:(rawLevelData:DynamicAccess<Dynamic>)->Void) {
-                loadExternalLevelData(source, (rawLevelData) -> {
-                    callback(Json.parse(rawLevelData));
-                });
-            }, loadLevelTilemap);
+            final doc:Dynamic = LevelsJson.parse(rawLevelsData);
+            if (!LevelsFormat.isLevels(doc)) {
+                log.error('Not a levels file: an LDtk project is converted to a .levels file before it is loaded');
+                return null;
+            }
+            return doc;
         }
         catch (e:Dynamic) {
-            log.error('Failed to parse raw LDtk data: ' + e);
-            levelsData = null;
+            log.error('Failed to read levels data: ' + e);
+            return null;
         }
 
-        return levelsData;
+    }
+
+    /**
+     * The paths of the levels a document keeps in a file of their own,
+     * relative to the folder of the document.
+     */
+    public function levelFiles(doc:LevelsJson.LevelsJsonObject):Array<String> {
+
+        final result:Array<String> = [];
+        for (world in LevelsFormat.items(doc.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                if (level.exists('file')) result.push(level.get('file'));
+            }
+        }
+        return result;
+
+    }
+
+    /**
+     * Creates the data of a document that holds all its levels: the values
+     * a `.levels` file leaves out are computed again. The tiles of auto
+     * layers are not there yet: the rule engine gives them once the pixels
+     * of the tilesets are known (see `LevelRuleRunner.computeAll()`).
+     * @return The Levels object, or null if the document is not valid
+     */
+    public function levelsOfDocument(doc:LevelsJson.LevelsJsonObject):Levels {
+
+        try {
+            final json:Dynamic = LevelsJson.toDynamic(LevelsFormat.toLdtk(doc));
+            return new Levels(json, null, loadLevelTilemap);
+        }
+        catch (e:Dynamic) {
+            log.error('Failed to read levels data: ' + e);
+            return null;
+        }
 
     }
 

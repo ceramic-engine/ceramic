@@ -36,6 +36,23 @@ class LevelField {
     public var value:Any;
 
     /**
+     * `true` if this value was given in the level. When `false`, `value` is
+     * what the definition of the field gives by default, or the empty value
+     * of its type (`0`, `false`, an empty text) when it has no default either.
+     */
+    public var entered:Bool = false;
+
+    /**
+     * `true` if `value` was given in the level or by the default of the
+     * definition: an object created from the entity takes it. Otherwise
+     * the object keeps what its class gives to the field.
+     */
+    public var given(get, never):Bool;
+    function get_given():Bool {
+        return entered || (def != null && def.hasDefault);
+    }
+
+    /**
      * Optional tileset rectangle used to display this field (this can be the field own Tile, or some other Tile guessed from the value, like an Enum). (can be `null`)
      */
     public var tile:LevelTilesetRectangle;
@@ -59,6 +76,21 @@ class LevelField {
             }
 
             tile = json.get('tile') != null ? new LevelTilesetRectangle(levelsData, json.get('tile')) : null;
+
+            var rawEntered:Any = json.get('realEditorValues');
+            if (rawEntered is Array) {
+                var enteredItems:Array<Dynamic> = cast rawEntered;
+                for (item in enteredItems) {
+                    if (item != null) {
+                        entered = true;
+                        break;
+                    }
+                }
+            }
+            else {
+                // Data that does not tell: what has a value was given
+                entered = json.get('__value') != null;
+            }
 
             var rawValue:Any = json.get('__value');
             var type:String = json.get('__type');

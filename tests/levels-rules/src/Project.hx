@@ -36,6 +36,15 @@ class Project extends Entity {
 
     var failures = 0;
 
+    /**
+     * The auto layers the engine computes as stored, by `world/level/layer` indexes
+     */
+    var identicalLayers = new Map<String,Bool>();
+
+    var exportedLayers = 0;
+
+    var exportFailures = 0;
+
     var assets:Assets;
 
     function new(settings:InitSettings) {
@@ -94,9 +103,68 @@ class Project extends Entity {
                 for (i in 0...level.layerInstances.length) {
                     final layer = level.layerInstances[i];
                     if (!LevelRuleRunner.canRun(layer)) continue;
+                    final before = identical;
                     compareLayer(level, layer, rawLayers[i].autoLayerTiles);
+                    if (identical > before) identicalLayers.set('$w/$l/$i', true);
                 }
                 partialSameAsFull(level);
+            }
+        }
+
+        exportedSameAsStored(text, json, levels);
+
+    }
+
+    /**
+     * The file converted to a `.levels` document, then written back as an
+     * LDtk project: an auto layer the engine computes as stored comes back
+     * with the tiles of the file, each with its rule, in the same order.
+     */
+    function exportedSameAsStored(text:String, json:DynamicAccess<Dynamic>, levels:Levels):Void {
+
+        if (json.get('externalLevels') == true) {
+            App.app.logger.info('rules: export not checked (levels in files of their own)');
+            return;
+        }
+
+        final doc = ceramic.LevelsFormat.fromLdtk(ceramic.LevelsJson.parse(text));
+        final exported:DynamicAccess<Dynamic> = ceramic.LevelsJson.toDynamic(ceramic.LevelsExport.toLdtk(doc, levels));
+
+        final rawWorlds:Array<Dynamic> = json.get('worlds');
+        final multipleWorlds = rawWorlds != null && rawWorlds.length > 0;
+        final outWorlds:Array<Dynamic> = exported.get('worlds');
+
+        for (w in 0...levels.worlds.length) {
+            final rawLevels:Array<Dynamic> = multipleWorlds ? rawWorlds[w].levels : json.get('levels');
+            final outLevels:Array<Dynamic> = multipleWorlds ? outWorlds[w].levels : exported.get('levels');
+            for (l in 0...rawLevels.length) {
+                final rawLayers:Array<Dynamic> = rawLevels[l].layerInstances;
+                final outLayers:Array<Dynamic> = outLevels[l].layerInstances;
+                for (i in 0...rawLayers.length) {
+                    if (!identicalLayers.exists('$w/$l/$i')) continue;
+                    exportedLayers++;
+                    final stored:Array<Dynamic> = rawLayers[i].autoLayerTiles;
+                    final written:Array<Dynamic> = outLayers[i].autoLayerTiles;
+                    var same = written != null && stored.length == written.length;
+                    if (same) {
+                        for (n in 0...stored.length) {
+                            final a = stored[n];
+                            final b = written[n];
+                            final alphaA:Null<Float> = a.a;
+                            final alphaB:Null<Float> = b.a;
+                            if (a.px[0] != b.px[0] || a.px[1] != b.px[1] || a.src[0] != b.src[0] || a.src[1] != b.src[1] || a.f != b.f || a.t != b.t
+                                || a.d[0] != b.d[0] || a.d[1] != b.d[1]
+                                || Math.round((alphaA != null ? alphaA : 1.0) * 4096) != Math.round((alphaB != null ? alphaB : 1.0) * 4096)) {
+                                same = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!same) {
+                        exportFailures++;
+                        fail('export: ${rawLevels[l].identifier}.${rawLayers[i].__identifier}: the tiles written are not the tiles of the file');
+                    }
+                }
             }
         }
 
@@ -332,6 +400,7 @@ class Project extends Entity {
         finished = true;
         App.app.logger.info('rules: $identical identical, $reordered reordered, $random random');
         App.app.logger.info('rules: partial recompute, $partialChecks checks, $partialFailures differ');
+        App.app.logger.info('rules: export, $exportedLayers layers written back, $exportFailures differ');
         App.app.logger.info('rules: $layers layers, $failures failed');
         #if (headless && nodejs)
         js.Node.process.exit(failures == 0 ? 0 : 1);

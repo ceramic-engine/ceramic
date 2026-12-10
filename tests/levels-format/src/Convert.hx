@@ -35,20 +35,13 @@ class Convert {
         // One file per level: every other level taken out, written, read and put back
         final marked:ceramic.LevelsJson.LevelsJsonObject = LevelsJson.copy(doc);
         var index = 0;
+        final taken:Array<String> = [];
         for (world in LevelsFormat.items(marked.get('worlds'))) {
-            final levels:Array<Dynamic> = world.get('levels');
-            for (i in 0...levels.length) {
-                if (index++ % 2 == 1) continue;
-                // Where the key goes in a level: before its fields and its layers
-                final level:ceramic.LevelsJson.LevelsJsonObject = levels[i];
-                final withKey = new ceramic.LevelsJson.LevelsJsonObject();
-                for (key in level.keys) {
-                    if ((key == 'fields' || key == 'layers') && !withKey.exists('external')) withKey.set('external', true);
-                    withKey.set(key, level.get(key));
-                }
-                levels[i] = withKey;
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                if (index++ % 2 == 0) taken.push(level.get('name'));
             }
         }
+        LevelsFormat.setExternal(marked, true, taken);
         LevelsFormat.layout(marked);
         final markedText = LevelsJson.print(marked);
         final parts = LevelsFormat.split(marked, 'levels');
@@ -61,6 +54,18 @@ class Convert {
         final joined = LevelsFormat.join(LevelsJson.parse(LevelsJson.print(parts.main)), path -> LevelsJson.parse(texts.get(path)));
         if (LevelsJson.print(joined) != markedText) throw 'levels taken out in their own file then put back give another document';
         if (LevelsJson.print(marked) != markedText) throw 'taking levels out changed the document it was given';
+
+        // The whole document switched to one file per level, then back
+        final switched:ceramic.LevelsJson.LevelsJsonObject = LevelsJson.copy(doc);
+        LevelsFormat.setExternal(switched, true);
+        if (switched.get('externalLevels') != true) throw 'the switch to one file per level did not set what new levels get';
+        var kept = 0;
+        for (world in LevelsFormat.items(LevelsFormat.split(switched, 'levels').main.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) if (!level.exists('file')) kept++;
+        }
+        if (kept > 0) throw 'the switch to one file per level left $kept levels in the main file';
+        LevelsFormat.setExternal(switched, ldtk.get('externalLevels') == true);
+        if (ldtk.get('externalLevels') != true && LevelsJson.print(LevelsFormat.layout(switched)) != text) throw 'the switch to one file per level and back gives another text';
 
         sys.io.File.saveContent(args[2], LevelsJson.print(LevelsFormat.toLdtk(read)));
         Sys.println('levels-format: $files levels in a file of their own, put back the same');

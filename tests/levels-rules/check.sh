@@ -9,13 +9,15 @@
 # Usage: tests/levels-rules/check.sh [file.ldtk] [extra ceramic options]
 #
 set -eu
-cd "$(dirname "$0")"
 
-FILE="../../../zenith/assets/worldMap.ldtk"
+# A path given by the caller is relative to where it is called from
+FILE=""
 if [ $# -gt 0 ] && [ -f "$1" ]; then
-    FILE="$1"
+    FILE="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
     shift
 fi
+cd "$(dirname "$0")"
+[ -n "$FILE" ] || FILE="../../../zenith/assets/worldMap.ldtk"
 if [ ! -f "$FILE" ]; then
     echo "levels-rules: SKIPPED (no file at $FILE)"
     exit 0

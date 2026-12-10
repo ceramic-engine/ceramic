@@ -91,7 +91,7 @@ class LevelsSpawner {
                 var arguments:Array<Dynamic> = [];
                 for (argument in Schema.constructorArguments(name)) {
                     var field = entity.fieldInstance(argument);
-                    arguments.push(field != null ? plainValue(field.value) : null);
+                    arguments.push(field != null && field.given ? plainValue(field.value) : null);
                 }
                 object = Type.createInstance(Schema.typeClass(name), arguments);
             }
@@ -116,7 +116,7 @@ class LevelsSpawner {
                 // Given to the constructor already
                 if (arguments.indexOf(fieldName) != -1) continue;
                 var field = entity.fieldInstance(fieldName);
-                if (field == null || field.value == null || isReference(field.value)) continue;
+                if (field == null || !field.given || field.value == null || isReference(field.value)) continue;
                 Reflect.setProperty(object, fieldName, plainValue(field.value));
             }
             var level = levelOf(entity);

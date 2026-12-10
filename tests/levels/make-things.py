@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-Writes assets/things.levels from assets/caves.ldtk: the same project with a
-second level and an entity layer, to check the objects created from entities.
+Writes the .levels files of the test from assets/caves.ldtk:
+
+- assets/caves.levels, the same project;
+- assets/things.levels, the same project with a second level and an entity
+  layer, to check the objects created from entities. The second level is in
+  a file of its own, assets/things/Second.level.
 
 Usage: python3 make-things.py
 """
-import copy, json, os
+import copy, json, os, subprocess, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 data = json.load(open(os.path.join(here, 'assets', 'caves.ldtk')))
@@ -48,11 +52,28 @@ def entity(definition, iid, col, row, values, level, layer_iid):
     for fdef in definition['fieldDefs']:
         if fdef['identifier'] not in values:
             continue
-        fields.append({'__identifier': fdef['identifier'], '__type': fdef['__type'], '__value': values[fdef['identifier']], '__tile': None,
-                       'defUid': fdef['uid'], 'realEditorValues': []})
+        value = values[fdef['identifier']]
+        fields.append({'__identifier': fdef['identifier'], '__type': fdef['__type'], '__value': value, '__tile': None,
+                       'defUid': fdef['uid'], 'realEditorValues': [entered(fdef, item) for item in (value if fdef['isArray'] else [value])]})
+    # As LDtk places it: the pivot of the entity inside its cell
+    px = col * 8 + round(definition['pivotX'] * 8)
+    py = row * 8 + round(definition['pivotY'] * 8)
     return {'__identifier': definition['identifier'], '__grid': [col, row], '__pivot': [definition['pivotX'], definition['pivotY']], '__tags': [],
-            '__tile': None, '__smartColor': '#FFCC00', 'iid': iid, 'width': 16, 'height': 16, 'defUid': definition['uid'], 'px': [col * 8, row * 8],
-            'fieldInstances': fields, '__worldX': level['worldX'] + col * 8, '__worldY': level['worldY'] + row * 8}
+            '__tile': None, '__smartColor': '#FFCC00', 'iid': iid, 'width': 16, 'height': 16, 'defUid': definition['uid'], 'px': [px, py],
+            'fieldInstances': fields, '__worldX': level['worldX'] + px, '__worldY': level['worldY'] + py}
+
+def entered(fdef, value):
+    # What LDtk keeps of a value someone typed
+    kind = fdef['type']
+    if kind == 'F_Int':
+        return {'id': 'V_Int', 'params': [value]}
+    if kind == 'F_Float':
+        return {'id': 'V_Float', 'params': [value]}
+    if kind == 'F_Color':
+        return {'id': 'V_Int', 'params': [int(value[1:], 16)]}
+    if kind == 'F_EntityRef':
+        return {'id': 'V_String', 'params': [value['entityIid']]}
+    return {'id': 'V_String', 'params': [value]}
 
 def ref(iid, level, layer_iid):
     return {'entityIid': iid, 'layerIid': layer_iid, 'levelIid': level['iid'], 'worldIid': data['iid']}
@@ -80,7 +101,15 @@ entity_layer(second, L2, [
     entity(keeper, KEEPER, 5, 5, {'name': 'Ada', 'age': 40}, second, L2),
 ])
 
-# What makes the file a `.levels` file: the version of the format
-data['levelsVersion'] = 1
-json.dump(data, open(os.path.join(here, 'assets', 'things.levels'), 'w'), indent='\t')
-print('assets/things.levels written')
+# The LDtk project is written apart, then converted
+tools = os.path.join(here, '..', 'levels-format')
+assets = os.path.join(here, 'assets')
+
+def convert(source, name, *external):
+    subprocess.run(['haxe', 'build.hxml', '--run', 'ToLevels', source, os.path.join(assets, name)] + list(external), cwd=tools, check=True, timeout=120)
+
+with tempfile.TemporaryDirectory() as tmp:
+    things = os.path.join(tmp, 'things.ldtk')
+    json.dump(data, open(things, 'w'), indent='\t')
+    convert(os.path.join(assets, 'caves.ldtk'), 'caves.levels')
+    convert(things, 'things.levels', 'Second')

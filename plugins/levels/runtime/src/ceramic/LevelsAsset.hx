@@ -207,75 +207,23 @@ class LevelsAsset extends Asset {
 
             if (rawLevelsData != null && rawLevelsData.length > 0) {
 
-                var prevLevels = levels;
-                levels = parser.parseLevels(rawLevelsData, loadExternalLevelData);
-
-                if (levels == null) {
+                var doc = parser.readDocument(rawLevelsData);
+                if (doc == null) {
                     status = BROKEN;
                     ceramic.App.app.logger.error('Failed to load because of invalid levels data');
                     emitComplete(false);
                     return;
                 }
 
-                try {
-
-                    var skip:Array<String> = null;
-                    if (options != null && options.skip != null && options.skip is Array) {
-                        skip = options.skip;
+                loadLevelFiles(doc, function(joined) {
+                    if (!joined) {
+                        status = BROKEN;
+                        ceramic.App.app.logger.error('Failed to load the levels that are in a file of their own, at path: $path');
+                        emitComplete(false);
+                        return;
                     }
-
-                    parser.loadTilemaps(levels, loadTextureFromSource, skip);
-
-                    // Link the ldtk data to this asset so that
-                    // destroying one will destroy the other
-                    levels.asset = this;
-
-                    // Relay tileset pixel data changes as an asset-level event. The previous
-                    // data isn't destroyed on reload, so stop listening to it explicitly.
-                    if (prevLevels != null) {
-                        prevLevels.offTilesetsPixelDataChange(relayTilesetsPixelDataChange);
-                    }
-                    levels.onTilesetsPixelDataChange(this, relayTilesetsPixelDataChange);
-
-                    // Run load of assets again to load textures
-                    assets.onceComplete(this, function(isSuccess) {
-
-                        if (isSuccess) {
-
-                            // Textures are loaded: read them back once, then build level
-                            // tilemaps so that tile filtering relies on actual pixels
-                            if (!parser.computeTilesetsPixelData(levels)) {
-                                status = BROKEN;
-                                ceramic.App.app.logger.error('Failed to read tileset pixels of levels at path: $path');
-                                emitComplete(false);
-                                return;
-                            }
-                            parser.loadLevelTilemaps(levels);
-
-                            // Success
-                            status = READY;
-                            emitComplete(true);
-                            if (handleTexturesDensityChange) {
-                                checkTexturesDensity();
-                            }
-                        }
-                        else {
-                            status = BROKEN;
-                            ceramic.App.app.logger.error('Failed to load tileset textures at path: $path');
-                            emitComplete(false);
-                        }
-
-                    });
-
-                    assets.load(false);
-
-                }
-                catch (e:Dynamic) {
-                    status = BROKEN;
-                    ceramic.App.app.logger.error('Error when loading levelss: ' + e);
-                    ceramic.App.app.logger.error('Failed to load levels data at path: $path');
-                    emitComplete(false);
-                }
+                    documentReady(doc);
+                });
 
             }
             else {
@@ -291,57 +239,141 @@ class LevelsAsset extends Asset {
     }
 
     /**
-     * Loads an external levels level file (.ldtkl).
-     * Used when levels projects are configured to save levels in separate files.
-     * 
-     * @param source The path to the external level file
-     * @param callback Receives the raw level JSON data, or null on failure
+     * The document of the file holds all its levels: creates the data,
+     * loads the textures of the tilesets and the tilemap of each level.
      */
-    function loadExternalLevelData(source:String, callback:(rawLevelData:String)->Void):Void {
+    function documentReady(doc:LevelsJson.LevelsJsonObject):Void {
 
-        log.info('Load external levels level $source');
+        var prevLevels = levels;
+        levels = parser.levelsOfDocument(doc);
 
-        // Load ldtk external level asset
-        //
-        var textAsset = new TextAsset(source);
-        var prevAsset = assets.addAsset(textAsset);
-        textAsset.computePath(['level'], false, runtimeAssets);
-
-        if (externalSources == null)
-            externalSources = [];
-        if (!externalSources.contains(textAsset.path)) {
-            externalSources.push(textAsset.path);
+        if (levels == null) {
+            status = BROKEN;
+            ceramic.App.app.logger.error('Failed to load because of invalid levels data');
+            emitComplete(false);
+            return;
         }
 
-        // Remove previous json asset if different
-        if (prevAsset != null) prevAsset.destroy();
+        try {
 
-        assets.onceComplete(this, function(success) {
-
-            var rawLevelsData = textAsset.text;
-            textAsset.destroy();
-
-            if (rawLevelsData != null && rawLevelsData.length > 0) {
-                try {
-                    callback(rawLevelsData);
-                }
-                catch (e:Dynamic) {
-                    ceramic.App.app.logger.error('Error when loading external levels level: ' + e);
-                    callback(null);
-                }
-            }
-            else {
-                ceramic.App.app.logger.error('Failed to load raw external levels level at path: $source');
-                callback(null);
+            var skip:Array<String> = null;
+            if (options != null && options.skip != null && options.skip is Array) {
+                skip = options.skip;
             }
 
-        });
+            parser.loadTilemaps(levels, loadTextureFromSource, skip);
 
-        assets.load();
+            // Link the ldtk data to this asset so that
+            // destroying one will destroy the other
+            levels.asset = this;
+
+            // Relay tileset pixel data changes as an asset-level event. The previous
+            // data isn't destroyed on reload, so stop listening to it explicitly.
+            if (prevLevels != null) {
+                prevLevels.offTilesetsPixelDataChange(relayTilesetsPixelDataChange);
+            }
+            levels.onTilesetsPixelDataChange(this, relayTilesetsPixelDataChange);
+
+            // Run load of assets again to load textures
+            assets.onceComplete(this, function(isSuccess) {
+
+                if (isSuccess) {
+
+                    // Textures are loaded: read them back once, then build level
+                    // tilemaps so that tile filtering relies on actual pixels
+                    if (!parser.computeTilesetsPixelData(levels)) {
+                        status = BROKEN;
+                        ceramic.App.app.logger.error('Failed to read tileset pixels of levels at path: $path');
+                        emitComplete(false);
+                        return;
+                    }
+
+                    // A levels file does not store the tiles of auto layers: the rules
+                    // give them, now that they can tell which tiles are opaque
+                    LevelRuleRunner.computeAll(levels);
+
+                    parser.loadLevelTilemaps(levels);
+
+                    // Success
+                    status = READY;
+                    emitComplete(true);
+                    if (handleTexturesDensityChange) {
+                        checkTexturesDensity();
+                    }
+                }
+                else {
+                    status = BROKEN;
+                    ceramic.App.app.logger.error('Failed to load tileset textures at path: $path');
+                    emitComplete(false);
+                }
+
+            });
+
+            assets.load(false);
+
+        }
+        catch (e:Dynamic) {
+            status = BROKEN;
+            ceramic.App.app.logger.error('Error when loading levels: ' + e);
+            ceramic.App.app.logger.error('Failed to load levels data at path: $path');
+            emitComplete(false);
+        }
 
     }
 
+    /**
+     * Loads the levels a document keeps in a file of their own and puts
+     * them back in the document.
+     */
+    function loadLevelFiles(doc:LevelsJson.LevelsJsonObject, done:(success:Bool)->Void):Void {
 
+        var files = parser.levelFiles(doc);
+        if (files.length == 0) {
+            done(true);
+            return;
+        }
+
+        // Paths are relative to the folder of the main file
+        var dir = haxe.io.Path.directory(path);
+        var textAssets:Map<String,TextAsset> = new Map();
+        if (externalSources == null)
+            externalSources = [];
+        for (file in files) {
+            var source = dir != null && dir.length > 0 ? haxe.io.Path.join([dir, file]) : file;
+            var textAsset = new TextAsset(source);
+            var prevAsset = assets.addAsset(textAsset);
+            textAsset.computePath(['level'], false, runtimeAssets);
+            if (prevAsset != null) prevAsset.destroy();
+            if (!externalSources.contains(textAsset.path)) {
+                externalSources.push(textAsset.path);
+            }
+            textAssets.set(file, textAsset);
+        }
+
+        assets.onceComplete(this, function(success) {
+            var ok = true;
+            try {
+                LevelsFormat.join(doc, function(file) {
+                    var textAsset = textAssets.get(file);
+                    var text = textAsset != null ? textAsset.text : null;
+                    if (text == null || text.length == 0) {
+                        ceramic.App.app.logger.error('Failed to load the file of a level: $file');
+                        return null;
+                    }
+                    return LevelsJson.parse(text);
+                });
+            }
+            catch (e:Dynamic) {
+                ceramic.App.app.logger.error('Error when loading the file of a level: ' + e);
+                ok = false;
+            }
+            for (textAsset in textAssets) textAsset.destroy();
+            done(ok);
+        });
+
+        assets.load(false);
+
+    }
 
     /**
      * Handles texture density changes for responsive asset loading.

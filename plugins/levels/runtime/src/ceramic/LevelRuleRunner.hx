@@ -85,6 +85,38 @@ class LevelRuleRunner implements RuleTarget {
     }
 
     /**
+     * Computes the tiles of every auto layer of every level: a `.levels` file does not store them.
+     * Returns the number of layers computed.
+     */
+    public static function computeAll(levels:Levels):Int {
+
+        var n = 0;
+        if (levels == null || levels.worlds == null)
+            return n;
+        for (w in 0...levels.worlds.length) {
+            var world = levels.worlds[w];
+            if (world.levels == null)
+                continue;
+            for (l in 0...world.levels.length) {
+                var level = world.levels[l];
+                if (level.layerInstances == null)
+                    continue;
+                for (i in 0...level.layerInstances.length) {
+                    var layer = level.layerInstances[i];
+                    if (canRun(layer)) {
+                        var runner = get(layer);
+                        runner.compute();
+                        runner.writeAutoLayerTiles();
+                        n++;
+                    }
+                }
+            }
+        }
+        return n;
+
+    }
+
+    /**
      * `true` if this layer has rules that can be computed at runtime
      */
     public static function canRun(layer:LevelLayer):Bool {
@@ -269,6 +301,47 @@ class LevelRuleRunner implements RuleTarget {
         }
         store.writeDisplayOrder(out);
         return out;
+
+    }
+
+    /**
+     * The last computed tiles, as an LDtk project stores them in the `autoLayerTiles` of a
+     * layer and in the same order: each tile is given to `add` with the uid of its rule.
+     */
+    public function eachTileInFileOrder(add:(ruleUid:Int, coordId:Int, tileId:Int, flips:Int, x:Int, y:Int, srcX:Int, srcY:Int, alpha:Float)->Void):Void {
+
+        var records = store.records;
+
+        // Records of each rule, cell after cell
+        var byRule:Array<Array<Int>> = [for (i in 0...rulesEval.length) null];
+        for (cid in 0...store.cellCount) {
+            var i = store.cellHead(cid);
+            while (i >= 0) {
+                var ri = records[i];
+                if (ri >= 0 && ri < byRule.length) {
+                    if (byRule[ri] == null) byRule[ri] = [];
+                    byRule[ri].push(cid);
+                    byRule[ri].push(i);
+                }
+                i = store.recordNext(i);
+            }
+        }
+
+        // Last rule first, as tiles are displayed
+        var ri = byRule.length - 1;
+        while (ri >= 0) {
+            var list = byRule[ri];
+            if (list != null) {
+                var uid = rulesEval[ri].uid;
+                var n = 0;
+                while (n < list.length) {
+                    var i = list[n + 1];
+                    add(uid, list[n], records[i + 1], records[i + 2], records[i + 3], records[i + 4], records[i + 5], records[i + 6], records[i + 7] / 4096);
+                    n += 2;
+                }
+            }
+            ri--;
+        }
 
     }
 
