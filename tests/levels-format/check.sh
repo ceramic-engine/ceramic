@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+#
+# Checks the `.levels` format: an LDtk project converted to a `.levels`
+# file then exported again is the same project (see compare.py for what is
+# left out), and a `.levels` file read back and written again is the same
+# text.
+#
+# Usage: tests/levels-format/check.sh [file.ldtk ...]
+#
+# Without argument: caves.ldtk of tests/levels, and the map of zenith when
+# it is there (../../../zenith/assets/worldMap.ldtk).
+#
+set -u
+cd "$(dirname "$0")"
+mkdir -p out
+
+if [ $# -gt 0 ]; then
+    FILES=("$@")
+else
+    FILES=(../levels/assets/caves.ldtk)
+    [ -f ../../../zenith/assets/worldMap.ldtk ] && FILES+=(../../../zenith/assets/worldMap.ldtk)
+fi
+
+failed=0
+for file in "${FILES[@]}"; do
+    name="$(basename "$file" .ldtk)"
+    result="$(haxe build.hxml --run Convert "$file" "out/$name.levels" "out/$name-back.ldtk" 2>&1 | tail -1)"
+    case "$result" in
+        levels-format:*) ;;
+        *) echo "levels-format: $name: FAILED to convert: ${result:0:300}"; failed=$((failed + 1)); continue ;;
+    esac
+    if ! python3 compare.py "$file" "out/$name-back.ldtk" > "out/$name.log" 2>&1; then
+        head -8 "out/$name.log"
+        failed=$((failed + 1))
+    fi
+    tail -1 "out/$name.log"
+done
+
+if [ "$failed" -gt 0 ]; then
+    echo "levels-format: $failed FAILED"
+    exit 1
+fi
+echo "levels-format: OK"

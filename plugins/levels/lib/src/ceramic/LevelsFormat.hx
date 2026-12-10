@@ -1,0 +1,1680 @@
+package ceramic;
+
+import ceramic.LevelsJson.LevelsJsonObject;
+
+/**
+ * The format of `.levels` files, and its conversion from and to the JSON
+ * of the LDtk editor.
+ *
+ * A `.levels` file holds what someone entered and nothing that can be
+ * computed again: no auto tiles, none of the `__` keys of LDtk, no value
+ * equal to its default. Definitions (layers, tilesets, enums, types of
+ * entity, groups of rules) are named by a generated id that never changes,
+ * with their name beside it, instead of the numbers LDtk takes from a
+ * counter. Levels and entities keep the `iid` LDtk gave them.
+ *
+ * This class is pure: it reads and gives trees (see `LevelsJson`) and never
+ * touches a file. The auto tiles of an exported file are left empty: the
+ * rule engine fills them (see `LevelsExport` in the runtime of the plugin).
+ */
+class LevelsFormat {
+
+    /** The version written in the `levels` key of a file. */
+    public static inline final VERSION = 1;
+
+    /** The version of the JSON of LDtk an export writes. */
+    public static inline final LDTK_VERSION = '1.5.4';
+
+    /** Whether a parsed document is a `.levels` file of this format. */
+    public static function isLevels(doc:Dynamic):Bool {
+
+        return (doc is LevelsJsonObject) && ((doc : LevelsJsonObject).get('levels') is Int);
+
+    }
+
+/// From LDtk
+
+    /**
+     * Converts the JSON of an LDtk project to a `.levels` document.
+     * `newId` gives the id of a definition that has none yet: a random one
+     * when it is not given. `externalLevel` reads the file of a level that
+     * LDtk saved apart (`externalRelPath`, relative to the project).
+     */
+    public static function fromLdtk(ldtk:LevelsJsonObject, ?newId:Void->String, ?externalLevel:(relPath:String)->LevelsJsonObject):LevelsJsonObject {
+
+        return new Importer(newId != null ? newId : randomId, externalLevel).run(ldtk);
+
+    }
+
+/// To LDtk
+
+    /**
+     * Converts a `.levels` document to the JSON of an LDtk project, with
+     * its derived values computed again and its auto tiles left empty.
+     */
+    public static function toLdtk(doc:LevelsJsonObject):LevelsJsonObject {
+
+        return new Exporter().run(doc);
+
+    }
+
+/// One file per level
+
+    /**
+     * Takes the levels marked `external` out of a document: each one is
+     * given apart, under the path of its file (`<folder>/<name>.level`),
+     * and the document keeps a line that names this file. The document
+     * given is not changed.
+     */
+    public static function split(doc:LevelsJsonObject, folder:String):{ main:LevelsJsonObject, levels:Map<String,LevelsJsonObject> } {
+
+        final main:LevelsJsonObject = LevelsJson.copy(doc);
+        final levels = new Map<String,LevelsJsonObject>();
+        for (world in items(main.get('worlds'))) {
+            final list:Array<Dynamic> = world.get('levels');
+            for (i in 0...list.length) {
+                final level:LevelsJsonObject = list[i];
+                if (level.get('external') != true) continue;
+                var path = folder + '/' + level.get('name') + '.level';
+                if (levels.exists(path)) path = folder + '/' + level.get('name') + '-' + level.get('id') + '.level';
+                level.remove('external');
+                levels.set(path, level);
+                final line = new LevelsJsonObject();
+                line.set('id', level.get('id'));
+                line.set('file', path);
+                list[i] = line;
+            }
+        }
+        return { main: layout(main), levels: levels };
+
+    }
+
+    /**
+     * Puts back in a document the levels that are in a file of their own.
+     * `read` gives the parsed file of a path. The document given is changed.
+     */
+    public static function join(doc:LevelsJsonObject, read:(path:String)->LevelsJsonObject):LevelsJsonObject {
+
+        for (world in items(doc.get('worlds'))) {
+            final list:Array<Dynamic> = world.get('levels');
+            for (i in 0...list.length) {
+                final line:LevelsJsonObject = list[i];
+                if (!line.exists('file')) continue;
+                final path:String = line.get('file');
+                final level = read(path);
+                if (level == null) throw 'levels: the file of a level is missing ($path)';
+                if (level.get('id') != line.get('id')) throw 'levels: $path holds level ${level.get('id')}, ${line.get('id')} was expected';
+                // Right after the size, where the key is when the level is written in the document
+                final joined = new LevelsJsonObject();
+                for (key in level.keys) {
+                    if (key == 'fields' || key == 'layers') {
+                        if (!joined.exists('external')) joined.set('external', true);
+                    }
+                    joined.set(key, level.get(key));
+                }
+                if (!joined.exists('external')) joined.set('external', true);
+                list[i] = joined;
+            }
+        }
+        return layout(doc);
+
+    }
+
+/// Layout
+
+    /**
+     * Marks what a `.levels` document writes on a single line: an entity,
+     * a rule, a tile, a value of a grid, a field of a type, a value of an
+     * enum. To call before `LevelsJson.print`.
+     */
+    public static function layout(doc:LevelsJsonObject):LevelsJsonObject {
+
+        inlineItems(doc.get('enums'), 'values');
+        for (tileset in items(doc.get('tilesets'))) {
+            inlineAll(tileset.get('customData'));
+            inlineAll(tileset.get('enumTags'));
+        }
+        inlineItems(doc.get('entities'), 'fields');
+        inlineAll(doc.get('levelFields'));
+        for (layer in items(doc.get('layers'))) {
+            inlineAll(layer.get('intGridValues'));
+            inlineAll(layer.get('intGridValuesGroups'));
+            inlineItems(layer.get('ruleGroups'), 'rules');
+        }
+        for (world in items(doc.get('worlds'))) {
+            for (level in items(world.get('levels'))) {
+                if (level.exists('file')) level.inlined = true;
+                for (layer in items(level.get('layers'))) {
+                    inlineAll(layer.get('tiles'));
+                    inlineAll(layer.get('entities'));
+                }
+            }
+        }
+        return doc;
+
+    }
+
+    /** The same for the document of a level that is in a file of its own. */
+    public static function layoutLevel(level:LevelsJsonObject):LevelsJsonObject {
+
+        for (layer in items(level.get('layers'))) {
+            inlineAll(layer.get('tiles'));
+            inlineAll(layer.get('entities'));
+        }
+        return level;
+
+    }
+
+    static function inlineItems(list:Dynamic, key:String):Void {
+
+        for (item in items(list)) inlineAll(item.get(key));
+
+    }
+
+    static function inlineAll(list:Dynamic):Void {
+
+        for (item in items(list)) item.inlined = true;
+
+    }
+
+/// Helpers shared by the two directions
+
+    /** The objects of a list, or nothing when it is not a list. */
+    public static function items(list:Dynamic):Array<LevelsJsonObject> {
+
+        final result:Array<LevelsJsonObject> = [];
+        if (list is Array) {
+            final array:Array<Dynamic> = list;
+            for (item in array) {
+                if (item is LevelsJsonObject) result.push(item);
+            }
+        }
+        return result;
+
+    }
+
+    static function randomId():String {
+
+        // Same shape as the iid of LDtk
+        final hex = '0123456789abcdef';
+        final out = new StringBuf();
+        for (i in 0...36) {
+            if (i == 8 || i == 13 || i == 18 || i == 23) out.add('-');
+            else out.add(hex.charAt(Std.random(16)));
+        }
+        return out.toString();
+
+    }
+
+}
+
+/**
+ * How an object of LDtk is converted: the order of its keys, the keys that
+ * are left out of a `.levels` file when they have their default value, the
+ * keys the conversion handles itself, the ones that get another name and
+ * the ones that name a definition.
+ */
+private class Kind {
+
+    public var order:Array<String>;
+
+    public var defaults:Map<String,Dynamic> = new Map();
+
+    public var handled:Map<String,Bool> = new Map();
+
+    public var rename:Map<String,String> = new Map();
+
+    public var refs:Map<String,String> = new Map();
+
+    public function new(order:Array<String>) {
+
+        this.order = order;
+
+    }
+
+    public function withDefaults(pairs:Array<Dynamic>):Kind {
+
+        var i = 0;
+        while (i < pairs.length) {
+            defaults.set(pairs[i], pairs[i + 1]);
+            i += 2;
+        }
+        return this;
+
+    }
+
+    public function handles(keys:Array<String>):Kind {
+
+        for (key in keys) handled.set(key, true);
+        return this;
+
+    }
+
+    public function renames(pairs:Array<String>):Kind {
+
+        var i = 0;
+        while (i < pairs.length) {
+            rename.set(pairs[i], pairs[i + 1]);
+            i += 2;
+        }
+        return this;
+
+    }
+
+    public function refers(pairs:Array<String>):Kind {
+
+        var i = 0;
+        while (i < pairs.length) {
+            refs.set(pairs[i], pairs[i + 1]);
+            i += 2;
+        }
+        return this;
+
+    }
+
+    public inline function nameOf(key:String):String {
+
+        final renamed = rename.get(key);
+        return renamed != null ? renamed : key;
+
+    }
+
+}
+
+private class Kinds {
+
+    public static final root = new Kind([
+        '__header__', 'iid', 'jsonVersion', 'appBuildId', 'nextUid', 'identifierStyle', 'toc', 'worldLayout', 'worldGridWidth',
+        'worldGridHeight', 'defaultLevelWidth', 'defaultLevelHeight', 'defaultPivotX', 'defaultPivotY', 'defaultGridSize',
+        'defaultEntityWidth', 'defaultEntityHeight', 'bgColor', 'defaultLevelBgColor', 'minifyJson', 'jsonStyle', 'externalLevels',
+        'exportTiled', 'simplifiedExport', 'imageExportMode', 'exportLevelBg', 'pngFilePattern', 'backupOnSave', 'backupLimit',
+        'backupRelPath', 'levelNamePattern', 'tutorialDesc', 'customCommands', 'flags', 'defs', 'levels', 'worlds', 'dummyWorldIid'
+    ]).handles([
+        '__header__', 'iid', 'jsonVersion', 'nextUid', 'toc', 'worldLayout', 'worldGridWidth', 'worldGridHeight', 'defaultLevelWidth',
+        'defaultLevelHeight', 'externalLevels', 'defs', 'levels', 'worlds', 'dummyWorldIid'
+    ]).withDefaults([
+        'identifierStyle', 'Capitalize', 'defaultPivotX', 0, 'defaultPivotY', 0, 'defaultGridSize', 16,
+        'defaultEntityWidth', 16, 'defaultEntityHeight', 16, 'bgColor', '#40465B', 'defaultLevelBgColor', '#696A79',
+        'minifyJson', false, 'jsonStyle', 'Minified', 'exportTiled', false, 'simplifiedExport', false, 'imageExportMode', 'None',
+        'exportLevelBg', true, 'pngFilePattern', null, 'backupOnSave', false, 'backupLimit', 10, 'backupRelPath', null,
+        'levelNamePattern', 'Level_%idx', 'tutorialDesc', null, 'customCommands', [], 'flags', []
+    ]);
+
+    public static final world = new Kind([
+        'iid', 'identifier', 'defaultLevelWidth', 'defaultLevelHeight', 'worldGridWidth', 'worldGridHeight', 'worldLayout', 'levels'
+    ]).handles(['iid', 'levels']).renames(['identifier', 'name']).withDefaults([
+        'worldLayout', 'Free', 'worldGridWidth', 256, 'worldGridHeight', 256, 'defaultLevelWidth', 256, 'defaultLevelHeight', 256
+    ]);
+
+    public static final tileset = new Kind([
+        '__cWid', '__cHei', 'identifier', 'uid', 'relPath', 'embedAtlas', 'pxWid', 'pxHei', 'tileGridSize', 'spacing', 'padding',
+        'tags', 'tagsSourceEnumUid', 'enumTags', 'customData', 'savedSelections', 'cachedPixelData'
+    ]).handles(['__cWid', '__cHei', 'uid', 'cachedPixelData']).renames(['identifier', 'name']).refers(['tagsSourceEnumUid', 'enum']).withDefaults([
+        'embedAtlas', null, 'spacing', 0, 'padding', 0, 'tags', [], 'tagsSourceEnumUid', null, 'enumTags', [], 'customData', [],
+        'savedSelections', []
+    ]);
+
+    public static final enumDef = new Kind([
+        'identifier', 'uid', 'values', 'iconTilesetUid', 'externalRelPath', 'externalFileChecksum', 'tags'
+    ]).handles(['uid']).renames(['identifier', 'name']).refers(['iconTilesetUid', 'tileset']).withDefaults([
+        'iconTilesetUid', null, 'externalRelPath', null, 'externalFileChecksum', null, 'tags', []
+    ]);
+
+    public static final entityDef = new Kind([
+        'identifier', 'uid', 'tags', 'exportToToc', 'allowOutOfBounds', 'doc', 'width', 'height', 'resizableX', 'resizableY',
+        'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'keepAspectRatio', 'tileOpacity', 'fillOpacity', 'lineOpacity', 'hollow',
+        'color', 'renderMode', 'showName', 'tilesetId', 'tileRenderMode', 'tileRect', 'uiTileRect', 'nineSliceBorders', 'maxCount',
+        'limitScope', 'limitBehavior', 'pivotX', 'pivotY', 'fieldDefs'
+    ]).handles(['uid', 'fieldDefs']).renames(['identifier', 'name']).refers(['tilesetId', 'tileset']).withDefaults([
+        'tags', [], 'exportToToc', false, 'allowOutOfBounds', false, 'doc', null, 'resizableX', false, 'resizableY', false,
+        'minWidth', null, 'maxWidth', null, 'minHeight', null, 'maxHeight', null, 'keepAspectRatio', false, 'tileOpacity', 1,
+        'fillOpacity', 0.08, 'lineOpacity', 0, 'hollow', false, 'renderMode', 'Rectangle', 'showName', true, 'tilesetId', null,
+        'tileRenderMode', 'FitInside', 'tileRect', null, 'uiTileRect', null, 'nineSliceBorders', [], 'maxCount', 0,
+        'limitScope', 'PerLevel', 'limitBehavior', 'MoveLastOne', 'pivotX', 0, 'pivotY', 0
+    ]);
+
+    public static final fieldDef = new Kind([
+        'identifier', 'doc', '__type', 'uid', 'type', 'isArray', 'canBeNull', 'arrayMinLength', 'arrayMaxLength', 'editorDisplayMode',
+        'editorDisplayScale', 'editorDisplayPos', 'editorLinkStyle', 'editorDisplayColor', 'editorAlwaysShow', 'editorShowInWorld',
+        'editorCutLongValues', 'editorTextSuffix', 'editorTextPrefix', 'useForSmartColor', 'exportToToc', 'searchable', 'min', 'max',
+        'regex', 'acceptFileTypes', 'defaultOverride', 'textLanguageMode', 'symmetricalRef', 'autoChainRef', 'allowOutOfLevelRef',
+        'allowedRefs', 'allowedRefsEntityUid', 'allowedRefTags', 'tilesetUid'
+    ]).handles(['__type', 'uid', 'type']).renames(['identifier', 'name']).refers(['allowedRefsEntityUid', 'entity', 'tilesetUid', 'tileset']).withDefaults([
+        'doc', null, 'isArray', false, 'canBeNull', false, 'arrayMinLength', null, 'arrayMaxLength', null,
+        'editorDisplayMode', 'ValueOnly', 'editorDisplayScale', 1, 'editorDisplayPos', 'Above', 'editorLinkStyle', 'StraightArrow',
+        'editorDisplayColor', null, 'editorAlwaysShow', false, 'editorShowInWorld', true, 'editorCutLongValues', true,
+        'editorTextSuffix', null, 'editorTextPrefix', null, 'useForSmartColor', false, 'exportToToc', false, 'searchable', false,
+        'min', null, 'max', null, 'regex', null, 'acceptFileTypes', null, 'defaultOverride', null, 'textLanguageMode', null,
+        'symmetricalRef', false, 'autoChainRef', true, 'allowOutOfLevelRef', true, 'allowedRefs', 'OnlySame',
+        'allowedRefsEntityUid', null, 'allowedRefTags', [], 'tilesetUid', null
+    ]);
+
+    public static final layerDef = new Kind([
+        '__type', 'identifier', 'type', 'uid', 'doc', 'uiColor', 'gridSize', 'guideGridWid', 'guideGridHei', 'guideColor',
+        'guideOpacity', 'displayOpacity', 'inactiveOpacity', 'hideInList', 'hideFieldsWhenInactive', 'canSelectWhenInactive',
+        'renderInWorldView', 'pxOffsetX', 'pxOffsetY', 'parallaxFactorX', 'parallaxFactorY', 'parallaxScaling', 'requiredTags',
+        'excludedTags', 'autoTilesKilledByOtherLayerUid', 'uiFilterTags', 'useAsyncRender', 'intGridValues', 'intGridValuesGroups',
+        'autoRuleGroups', 'autoSourceLayerDefUid', 'tilesetDefUid', 'tilePivotX', 'tilePivotY', 'biomeFieldUid',
+        'intGridSourceLayerDefUid'
+    ]).handles(['__type', 'uid', 'autoRuleGroups', 'biomeFieldUid', 'intGridSourceLayerDefUid']).renames(['identifier', 'name']).refers([
+        'autoTilesKilledByOtherLayerUid', 'layer', 'autoSourceLayerDefUid', 'layer', 'tilesetDefUid', 'tileset'
+    ]).withDefaults([
+        'doc', null, 'uiColor', null, 'guideGridWid', 0, 'guideGridHei', 0, 'guideColor', null, 'guideOpacity', 0.33,
+        'displayOpacity', 1, 'inactiveOpacity', 1, 'hideInList', false, 'hideFieldsWhenInactive', false,
+        'canSelectWhenInactive', true, 'renderInWorldView', true, 'pxOffsetX', 0, 'pxOffsetY', 0, 'parallaxFactorX', 0,
+        'parallaxFactorY', 0, 'parallaxScaling', true, 'requiredTags', [], 'excludedTags', [],
+        'autoTilesKilledByOtherLayerUid', null, 'uiFilterTags', [], 'useAsyncRender', false, 'intGridValues', [],
+        'intGridValuesGroups', [], 'autoSourceLayerDefUid', null, 'tilesetDefUid', null, 'tilePivotX', 0, 'tilePivotY', 0
+    ]);
+
+    public static final ruleGroup = new Kind([
+        'uid', 'name', 'color', 'icon', 'active', 'isOptional', 'rules', 'usesWizard', 'requiredBiomeValues', 'biomeRequirementMode'
+    ]).handles(['uid', 'rules']).withDefaults([
+        'color', null, 'icon', null, 'active', true, 'isOptional', false, 'usesWizard', false, 'requiredBiomeValues', [],
+        'biomeRequirementMode', 0
+    ]);
+
+    public static final rule = new Kind([
+        'uid', 'active', 'size', 'tileRectsIds', 'alpha', 'chance', 'breakOnMatch', 'pattern', 'patternAlt', 'flipX', 'flipY',
+        'tileRandomFlipX', 'tileRandomFlipY', 'xModulo', 'yModulo', 'xOffset', 'yOffset', 'tileXOffset', 'tileYOffset',
+        'tileRandomXMin', 'tileRandomXMax', 'tileRandomYMin', 'tileRandomYMax', 'checker', 'tileMode', 'pivotX', 'pivotY',
+        'outOfBoundsValue', 'invalidated', 'perlinActive', 'perlinSeed', 'perlinScale', 'perlinOctaves'
+    ]).handles(['uid']).withDefaults([
+        'active', true, 'alpha', 1, 'chance', 1, 'breakOnMatch', true, 'patternAlt', null, 'flipX', false, 'flipY', false,
+        'tileRandomFlipX', false, 'tileRandomFlipY', false, 'xModulo', 1, 'yModulo', 1, 'xOffset', 0, 'yOffset', 0,
+        'tileXOffset', 0, 'tileYOffset', 0, 'tileRandomXMin', 0, 'tileRandomXMax', 0, 'tileRandomYMin', 0, 'tileRandomYMax', 0,
+        'checker', 'None', 'tileMode', 'Single', 'pivotX', 0, 'pivotY', 0, 'outOfBoundsValue', null, 'invalidated', false,
+        'perlinActive', false, 'perlinScale', 0.2, 'perlinOctaves', 2
+    ]);
+
+    public static final level = new Kind([
+        'identifier', 'iid', 'uid', 'worldX', 'worldY', 'worldDepth', 'seed', 'pxWid', 'pxHei', '__bgColor', 'bgColor',
+        'useAutoIdentifier', 'bgRelPath', 'bgPos', 'bgPivotX', 'bgPivotY', '__smartColor', '__bgPos', 'externalRelPath',
+        'fieldInstances', 'layerInstances', '__neighbours'
+    ]).handles([
+        'iid', 'uid', '__bgColor', '__smartColor', '__bgPos', 'externalRelPath', 'fieldInstances', 'layerInstances', '__neighbours'
+    ]).renames([
+        'identifier', 'name', 'worldX', 'x', 'worldY', 'y', 'worldDepth', 'depth', 'pxWid', 'width', 'pxHei', 'height'
+    ]).withDefaults([
+        'worldDepth', 0, 'seed', null, 'bgColor', null, 'useAutoIdentifier', false, 'bgRelPath', null, 'bgPos', null,
+        'bgPivotX', 0.5, 'bgPivotY', 0.5
+    ]);
+
+    public static final layer = new Kind([
+        '__identifier', '__type', '__cWid', '__cHei', '__gridSize', '__opacity', '__pxTotalOffsetX', '__pxTotalOffsetY',
+        '__tilesetDefUid', '__tilesetRelPath', 'iid', 'levelId', 'layerDefUid', 'pxOffsetX', 'pxOffsetY', 'visible',
+        'optionalRules', 'intGridCsv', 'autoLayerTiles', 'seed', 'overrideTilesetUid', 'gridTiles', 'entityInstances'
+    ]).handles([
+        '__identifier', '__type', '__cWid', '__cHei', '__gridSize', '__opacity', '__pxTotalOffsetX', '__pxTotalOffsetY',
+        '__tilesetDefUid', '__tilesetRelPath', 'iid', 'levelId', 'layerDefUid', 'optionalRules', 'intGridCsv', 'autoLayerTiles',
+        'gridTiles', 'entityInstances'
+    ]).refers(['overrideTilesetUid', 'tileset']).withDefaults([
+        'pxOffsetX', 0, 'pxOffsetY', 0, 'visible', true, 'overrideTilesetUid', null
+    ]);
+
+}
+
+private class Conversion {
+
+    function fail(message:String):Dynamic {
+
+        throw 'levels: $message';
+
+    }
+
+    inline function object(value:Dynamic):LevelsJsonObject {
+
+        return (value is LevelsJsonObject) ? (value : LevelsJsonObject) : null;
+
+    }
+
+    inline function list(value:Dynamic):Array<Dynamic> {
+
+        return (value is Array) ? (value : Array<Dynamic>) : [];
+
+    }
+
+    function sortedExtraKeys(source:LevelsJsonObject, known:Array<String>):Array<String> {
+
+        final extra = [for (key in source.keys) if (known.indexOf(key) == -1) key];
+        extra.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
+        return extra;
+
+    }
+
+    /** `"#RRGGBB"` as a number, or null. */
+    function colorToInt(color:Dynamic):Null<Int> {
+
+        if (color is Int) return color;
+        if (!(color is String)) return null;
+        var text:String = color;
+        if (StringTools.startsWith(text, '#')) text = text.substr(1);
+        return Std.parseInt('0x' + text);
+
+    }
+
+    function intToColor(color:Int):String {
+
+        return '#' + StringTools.hex(color & 0xFFFFFF, 6);
+
+    }
+
+    /** A color made brighter, the way LDtk does it. */
+    function toWhite(color:Int, ratio:Float):Int {
+
+        final r = (color >> 16) & 0xFF;
+        final g = (color >> 8) & 0xFF;
+        final b = color & 0xFF;
+        return (Math.round(r + (255 - r) * ratio) << 16) | (Math.round(g + (255 - g) * ratio) << 8) | Math.round(b + (255 - b) * ratio);
+
+    }
+
+    /** A text as LDtk keeps it in the values of its editor. */
+    function escape(text:String):String {
+
+        return StringTools.replace(StringTools.replace(text, '\\', '\\\\'), '\n', '\\n');
+
+    }
+
+    function unescape(text:String):String {
+
+        final out = new StringBuf();
+        var i = 0;
+        while (i < text.length) {
+            final char = text.charAt(i);
+            if (char == '\\' && i + 1 < text.length) {
+                final next = text.charAt(i + 1);
+                if (next == '\\') {
+                    out.add('\\');
+                    i += 2;
+                    continue;
+                }
+                if (next == 'n') {
+                    out.add('\n');
+                    i += 2;
+                    continue;
+                }
+            }
+            out.add(char);
+            i++;
+        }
+        return out.toString();
+
+    }
+
+    /** A float with three decimals at most, as LDtk writes them. */
+    function float3(value:Float):Float {
+
+        return Math.round(value * 1000) / 1000;
+
+    }
+
+    function ceilDiv(size:Int, cell:Int):Int {
+
+        return cell > 0 ? Math.ceil(size / cell) : 0;
+
+    }
+
+}
+
+private class Importer extends Conversion {
+
+    final newId:Void->String;
+
+    /** The id of each definition, by its number in the LDtk file. */
+    final ids:Map<String,Map<Int,String>> = [
+        'tileset' => new Map(), 'enum' => new Map(), 'entity' => new Map(), 'layer' => new Map(), 'group' => new Map()
+    ];
+
+    /** The definition of each field of LDtk, by its number. */
+    final fieldDefs:Map<Int,LevelsJsonObject> = new Map();
+
+    final layerDefs:Map<Int,LevelsJsonObject> = new Map();
+
+    final entityDefs:Map<Int,LevelsJsonObject> = new Map();
+
+    final externalLevel:(relPath:String)->LevelsJsonObject;
+
+    public function new(newId:Void->String, externalLevel:(relPath:String)->LevelsJsonObject) {
+
+        this.newId = newId;
+        this.externalLevel = externalLevel;
+
+    }
+
+    public function run(ldtk:LevelsJsonObject):LevelsJsonObject {
+
+        final defs = object(ldtk.get('defs'));
+        if (defs == null) fail('this is not the JSON of an LDtk project (no "defs")');
+
+        // Ids first: definitions name each other in any order
+        for (item in LevelsFormat.items(defs.get('tilesets'))) ids.get('tileset').set(item.get('uid'), newId());
+        for (item in LevelsFormat.items(defs.get('enums'))) ids.get('enum').set(item.get('uid'), newId());
+        for (item in LevelsFormat.items(defs.get('externalEnums'))) ids.get('enum').set(item.get('uid'), newId());
+        for (item in LevelsFormat.items(defs.get('entities'))) {
+            ids.get('entity').set(item.get('uid'), newId());
+            entityDefs.set(item.get('uid'), item);
+            for (field in LevelsFormat.items(item.get('fieldDefs'))) fieldDefs.set(field.get('uid'), field);
+        }
+        for (item in LevelsFormat.items(defs.get('layers'))) {
+            ids.get('layer').set(item.get('uid'), newId());
+            layerDefs.set(item.get('uid'), item);
+            for (group in LevelsFormat.items(item.get('autoRuleGroups'))) ids.get('group').set(group.get('uid'), newId());
+        }
+        for (field in LevelsFormat.items(defs.get('levelFields'))) fieldDefs.set(field.get('uid'), field);
+
+        final doc = new LevelsJsonObject();
+        doc.set('levels', LevelsFormat.VERSION);
+        doc.set('id', ldtk.get('iid'));
+
+        final settings = new LevelsJsonObject();
+        copyIn(ldtk, Kinds.root, settings);
+        if (settings.keys.length > 0) doc.set('settings', settings);
+        final external = ldtk.get('externalLevels') == true;
+        if (external) doc.set('externalLevels', true);
+
+        doc.set('tilesets', [for (item in LevelsFormat.items(defs.get('tilesets'))) definition(item, Kinds.tileset, 'tileset')]);
+        final enums = LevelsFormat.items(defs.get('enums')).concat(LevelsFormat.items(defs.get('externalEnums')));
+        doc.set('enums', [for (item in enums) definition(item, Kinds.enumDef, 'enum')]);
+        doc.set('entities', [for (item in LevelsFormat.items(defs.get('entities'))) entityDef(item)]);
+        doc.set('layers', [for (item in LevelsFormat.items(defs.get('layers'))) layerDef(item)]);
+        doc.set('levelFields', [for (item in LevelsFormat.items(defs.get('levelFields'))) fieldDef(item)]);
+
+        final worlds:Array<Dynamic> = [];
+        final ldtkWorlds = LevelsFormat.items(ldtk.get('worlds'));
+        if (ldtkWorlds.length > 0) {
+            for (item in ldtkWorlds) worlds.push(world(item, item.get('iid'), external));
+            if (ldtk.get('dummyWorldIid') != null) doc.set('dummyWorldId', ldtk.get('dummyWorldIid'));
+        }
+        else {
+            // A file with a single world keeps its settings at the root
+            final single = new LevelsJsonObject();
+            single.set('identifier', 'World');
+            for (key in ['defaultLevelWidth', 'defaultLevelHeight', 'worldGridWidth', 'worldGridHeight', 'worldLayout']) {
+                if (ldtk.exists(key)) single.set(key, ldtk.get(key));
+            }
+            single.set('levels', ldtk.get('levels'));
+            worlds.push(world(single, ldtk.get('dummyWorldIid'), external));
+        }
+        doc.set('worlds', worlds);
+
+        return LevelsFormat.layout(doc);
+
+    }
+
+    /** Copies the keys of an LDtk object that are plain values, without the ones equal to their default. */
+    function copyIn(source:LevelsJsonObject, kind:Kind, out:LevelsJsonObject):Void {
+
+        final keys = kind.order.concat(sortedExtraKeys(source, kind.order));
+        for (key in keys) {
+            if (kind.handled.exists(key) || !source.exists(key)) continue;
+            var value:Dynamic = source.get(key);
+            final ref = kind.refs.get(key);
+            if (ref != null) value = idOf(ref, value);
+            else value = refsIn(LevelsJson.copy(value));
+            if (kind.defaults.exists(key) && LevelsJson.equal(value, kind.defaults.get(key))) continue;
+            out.set(kind.nameOf(key), value);
+        }
+
+    }
+
+    function idOf(kind:String, uid:Dynamic):Dynamic {
+
+        if (uid == null) return null;
+        final id = ids.get(kind).get(uid);
+        if (id == null) fail('nothing has the number $uid among the definitions ($kind)');
+        return id;
+
+    }
+
+    /** In a copied value, the tileset a rectangle of tiles names becomes its id. */
+    function refsIn(value:Dynamic):Dynamic {
+
+        if (value is LevelsJsonObject) {
+            final item:LevelsJsonObject = value;
+            for (key in item.keys) {
+                if (key == 'tilesetUid' && (item.get(key) is Int)) item.set(key, idOf('tileset', item.get(key)));
+                else refsIn(item.get(key));
+            }
+        }
+        else if (value is Array) {
+            final array:Array<Dynamic> = value;
+            for (item in array) refsIn(item);
+        }
+        return value;
+
+    }
+
+    function definition(item:LevelsJsonObject, kind:Kind, idKind:String):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('id', ids.get(idKind).get(item.get('uid')));
+        copyIn(item, kind, out);
+        return out;
+
+    }
+
+    function entityDef(item:LevelsJsonObject):LevelsJsonObject {
+
+        final out = definition(item, Kinds.entityDef, 'entity');
+        out.set('fields', [for (field in LevelsFormat.items(item.get('fieldDefs'))) fieldDef(field)]);
+        return out;
+
+    }
+
+    function fieldDef(item:LevelsJsonObject):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('name', item.get('identifier'));
+        // "F_Enum(12)" names its enum by number
+        final type:String = item.get('type');
+        if (StringTools.startsWith(type, 'F_Enum(')) {
+            out.set('type', 'F_Enum');
+            out.set('enum', idOf('enum', Std.parseInt(type.substring(7, type.length - 1))));
+        }
+        else out.set('type', type);
+        copyIn(item, Kinds.fieldDef, out);
+        return out;
+
+    }
+
+    function layerDef(item:LevelsJsonObject):LevelsJsonObject {
+
+        final out = definition(item, Kinds.layerDef, 'layer');
+        if (item.get('biomeFieldUid') != null) {
+            final field = fieldDefs.get(item.get('biomeFieldUid'));
+            if (field != null) out.set('biomeField', field.get('identifier'));
+        }
+        if (item.get('intGridSourceLayerDefUid') != null) out.set('intGridSourceLayerDefUid', idOf('layer', item.get('intGridSourceLayerDefUid')));
+        final groups:Array<Dynamic> = [];
+        for (group in LevelsFormat.items(item.get('autoRuleGroups'))) {
+            final outGroup = new LevelsJsonObject();
+            outGroup.set('id', ids.get('group').get(group.get('uid')));
+            copyIn(group, Kinds.ruleGroup, outGroup);
+            final rules:Array<Dynamic> = [];
+            for (rule in LevelsFormat.items(group.get('rules'))) {
+                final outRule = new LevelsJsonObject();
+                copyIn(rule, Kinds.rule, outRule);
+                rules.push(outRule);
+            }
+            outGroup.set('rules', rules);
+            groups.push(outGroup);
+        }
+        if (groups.length > 0) out.set('ruleGroups', groups);
+        return out;
+
+    }
+
+    function world(item:LevelsJsonObject, id:String, external:Bool):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('id', id);
+        copyIn(item, Kinds.world, out);
+        out.set('levels', [for (level in LevelsFormat.items(item.get('levels'))) this.level(level, external)]);
+        return out;
+
+    }
+
+    function level(item:LevelsJsonObject, external:Bool):LevelsJsonObject {
+
+        if (item.get('layerInstances') == null) {
+            // LDtk saved this level in a file of its own
+            final relPath:String = item.get('externalRelPath');
+            final loaded = relPath != null && externalLevel != null ? externalLevel(relPath) : null;
+            if (loaded == null || loaded.get('layerInstances') == null) fail('level ${item.get('identifier')} is in a file of its own that was not given ($relPath)');
+            item = loaded;
+        }
+
+        final out = new LevelsJsonObject();
+        out.set('id', item.get('iid'));
+        copyIn(item, Kinds.level, out);
+        if (external) out.set('external', true);
+        final fields = fieldValues(item.get('fieldInstances'));
+        if (fields.keys.length > 0) out.set('fields', fields);
+
+        final layers:Array<Dynamic> = [];
+        for (layer in LevelsFormat.items(item.get('layerInstances'))) layers.push(this.layer(layer, item));
+        out.set('layers', layers);
+        return out;
+
+    }
+
+    function layer(item:LevelsJsonObject, level:LevelsJsonObject):LevelsJsonObject {
+
+        final def = layerDefs.get(item.get('layerDefUid'));
+        if (def == null) fail('a layer of level ${level.get('identifier')} has no definition');
+
+        final out = new LevelsJsonObject();
+        out.set('layer', idOf('layer', item.get('layerDefUid')));
+        out.set('id', item.get('iid'));
+        out.set('seed', item.get('seed'));
+        copyIn(item, Kinds.layer, out);
+        out.remove('seed');
+        out.set('seed', item.get('seed'));
+
+        final optional = list(item.get('optionalRules'));
+        if (optional.length > 0) out.set('optionalRules', [for (uid in optional) idOf('group', uid)]);
+
+        // The grid, one row of cells per line
+        final cells = list(item.get('intGridCsv'));
+        if (def.get('type') == 'IntGrid' && cells.length > 0) {
+            final gridSize:Int = def.get('gridSize');
+            final cols = ceilDiv(level.get('pxWid'), gridSize);
+            final rows = ceilDiv(level.get('pxHei'), gridSize);
+            if (cells.length != cols * rows) fail('the grid of a layer of level ${level.get('identifier')} has ${cells.length} cells, ${cols * rows} were expected');
+            final outRows:Array<Dynamic> = [];
+            for (y in 0...rows) outRows.push(cells.slice(y * cols, (y + 1) * cols));
+            out.set('cells', outRows);
+        }
+
+        // Placed tiles: the cell, the tile and how it is flipped
+        final tiles = LevelsFormat.items(item.get('gridTiles'));
+        if (tiles.length > 0) {
+            final gridSize:Int = def.get('gridSize');
+            final outTiles:Array<Dynamic> = [];
+            for (tile in tiles) {
+                final px:Array<Dynamic> = tile.get('px');
+                final outTile = new LevelsJsonObject();
+                outTile.set('x', Std.int(px[0] / gridSize));
+                outTile.set('y', Std.int(px[1] / gridSize));
+                outTile.set('t', tile.get('t'));
+                if (tile.get('f') != 0) outTile.set('f', tile.get('f'));
+                outTiles.push(outTile);
+            }
+            sortTiles(outTiles);
+            out.set('tiles', outTiles);
+        }
+
+        final entities = LevelsFormat.items(item.get('entityInstances'));
+        if (entities.length > 0) out.set('entities', [for (entity in entities) this.entity(entity)]);
+        return out;
+
+    }
+
+    /** By row then by column. Tiles of a same cell keep their order: they are stacked. */
+    function sortTiles(tiles:Array<Dynamic>):Void {
+
+        final indexed = [for (i in 0...tiles.length) { index: i, tile: (tiles[i] : LevelsJsonObject) }];
+        indexed.sort((a, b) -> {
+            final ay:Int = a.tile.get('y');
+            final by:Int = b.tile.get('y');
+            if (ay != by) return ay - by;
+            final ax:Int = a.tile.get('x');
+            final bx:Int = b.tile.get('x');
+            if (ax != bx) return ax - bx;
+            return a.index - b.index;
+        });
+        for (i in 0...indexed.length) tiles[i] = indexed[i].tile;
+
+    }
+
+    function entity(item:LevelsJsonObject):LevelsJsonObject {
+
+        final def = entityDefs.get(item.get('defUid'));
+        if (def == null) fail('entity ${item.get('iid')} has no definition');
+
+        final out = new LevelsJsonObject();
+        out.set('id', item.get('iid'));
+        out.set('type', idOf('entity', item.get('defUid')));
+        final px:Array<Dynamic> = item.get('px');
+        out.set('x', px[0]);
+        out.set('y', px[1]);
+        if (item.get('width') != def.get('width')) out.set('width', item.get('width'));
+        if (item.get('height') != def.get('height')) out.set('height', item.get('height'));
+        final fields = fieldValues(item.get('fieldInstances'));
+        if (fields.keys.length > 0) out.set('fields', fields);
+        for (key in sortedExtraKeys(item, ['__identifier', '__grid', '__pivot', '__tags', '__tile', '__smartColor', 'iid', 'width', 'height', 'defUid', 'px', 'fieldInstances', '__worldX', '__worldY'])) {
+            out.set(key, refsIn(LevelsJson.copy(item.get(key))));
+        }
+        return out;
+
+    }
+
+    /**
+     * The values someone entered, by name of field. A field left at its
+     * default is not there.
+     */
+    function fieldValues(instances:Dynamic):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        for (instance in LevelsFormat.items(instances)) {
+            final def = fieldDefs.get(instance.get('defUid'));
+            if (def == null) continue;
+            final type:String = def.get('type');
+            final values = [for (entry in list(instance.get('realEditorValues'))) entered(entry, type)];
+            if (def.get('isArray') == true) {
+                if (values.length > 0) out.set(def.get('identifier'), values);
+            }
+            else if (values.length > 0 && values[0] != null) {
+                out.set(def.get('identifier'), values[0]);
+            }
+        }
+        return out;
+
+    }
+
+    function entered(entry:Dynamic, type:String):Dynamic {
+
+        final item = object(entry);
+        if (item == null) return null;
+        final params = list(item.get('params'));
+        if (params.length == 0) return null;
+        final value:Dynamic = params[0];
+        if (type == 'F_Color' && (value is Int)) return intToColor(value);
+        // LDtk keeps the line breaks of a text escaped: the file holds the text itself
+        if ((type == 'F_String' || type == 'F_Text' || type == 'F_Path') && (value is String)) return unescape(value);
+        return value;
+
+    }
+
+}
+
+private class Exporter extends Conversion {
+
+    var nextUid = 1;
+
+    /** The number given to each definition, by its id. */
+    final uids:Map<String,Map<String,Int>> = [
+        'tileset' => new Map(), 'enum' => new Map(), 'entity' => new Map(), 'layer' => new Map(), 'group' => new Map()
+    ];
+
+    final tilesets:Map<String,LevelsJsonObject> = new Map();
+
+    final enums:Map<String,LevelsJsonObject> = new Map();
+
+    final entityDefs:Map<String,LevelsJsonObject> = new Map();
+
+    final layerDefs:Map<String,LevelsJsonObject> = new Map();
+
+    /** The number given to each field of a type of entity (`entity id/name`) and of the levels (`/name`). */
+    final fieldUids:Map<String,Int> = new Map();
+
+    /** Where each entity is: what a reference to it holds. */
+    final entityPlaces:Map<String,LevelsJsonObject> = new Map();
+
+    var doc:LevelsJsonObject;
+
+    var flags:Array<Dynamic> = [];
+
+    var defaultLevelBgColor = '#696A79';
+
+    public function new() {}
+
+    public function run(doc:LevelsJsonObject):LevelsJsonObject {
+
+        this.doc = doc;
+        if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
+        final version:Int = doc.get('levels');
+        if (version > LevelsFormat.VERSION) fail('this file has version $version, this version of the plugin reads up to ${LevelsFormat.VERSION}');
+
+        var settings = object(doc.get('settings'));
+        if (settings == null) settings = new LevelsJsonObject();
+        flags = settings.exists('flags') ? list(settings.get('flags')) : [];
+        if (settings.exists('defaultLevelBgColor')) defaultLevelBgColor = settings.get('defaultLevelBgColor');
+
+        // Numbers first: definitions name each other in any order
+        for (item in LevelsFormat.items(doc.get('tilesets'))) number('tileset', item, tilesets);
+        for (item in LevelsFormat.items(doc.get('enums'))) number('enum', item, enums);
+        for (item in LevelsFormat.items(doc.get('entities'))) {
+            number('entity', item, entityDefs);
+            for (field in LevelsFormat.items(item.get('fields'))) fieldUids.set(item.get('id') + '/' + field.get('name'), nextUid++);
+        }
+        for (item in LevelsFormat.items(doc.get('layers'))) {
+            number('layer', item, layerDefs);
+            for (group in LevelsFormat.items(item.get('ruleGroups'))) uids.get('group').set(group.get('id'), nextUid++);
+        }
+        for (field in LevelsFormat.items(doc.get('levelFields'))) fieldUids.set('/' + field.get('name'), nextUid++);
+
+        final worlds = LevelsFormat.items(doc.get('worlds'));
+        for (world in worlds) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                if (level.exists('file')) fail('level ${level.get('id')} is in a file of its own: give the document with its levels read');
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    for (entity in LevelsFormat.items(layer.get('entities'))) {
+                        final place = new LevelsJsonObject();
+                        place.set('entityIid', entity.get('id'));
+                        place.set('layerIid', layer.get('id'));
+                        place.set('levelIid', level.get('id'));
+                        place.set('worldIid', world.get('id'));
+                        entityPlaces.set(entity.get('id'), place);
+                    }
+                }
+            }
+        }
+
+        final out = new LevelsJsonObject();
+        final values = new LevelsJsonObject();
+        copyOut(settings, Kinds.root, values);
+        final multiWorlds = flags.indexOf('MultiWorlds') != -1 || worlds.length != 1;
+
+        final header = new LevelsJsonObject();
+        header.set('fileType', 'LDtk Project JSON');
+        header.set('app', 'LDtk');
+        header.set('doc', 'https://ldtk.io/json');
+        header.set('schema', 'https://ldtk.io/files/JSON_SCHEMA.json');
+        header.set('appAuthor', "Sebastien 'deepnight' Benard");
+        header.set('appVersion', LevelsFormat.LDTK_VERSION);
+        header.set('url', 'https://ldtk.io');
+        values.set('__header__', header);
+        values.set('iid', doc.get('id'));
+        values.set('jsonVersion', LevelsFormat.LDTK_VERSION);
+        values.set('externalLevels', false);
+
+        final defs = new LevelsJsonObject();
+        defs.set('layers', [for (item in LevelsFormat.items(doc.get('layers'))) layerDef(item)]);
+        defs.set('entities', [for (item in LevelsFormat.items(doc.get('entities'))) entityDef(item)]);
+        defs.set('tilesets', [for (item in LevelsFormat.items(doc.get('tilesets'))) tileset(item)]);
+        final ownEnums:Array<Dynamic> = [];
+        final externalEnums:Array<Dynamic> = [];
+        for (item in LevelsFormat.items(doc.get('enums'))) {
+            (item.get('externalRelPath') != null ? externalEnums : ownEnums).push(definition(item, Kinds.enumDef, 'enum'));
+        }
+        defs.set('enums', ownEnums);
+        defs.set('externalEnums', externalEnums);
+        defs.set('levelFields', [for (item in LevelsFormat.items(doc.get('levelFields'))) fieldDef(item, '')]);
+        values.set('defs', defs);
+
+        final outWorlds:Array<LevelsJsonObject> = [for (item in worlds) world(item)];
+        if (multiWorlds) {
+            for (key in ['worldLayout', 'worldGridWidth', 'worldGridHeight', 'defaultLevelWidth', 'defaultLevelHeight']) values.set(key, null);
+            values.set('levels', []);
+            values.set('worlds', outWorlds);
+            values.set('dummyWorldIid', doc.exists('dummyWorldId') ? doc.get('dummyWorldId') : doc.get('id'));
+        }
+        else {
+            final single = outWorlds[0];
+            for (key in ['worldLayout', 'worldGridWidth', 'worldGridHeight', 'defaultLevelWidth', 'defaultLevelHeight']) values.set(key, single.get(key));
+            values.set('levels', single.get('levels'));
+            values.set('worlds', []);
+            values.set('dummyWorldIid', single.get('iid'));
+        }
+        values.set('toc', tableOfContent(worlds));
+        values.set('nextUid', nextUid);
+
+        ordered(values, Kinds.root, out);
+        return out;
+
+    }
+
+    function number(kind:String, item:LevelsJsonObject, into:Map<String,LevelsJsonObject>):Void {
+
+        final id:String = item.get('id');
+        if (id == null) fail('a definition has no id ($kind ${item.get('name')})');
+        if (uids.get(kind).exists(id)) fail('two definitions have the id $id ($kind)');
+        uids.get(kind).set(id, nextUid++);
+        into.set(id, item);
+
+    }
+
+    function hasFlag(flag:String):Bool {
+
+        return flags.indexOf(flag) != -1;
+
+    }
+
+    /** The keys of `values` in the order LDtk writes them, then the ones it does not know. */
+    function ordered(values:LevelsJsonObject, kind:Kind, out:LevelsJsonObject):LevelsJsonObject {
+
+        for (key in kind.order) {
+            if (values.exists(key)) out.set(key, values.get(key));
+        }
+        for (key in sortedExtraKeys(values, kind.order)) out.set(key, values.get(key));
+        return out;
+
+    }
+
+    /** Gives back the plain keys of an LDtk object, with the defaults a `.levels` file leaves out. */
+    function copyOut(source:LevelsJsonObject, kind:Kind, out:LevelsJsonObject):Void {
+
+        final known:Array<String> = [];
+        for (key in kind.order) {
+            if (kind.handled.exists(key)) continue;
+            final name = kind.nameOf(key);
+            known.push(name);
+            var value:Dynamic;
+            if (source.exists(name)) {
+                value = source.get(name);
+                final ref = kind.refs.get(key);
+                if (ref != null) value = uidOf(ref, value);
+                else value = refsOut(LevelsJson.copy(value));
+            }
+            else if (kind.defaults.exists(key)) value = LevelsJson.copy(kind.defaults.get(key));
+            else continue;
+            out.set(key, value);
+        }
+
+    }
+
+    /** The keys of a `.levels` object the conversion does not know: kept as they are. */
+    function copyUnknown(source:LevelsJsonObject, kind:Kind, own:Array<String>, out:LevelsJsonObject):Void {
+
+        final known = own.copy();
+        for (key in kind.order) known.push(kind.nameOf(key));
+        for (key in sortedExtraKeys(source, known)) out.set(key, refsOut(LevelsJson.copy(source.get(key))));
+
+    }
+
+    function uidOf(kind:String, id:Dynamic):Dynamic {
+
+        if (id == null) return null;
+        final uid = uids.get(kind).get(id);
+        if (uid == null) fail('nothing has the id $id among the definitions ($kind)');
+        return uid;
+
+    }
+
+    function refsOut(value:Dynamic):Dynamic {
+
+        if (value is LevelsJsonObject) {
+            final item:LevelsJsonObject = value;
+            for (key in item.keys) {
+                if (key == 'tilesetUid' && (item.get(key) is String)) item.set(key, uidOf('tileset', item.get(key)));
+                else refsOut(item.get(key));
+            }
+        }
+        else if (value is Array) {
+            final array:Array<Dynamic> = value;
+            for (item in array) refsOut(item);
+        }
+        return value;
+
+    }
+
+    function definition(item:LevelsJsonObject, kind:Kind, idKind:String):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, kind, values);
+        values.set('uid', uids.get(idKind).get(item.get('id')));
+        copyUnknown(item, kind, ['id'], values);
+        return ordered(values, kind, new LevelsJsonObject());
+
+    }
+
+    function tileset(item:LevelsJsonObject):LevelsJsonObject {
+
+        final out = definition(item, Kinds.tileset, 'tileset');
+        final values = new LevelsJsonObject();
+        for (key in out.keys) values.set(key, out.get(key));
+        values.set('__cWid', tilesetCols(item));
+        values.set('__cHei', tilesetRows(item));
+        values.set('cachedPixelData', null);
+        return ordered(values, Kinds.tileset, new LevelsJsonObject());
+
+    }
+
+    function tilesetCols(tileset:LevelsJsonObject):Int {
+
+        // No image, no tile
+        if (tileset.get('relPath') == null && tileset.get('embedAtlas') == null) return 0;
+        final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
+        final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
+        return ceilDiv((tileset.get('pxWid') : Int) - padding * 2, (tileset.get('tileGridSize') : Int) + spacing);
+
+    }
+
+    function tilesetRows(tileset:LevelsJsonObject):Int {
+
+        if (tileset.get('relPath') == null && tileset.get('embedAtlas') == null) return 0;
+        final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
+        final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
+        return ceilDiv((tileset.get('pxHei') : Int) - padding * 2, (tileset.get('tileGridSize') : Int) + spacing);
+
+    }
+
+    function entityDef(item:LevelsJsonObject):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.entityDef, values);
+        values.set('uid', uids.get('entity').get(item.get('id')));
+        values.set('fieldDefs', [for (field in LevelsFormat.items(item.get('fields'))) fieldDef(field, item.get('id'))]);
+        copyUnknown(item, Kinds.entityDef, ['id', 'fields'], values);
+        return ordered(values, Kinds.entityDef, new LevelsJsonObject());
+
+    }
+
+    function fieldDef(item:LevelsJsonObject, owner:String):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.fieldDef, values);
+        values.set('uid', fieldUids.get(owner + '/' + item.get('name')));
+        values.set('type', ldtkFieldType(item));
+        values.set('__type', fieldTypeName(item));
+        copyUnknown(item, Kinds.fieldDef, ['type', 'enum'], values);
+        return ordered(values, Kinds.fieldDef, new LevelsJsonObject());
+
+    }
+
+    function ldtkFieldType(field:LevelsJsonObject):String {
+
+        final type:String = field.get('type');
+        return type == 'F_Enum' ? 'F_Enum(' + uidOf('enum', field.get('enum')) + ')' : type;
+
+    }
+
+    /** The type of a field as the games read it (`__type`). */
+    function fieldTypeName(field:LevelsJsonObject):String {
+
+        final name = switch (field.get('type') : String) {
+            case 'F_Int': 'Int';
+            case 'F_Float': 'Float';
+            case 'F_String': 'String';
+            case 'F_Text': hasFlag('UseMultilinesType') ? 'Multilines' : 'String';
+            case 'F_Bool': 'Bool';
+            case 'F_Color': 'Color';
+            case 'F_Point': 'Point';
+            case 'F_Path': 'FilePath';
+            case 'F_EntityRef': 'EntityRef';
+            case 'F_Tile': 'Tile';
+            case 'F_Enum':
+                final enumDef = enums.get(field.get('enum'));
+                enumDef == null ? 'Unknown' : (enumDef.get('externalRelPath') != null ? 'ExternEnum.' : 'LocalEnum.') + enumDef.get('name');
+            default: 'Unknown';
+        }
+        return field.get('isArray') == true ? 'Array<$name>' : name;
+
+    }
+
+    function layerDef(item:LevelsJsonObject):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.layerDef, values);
+        values.set('uid', uids.get('layer').get(item.get('id')));
+        values.set('__type', item.get('type'));
+        values.set('biomeFieldUid', item.get('biomeField') != null ? fieldUids.get('/' + item.get('biomeField')) : null);
+        // Only a grid layer has this key
+        if (item.get('type') == 'IntGrid') values.set('intGridSourceLayerDefUid', uidOf('layer', item.get('intGridSourceLayerDefUid')));
+        final groups:Array<Dynamic> = [];
+        for (group in LevelsFormat.items(item.get('ruleGroups'))) {
+            final groupValues = new LevelsJsonObject();
+            copyOut(group, Kinds.ruleGroup, groupValues);
+            groupValues.set('uid', uids.get('group').get(group.get('id')));
+            final rules:Array<Dynamic> = [];
+            for (rule in LevelsFormat.items(group.get('rules'))) {
+                final ruleValues = new LevelsJsonObject();
+                copyOut(rule, Kinds.rule, ruleValues);
+                ruleValues.set('uid', nextUid++);
+                copyUnknown(rule, Kinds.rule, [], ruleValues);
+                rules.push(ordered(ruleValues, Kinds.rule, new LevelsJsonObject()));
+            }
+            groupValues.set('rules', rules);
+            copyUnknown(group, Kinds.ruleGroup, ['id'], groupValues);
+            groups.push(ordered(groupValues, Kinds.ruleGroup, new LevelsJsonObject()));
+        }
+        values.set('autoRuleGroups', groups);
+        copyUnknown(item, Kinds.layerDef, ['id', 'ruleGroups', 'biomeField', 'intGridSourceLayerDefUid'], values);
+        return ordered(values, Kinds.layerDef, new LevelsJsonObject());
+
+    }
+
+    function world(item:LevelsJsonObject):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.world, values);
+        values.set('iid', item.get('id'));
+        final levels = LevelsFormat.items(item.get('levels'));
+        final layout:String = values.get('worldLayout');
+        final free = layout == 'Free' || layout == 'GridVania';
+        // Numbers of the levels first: a layer holds the one of its level
+        final levelUids = [for (level in levels) nextUid++];
+        values.set('levels', [for (i in 0...levels.length) level(levels[i], levelUids[i], item, levels, free)]);
+        if (!free) {
+            for (level in LevelsFormat.items(values.get('levels'))) {
+                level.set('worldX', -1);
+                level.set('worldY', -1);
+            }
+        }
+        copyUnknown(item, Kinds.world, ['id'], values);
+        return ordered(values, Kinds.world, new LevelsJsonObject());
+
+    }
+
+    function level(item:LevelsJsonObject, uid:Int, world:LevelsJsonObject, siblings:Array<LevelsJsonObject>, free:Bool):LevelsJsonObject {
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.level, values);
+        values.set('iid', item.get('id'));
+        values.set('uid', uid);
+        values.set('externalRelPath', null);
+
+        final levelFields = LevelsFormat.items(doc.get('levelFields'));
+        final entered = object(item.get('fields'));
+        final instances = [for (field in levelFields) fieldInstance(field, '', entered)];
+        values.set('fieldInstances', instances.map(instance -> instance.json));
+
+        final bgColor:Int = colorToInt(item.get('bgColor') != null ? item.get('bgColor') : defaultLevelBgColor);
+        values.set('__bgColor', intToColor(bgColor));
+        var smart:Null<Int> = null;
+        for (instance in instances) {
+            if (instance.smartColor != null) {
+                smart = instance.smartColor;
+                break;
+            }
+        }
+        values.set('__smartColor', intToColor(toWhite(smart != null ? smart : bgColor, 0.45)));
+        // Needs the size of the image: left to the app that draws it
+        values.set('__bgPos', null);
+
+        values.set('layerInstances', [for (layer in LevelsFormat.items(item.get('layers'))) this.layer(layer, item, uid, free)]);
+        values.set('__neighbours', free ? neighbours(item, siblings) : []);
+        copyUnknown(item, Kinds.level, ['id', 'external', 'fields', 'layers'], values);
+        return ordered(values, Kinds.level, new LevelsJsonObject());
+
+    }
+
+    function neighbours(level:LevelsJsonObject, siblings:Array<LevelsJsonObject>):Array<Dynamic> {
+
+        final x:Int = level.get('x');
+        final y:Int = level.get('y');
+        final w:Int = level.get('width');
+        final h:Int = level.get('height');
+        final depth:Int = level.exists('depth') ? level.get('depth') : 0;
+        final overlapping:Array<Dynamic> = [];
+        final touching:Array<Dynamic> = [];
+        for (other in siblings) {
+            if (other == level) continue;
+            final ox:Int = other.get('x');
+            final oy:Int = other.get('y');
+            final ow:Int = other.get('width');
+            final oh:Int = other.get('height');
+            final otherDepth:Int = other.exists('depth') ? other.get('depth') : 0;
+            final overlaps = ox < x + w && ox + ow > x && oy < y + h && oy + oh > y;
+            if (overlaps && Math.abs(depth - otherDepth) <= 1) {
+                overlapping.push(neighbour(other, otherDepth == depth ? 'o' : (otherDepth > depth ? '>' : '<')));
+            }
+            final gapX = imax(0, x - (ox + ow)) + imax(0, ox - (x + w));
+            final gapY = imax(0, y - (oy + oh)) + imax(0, oy - (y + h));
+            if (imax(gapX, gapY) == 0 && otherDepth == depth && !overlaps) {
+                final dir = ox == x + w && oy == y + h ? 'se'
+                    : ox + ow == x && oy == y + h ? 'sw'
+                    : ox == x + w && oy + oh == y ? 'ne'
+                    : ox + ow == x && oy + oh == y ? 'nw'
+                    : ox >= x + w ? 'e'
+                    : ox + ow <= x ? 'w'
+                    : oy + oh <= y ? 'n'
+                    : 's';
+                touching.push(neighbour(other, dir));
+            }
+        }
+        return overlapping.concat(touching);
+
+    }
+
+    inline function imax(a:Int, b:Int):Int {
+
+        return a > b ? a : b;
+
+    }
+
+    function neighbour(level:LevelsJsonObject, dir:String):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('levelIid', level.get('id'));
+        out.set('dir', dir);
+        return out;
+
+    }
+
+    function layer(item:LevelsJsonObject, level:LevelsJsonObject, levelUid:Int, free:Bool):LevelsJsonObject {
+
+        final def = layerDefs.get(item.get('layer'));
+        if (def == null) fail('a layer of level ${level.get('name')} names a definition that is not in the file (${item.get('layer')})');
+        final gridSize:Int = def.get('gridSize');
+        final cols = ceilDiv(level.get('width'), gridSize);
+        final rows = ceilDiv(level.get('height'), gridSize);
+        final tilesetId:String = item.get('overrideTilesetUid') != null ? item.get('overrideTilesetUid') : def.get('tilesetDefUid');
+        final tileset = tilesetId != null ? tilesets.get(tilesetId) : null;
+
+        final values = new LevelsJsonObject();
+        copyOut(item, Kinds.layer, values);
+        values.set('__identifier', def.get('name'));
+        values.set('__type', def.get('type'));
+        values.set('__cWid', cols);
+        values.set('__cHei', rows);
+        values.set('__gridSize', gridSize);
+        values.set('__opacity', def.exists('displayOpacity') ? def.get('displayOpacity') : 1);
+        final offsetX:Int = item.exists('pxOffsetX') ? item.get('pxOffsetX') : 0;
+        final offsetY:Int = item.exists('pxOffsetY') ? item.get('pxOffsetY') : 0;
+        values.set('__pxTotalOffsetX', offsetX + (def.exists('pxOffsetX') ? (def.get('pxOffsetX') : Int) : 0));
+        values.set('__pxTotalOffsetY', offsetY + (def.exists('pxOffsetY') ? (def.get('pxOffsetY') : Int) : 0));
+        values.set('__tilesetDefUid', tileset != null ? uidOf('tileset', tilesetId) : null);
+        values.set('__tilesetRelPath', tileset != null ? tileset.get('relPath') : null);
+        values.set('iid', item.get('id'));
+        values.set('levelId', levelUid);
+        values.set('layerDefUid', uidOf('layer', item.get('layer')));
+        values.set('optionalRules', [for (id in list(item.get('optionalRules'))) uidOf('group', id)]);
+
+        final csv:Array<Dynamic> = [];
+        if (def.get('type') == 'IntGrid') {
+            final cells = list(item.get('cells'));
+            for (y in 0...rows) {
+                final row:Array<Dynamic> = y < cells.length ? list(cells[y]) : [];
+                for (x in 0...cols) csv.push(x < row.length ? row[x] : 0);
+            }
+        }
+        values.set('intGridCsv', csv);
+        // Computed by the rule engine, which this class does not have
+        values.set('autoLayerTiles', []);
+        values.set('seed', item.get('seed'));
+
+        final tiles:Array<Dynamic> = [];
+        for (tile in LevelsFormat.items(item.get('tiles'))) {
+            final x:Int = tile.get('x');
+            final y:Int = tile.get('y');
+            final tileId:Int = tile.get('t');
+            final out = new LevelsJsonObject();
+            out.set('px', [x * gridSize, y * gridSize]);
+            out.set('src', tileset == null ? [-1, -1] : [tileSourceX(tileset, tileId), tileSourceY(tileset, tileId)]);
+            out.set('f', tile.exists('f') ? tile.get('f') : 0);
+            out.set('t', tileId);
+            out.set('d', [x + y * cols]);
+            out.set('a', 1);
+            tiles.push(out);
+        }
+        values.set('gridTiles', tiles);
+        values.set('entityInstances', [for (entity in LevelsFormat.items(item.get('entities'))) this.entity(entity, def, level, free)]);
+        copyUnknown(item, Kinds.layer, ['layer', 'id', 'optionalRules', 'cells', 'tiles', 'entities', 'seed'], values);
+        return ordered(values, Kinds.layer, new LevelsJsonObject());
+
+    }
+
+    function tileSourceX(tileset:LevelsJsonObject, tileId:Int):Int {
+
+        final cols = tilesetCols(tileset);
+        final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
+        final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
+        final cx = cols > 0 ? tileId - cols * Std.int(tileId / cols) : 0;
+        return padding + cx * ((tileset.get('tileGridSize') : Int) + spacing);
+
+    }
+
+    function tileSourceY(tileset:LevelsJsonObject, tileId:Int):Int {
+
+        final cols = tilesetCols(tileset);
+        final padding:Int = tileset.exists('padding') ? tileset.get('padding') : 0;
+        final spacing:Int = tileset.exists('spacing') ? tileset.get('spacing') : 0;
+        final cy = cols > 0 ? Std.int(tileId / cols) : 0;
+        return padding + cy * ((tileset.get('tileGridSize') : Int) + spacing);
+
+    }
+
+    function entity(item:LevelsJsonObject, layerDef:LevelsJsonObject, level:LevelsJsonObject, free:Bool):LevelsJsonObject {
+
+        final def = entityDefs.get(item.get('type'));
+        if (def == null) fail('entity ${item.get('id')} names a type that is not in the file (${item.get('type')})');
+        final x:Int = item.get('x');
+        final y:Int = item.get('y');
+        final pivotX:Float = def.exists('pivotX') ? def.get('pivotX') : 0;
+        final pivotY:Float = def.exists('pivotY') ? def.get('pivotY') : 0;
+        final gridSize:Int = layerDef.get('gridSize');
+        final entered = object(item.get('fields'));
+        final instances = [for (field in LevelsFormat.items(def.get('fields'))) fieldInstance(field, def.get('id'), entered)];
+
+        final out = new LevelsJsonObject();
+        out.set('__identifier', def.get('name'));
+        out.set('__grid', [Std.int((x + (pivotX == 1 ? -1 : 0)) / gridSize), Std.int((y + (pivotY == 1 ? -1 : 0)) / gridSize)]);
+        out.set('__pivot', [float3(pivotX), float3(pivotY)]);
+        out.set('__tags', def.exists('tags') ? LevelsJson.copy(def.get('tags')) : []);
+
+        var tile:Dynamic = null;
+        var smart:Null<Int> = null;
+        for (instance in instances) {
+            if (tile == null && instance.entityTile != null) tile = instance.entityTile;
+            if (smart == null && instance.smartColor != null) smart = instance.smartColor;
+        }
+        if (tile == null) tile = defaultTile(def);
+        out.set('__tile', tile);
+        out.set('__smartColor', intToColor(smart != null ? smart : colorToInt(def.get('color'))));
+        out.set('iid', item.get('id'));
+        out.set('width', item.exists('width') ? item.get('width') : def.get('width'));
+        out.set('height', item.exists('height') ? item.get('height') : def.get('height'));
+        out.set('defUid', uidOf('entity', item.get('type')));
+        out.set('px', [x, y]);
+        out.set('fieldInstances', instances.map(instance -> instance.json));
+        if (free) {
+            out.set('__worldX', x + (level.get('x') : Int));
+            out.set('__worldY', y + (level.get('y') : Int));
+        }
+        for (key in sortedExtraKeys(item, ['id', 'type', 'x', 'y', 'width', 'height', 'fields'])) {
+            out.set(key, refsOut(LevelsJson.copy(item.get(key))));
+        }
+        return out;
+
+    }
+
+    /** The tile a type of entity shows when none of its fields gives one. */
+    function defaultTile(def:LevelsJsonObject):Dynamic {
+
+        for (field in LevelsFormat.items(def.get('fields'))) {
+            if (field.get('type') == 'F_Tile' && field.get('editorDisplayMode') == 'EntityTile') {
+                final rect = tileRect(defaultOf(field), field);
+                if (rect != null) return rect;
+            }
+        }
+        if (def.get('tilesetId') != null && def.get('tileRect') != null) return refsOut(LevelsJson.copy(def.get('tileRect')));
+        return null;
+
+    }
+
+    /** The value of `defaultOverride`, or null. */
+    function defaultOf(field:LevelsJsonObject):Dynamic {
+
+        final override_ = object(field.get('defaultOverride'));
+        if (override_ == null) return null;
+        final params = list(override_.get('params'));
+        return params.length > 0 ? params[0] : null;
+
+    }
+
+    /** `"x,y,w,h"` as the rectangle LDtk writes. */
+    function tileRect(raw:Dynamic, field:LevelsJsonObject):Dynamic {
+
+        if (!(raw is String)) return null;
+        final parts = (raw : String).split(',');
+        if (parts.length != 4) return null;
+        final out = new LevelsJsonObject();
+        out.set('tilesetUid', uidOf('tileset', field.get('tilesetUid')));
+        out.set('x', Std.parseInt(parts[0]));
+        out.set('y', Std.parseInt(parts[1]));
+        out.set('w', Std.parseInt(parts[2]));
+        out.set('h', Std.parseInt(parts[3]));
+        return out;
+
+    }
+
+    /**
+     * The instance of a field as LDtk writes it, with the color and the
+     * tile it gives to what holds it.
+     */
+    function fieldInstance(field:LevelsJsonObject, owner:String, entered:LevelsJsonObject):{ json:LevelsJsonObject, smartColor:Null<Int>, entityTile:Dynamic } {
+
+        final name:String = field.get('name');
+        final type:String = field.get('type');
+        final isArray = field.get('isArray') == true;
+        final canBeNull = field.get('canBeNull') == true;
+        final has = entered != null && entered.exists(name);
+
+        // What was entered, one item per value: null stands for the default
+        var raw:Array<Dynamic>;
+        if (isArray) raw = has ? list(entered.get(name)) : [];
+        else raw = [has ? entered.get(name) : null];
+
+        final defaultValue:Dynamic = defaultOf(field);
+        final enumDef = type == 'F_Enum' ? enums.get(field.get('enum')) : null;
+
+        final values:Array<Dynamic> = [];
+        final editorValues:Array<Dynamic> = [];
+        var smartColor:Null<Int> = null;
+        final smart = field.get('useForSmartColor') == true;
+        for (item in raw) {
+            var value:Dynamic = null;
+            var editorKind = 'V_String';
+            switch type {
+                case 'F_Int':
+                    editorKind = 'V_Int';
+                    final number:Null<Int> = item != null ? Std.int(item) : (defaultValue is Int || defaultValue is Float ? Std.int(defaultValue) : (canBeNull ? null : 0));
+                    value = number == null ? null : clampInt(number, field);
+                case 'F_Float':
+                    editorKind = 'V_Float';
+                    final number:Null<Float> = item != null ? (item : Float) : (defaultValue is Int || defaultValue is Float ? (defaultValue : Float) : (canBeNull ? null : 0.0));
+                    value = number == null ? null : float3(clampFloat(number, field));
+                case 'F_Bool':
+                    editorKind = 'V_Bool';
+                    value = item != null ? item : (defaultValue is Bool ? defaultValue : (canBeNull ? null : false));
+                case 'F_Color':
+                    editorKind = 'V_Int';
+                    final color:Null<Int> = item != null ? colorToInt(item) : (defaultValue is Int ? (defaultValue : Int) : (canBeNull ? null : 0));
+                    value = color == null ? null : intToColor(color);
+                    if (smart && smartColor == null && color != null) smartColor = color;
+                case 'F_String', 'F_Text':
+                    value = item != null ? item : (defaultValue is String ? defaultValue : (canBeNull ? null : ''));
+                case 'F_Path':
+                    value = item;
+                case 'F_Point':
+                    if (item is String) {
+                        final parts = (item : String).split(',');
+                        final point = new LevelsJsonObject();
+                        point.set('cx', Std.parseInt(parts[0]));
+                        point.set('cy', Std.parseInt(parts[1]));
+                        value = point;
+                    }
+                case 'F_Enum':
+                    if (item != null) value = item;
+                    else if (defaultValue is String && enumValue(enumDef, defaultValue) != null) value = defaultValue;
+                    if (smart && smartColor == null && value != null) {
+                        final found = enumValue(enumDef, value);
+                        if (found != null && found.get('color') != null) smartColor = colorToInt(found.get('color'));
+                    }
+                case 'F_EntityRef':
+                    if (item != null) {
+                        final place = entityPlaces.get(item);
+                        if (place != null) value = LevelsJson.copy(place);
+                        else {
+                            final missing = new LevelsJsonObject();
+                            missing.set('entityIid', item);
+                            missing.set('layerIid', '?');
+                            missing.set('levelIid', '?');
+                            missing.set('worldIid', '?');
+                            value = missing;
+                        }
+                    }
+                case 'F_Tile':
+                    value = tileRect(item != null ? item : defaultValue, field);
+                default:
+                    value = item;
+            }
+            values.push(value);
+            if (item == null) editorValues.push(null);
+            else {
+                final editorValue = new LevelsJsonObject();
+                editorValue.set('id', editorKind);
+                final isText = (type == 'F_String' || type == 'F_Text' || type == 'F_Path') && (item is String);
+                editorValue.set('params', [type == 'F_Color' ? colorToInt(item) : (isText ? escape(item) : item)]);
+                editorValues.push(editorValue);
+            }
+        }
+
+        // The tile this field gives to its entity
+        var entityTile:Dynamic = null;
+        var ownTile:Dynamic = null;
+        if (values.length > 0 && values[0] != null) {
+            if (type == 'F_Enum' && enumDef != null && enumDef.get('iconTilesetUid') != null) {
+                final found = enumValue(enumDef, values[0]);
+                if (found != null && found.get('tileRect') != null) ownTile = refsOut(LevelsJson.copy(found.get('tileRect')));
+            }
+            else if (type == 'F_Tile') ownTile = values[0];
+        }
+        if (field.get('editorDisplayMode') == 'EntityTile') entityTile = ownTile;
+
+        final json = new LevelsJsonObject();
+        json.set('__identifier', name);
+        json.set('__type', fieldTypeName(field));
+        json.set('__value', isArray ? values : values[0]);
+        json.set('__tile', entityTile);
+        json.set('defUid', fieldUids.get(owner + '/' + name));
+        json.set('realEditorValues', (!isArray && editorValues[0] == null) ? [] : editorValues);
+        return { json: json, smartColor: smartColor, entityTile: entityTile };
+
+    }
+
+    function enumValue(enumDef:LevelsJsonObject, id:Dynamic):LevelsJsonObject {
+
+        if (enumDef == null) return null;
+        for (value in LevelsFormat.items(enumDef.get('values'))) {
+            if (value.get('id') == id) return value;
+        }
+        return null;
+
+    }
+
+    function clampInt(value:Int, field:LevelsJsonObject):Int {
+
+        if (field.get('min') != null && value < Math.round(field.get('min'))) value = Math.round(field.get('min'));
+        if (field.get('max') != null && value > Math.round(field.get('max'))) value = Math.round(field.get('max'));
+        return value;
+
+    }
+
+    function clampFloat(value:Float, field:LevelsJsonObject):Float {
+
+        if (field.get('min') != null && value < (field.get('min') : Float)) value = field.get('min');
+        if (field.get('max') != null && value > (field.get('max') : Float)) value = field.get('max');
+        return value;
+
+    }
+
+    /** The entities their type lists in the table of content, with where they are. */
+    function tableOfContent(worlds:Array<LevelsJsonObject>):Array<Dynamic> {
+
+        final toc:Array<Dynamic> = [];
+        for (def in LevelsFormat.items(doc.get('entities'))) {
+            if (def.get('exportToToc') != true) continue;
+            final entry = new LevelsJsonObject();
+            entry.set('identifier', def.get('name'));
+            final places:Array<Dynamic> = [];
+            final data:Array<Dynamic> = [];
+            for (world in worlds) {
+                final layout:String = world.exists('worldLayout') ? world.get('worldLayout') : 'Free';
+                final free = layout == 'Free' || layout == 'GridVania';
+                // LDtk lines up the levels of a linear world itself, 48 pixels apart
+                var along = 0;
+                for (level in LevelsFormat.items(world.get('levels'))) {
+                    var levelX:Int = level.get('x');
+                    var levelY:Int = level.get('y');
+                    if (!free) {
+                        levelX = layout == 'LinearHorizontal' ? along : 0;
+                        levelY = layout == 'LinearVertical' ? along : 0;
+                        along += (layout == 'LinearHorizontal' ? (level.get('width') : Int) : (level.get('height') : Int)) + 48;
+                    }
+                    for (layer in LevelsFormat.items(level.get('layers'))) {
+                        for (entity in LevelsFormat.items(layer.get('entities'))) {
+                            if (entity.get('type') != def.get('id')) continue;
+                            final place = entityPlaces.get(entity.get('id'));
+                            final iids = new LevelsJsonObject();
+                            for (key in ['worldIid', 'levelIid', 'layerIid', 'entityIid']) iids.set(key, place.get(key));
+                            if (hasFlag('ExportOldTableOfContentData')) places.push(LevelsJson.copy(iids));
+                            final entered = object(entity.get('fields'));
+                            final fields = new LevelsJsonObject();
+                            for (field in LevelsFormat.items(def.get('fields'))) {
+                                if (field.get('exportToToc') == true) fields.set(field.get('name'), fieldInstance(field, def.get('id'), entered).json.get('__value'));
+                            }
+                            final item = new LevelsJsonObject();
+                            item.set('iids', iids);
+                            item.set('worldX', (entity.get('x') : Int) + levelX);
+                            item.set('worldY', (entity.get('y') : Int) + levelY);
+                            item.set('widPx', entity.exists('width') ? entity.get('width') : def.get('width'));
+                            item.set('heiPx', entity.exists('height') ? entity.get('height') : def.get('height'));
+                            item.set('fields', fields);
+                            data.push(item);
+                        }
+                    }
+                }
+            }
+            entry.set('instances', places);
+            entry.set('instancesData', data);
+            toc.push(entry);
+        }
+        return toc;
+
+    }
+
+}
