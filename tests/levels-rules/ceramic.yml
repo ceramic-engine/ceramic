@@ -1,0 +1,10 @@
+app:
+    package: ceramic.tests.levelsrules
+    name: levelsrules
+    displayName: levels rules
+    author: Ceramic
+    version: '1.0'
+
+    plugins:
+        - tilemap
+        - levels
