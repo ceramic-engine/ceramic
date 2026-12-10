@@ -2006,7 +2006,11 @@ private class SchemaShape extends Conversion {
     function tileKey(item:LevelsJsonObject, from:String, tile:String, ownColor:Bool):Void {
 
         final rect:LevelsJsonObject = object(item.get(from));
-        if (rect == null) return;
+        if (rect == null) {
+            // Shown with nothing: the key is left out
+            item.remove(from);
+            return;
+        }
         final icon = iconOf(rect, ownColor);
         // The same object, the key replaced where it was
         final keys = item.keys.copy();
@@ -2393,10 +2397,14 @@ private class SchemaShape extends Conversion {
                 case 'intGridValues':
                     out.set(key, [for (value in LevelsFormat.items(layer.get(key))) {
                         final copy = swap(value, 'tile');
-                        // LDtk always writes the key
+                        // LDtk always writes the key, before the group of the value
                         if (!copy.exists('tile')) {
                             final again = new LevelsJsonObject();
-                            for (k in value.keys) again.set(k == 'icon' ? 'tile' : k, k == 'icon' ? null : copy.get(k));
+                            for (k in copy.keys) {
+                                if (k == 'groupUid') again.set('tile', null);
+                                again.set(k, copy.get(k));
+                            }
+                            if (!again.exists('tile')) again.set('tile', null);
                             again;
                         }
                         else copy;
