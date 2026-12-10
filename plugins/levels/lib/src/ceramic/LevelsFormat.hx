@@ -435,11 +435,11 @@ private class Kinds {
     ]);
 
     public static final level = new Kind([
-        'identifier', 'iid', 'uid', 'worldX', 'worldY', 'worldDepth', 'seed', 'pxWid', 'pxHei', '__bgColor', 'bgColor',
+        '__header__', 'identifier', 'iid', 'uid', 'worldX', 'worldY', 'worldDepth', 'seed', 'pxWid', 'pxHei', '__bgColor', 'bgColor',
         'useAutoIdentifier', 'bgRelPath', 'bgPos', 'bgPivotX', 'bgPivotY', '__smartColor', '__bgPos', 'externalRelPath',
         'fieldInstances', 'layerInstances', '__neighbours'
     ]).handles([
-        'iid', 'uid', '__bgColor', '__smartColor', '__bgPos', 'externalRelPath', 'fieldInstances', 'layerInstances', '__neighbours'
+        '__header__', 'iid', 'uid', '__bgColor', '__smartColor', '__bgPos', 'externalRelPath', 'fieldInstances', 'layerInstances', '__neighbours'
     ]).renames([
         'identifier', 'name', 'worldX', 'x', 'worldY', 'y', 'worldDepth', 'depth', 'pxWid', 'width', 'pxHei', 'height'
     ]).withDefaults([
