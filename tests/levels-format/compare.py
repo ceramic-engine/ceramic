@@ -75,6 +75,13 @@ DROPPED = {
     'group': ['usesWizard'],
     'rule': ['invalidated'],
     'level': ['useAutoIdentifier'],
+    # Of a type of entity, the details of how LDtk draws it
+    'entity': ['tileOpacity', 'fillOpacity', 'lineOpacity', 'showName', 'uiTileRect', 'allowOutOfBounds'],
+    # Of a field, how LDtk shows its value in a level, and what only its app uses
+    'field': ['editorDisplayScale', 'editorDisplayPos', 'editorLinkStyle', 'editorDisplayColor', 'editorAlwaysShow',
+              'editorShowInWorld', 'editorCutLongValues', 'editorTextSuffix', 'editorTextPrefix', 'searchable',
+              'regex', 'acceptFileTypes', 'textLanguageMode', 'symmetricalRef', 'autoChainRef'],
+    'enum': ['externalRelPath', 'externalFileChecksum', 'tags'],
 }
 
 def forget(data, like):
@@ -98,6 +105,19 @@ def forget(data, like):
         for group in layer['autoRuleGroups']:
             drop(group, 'group')
             for rule in group['rules']: drop(rule, 'rule')
+    # An enum LDtk read from a file of code is an enum like the others
+    data['defs']['enums'] = data['defs']['enums'] + data['defs'].get('externalEnums', [])
+    data['defs']['externalEnums'] = []
+    for enum in data['defs']['enums']: drop(enum, 'enum')
+    for owner in data['defs']['entities'] + [{'fieldDefs': data['defs']['levelFields']}]:
+        if 'identifier' in owner: drop(owner, 'entity')
+        for field in owner['fieldDefs']:
+            drop(field, 'field')
+            # A field is shown on its entity or hidden: the other ways LDtk has to show it are not kept
+            hidden = field.get('editorDisplayMode') == 'Hidden'
+            field['editorDisplayMode'] = 'Hidden' if hidden else 'shown'
+            # LDtk keeps the type a reference pointed to after it was told to follow tags instead
+            if field.get('allowedRefs') != 'OnlySpecificEntity': field['allowedRefsEntityUid'] = None
     multilines = 'UseMultilinesType' in (like.get('flags') or [])
     old_toc = 'ExportOldTableOfContentData' in (like.get('flags') or [])
     text_fields = set()
@@ -111,6 +131,23 @@ def forget(data, like):
         pass
     else:
         for entry in data.get('toc') or []: entry.pop('instances', None)
+    lost = {t['uid'] for i, t in enumerate(data['defs']['tilesets']) if i < len(embedded) and embedded[i]}
+    def untile(item):
+        # A tile of the icons of LDtk has no image to be cut from anymore
+        tile = item.get('__tile')
+        if '__tile' in item and (tile is None or tile.get('tilesetUid') in lost) and lost: item.pop('__tile')
+    def local(item):
+        if isinstance(item.get('__type'), str): item['__type'] = item['__type'].replace('ExternEnum.', 'LocalEnum.')
+    for owner in data['defs']['entities'] + [{'fieldDefs': data['defs']['levelFields']}]:
+        for field in owner['fieldDefs']: local(field)
+    for level in all_levels(data):
+        for instance in level.get('fieldInstances') or []:
+            untile(instance); local(instance)
+        for layer in level.get('layerInstances') or []:
+            for entity in layer.get('entityInstances') or []:
+                untile(entity)
+                for instance in entity.get('fieldInstances') or []:
+                    untile(instance); local(instance)
     for level in all_levels(data):
         drop(level, 'level')
         for instance in level.get('fieldInstances') or []:

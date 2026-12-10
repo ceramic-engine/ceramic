@@ -20,56 +20,57 @@
       "tileSize": 16
     }
   ],
-  "enums": [],
-  "entities": [
-    {
-      "id": "def-0003",
-      "name": "Lamp",
-      "width": 16,
-      "height": 16,
-      "color": "#FFCC00",
-      "fields": [
-        { "name": "power", "type": "F_Float" },
-        { "name": "range", "type": "F_Int" },
-        { "name": "tint", "type": "F_Color" },
-        { "name": "label", "type": "F_String" },
-        { "name": "neighbours", "type": "F_EntityRef", "isArray": true },
-        { "name": "keeper", "type": "F_EntityRef" },
-        { "name": "unknownToTheClass", "type": "F_Int" }
-      ]
-    },
-    {
-      "id": "def-0004",
-      "name": "Keeper",
-      "width": 16,
-      "height": 16,
-      "color": "#FFCC00",
-      "fields": [
-        { "name": "name", "type": "F_String" },
-        { "name": "age", "type": "F_Int" }
-      ]
-    },
-    {
-      "id": "def-0005",
-      "name": "Marker",
-      "width": 16,
-      "height": 16,
-      "color": "#FFCC00",
-      "pivotX": 0.5,
-      "pivotY": 1,
-      "fields": [
-        { "name": "speed", "type": "F_Float" }
-      ]
-    },
-    {
-      "id": "def-0006",
-      "name": "Ghost",
-      "width": 16,
-      "height": 16,
-      "color": "#FFCC00",
-      "fields": []
+  "schema": {
+    "types": {
+      "Lamp": {
+        "fields": {
+          "power": { "type": "Float" },
+          "range": { "type": "Int" },
+          "tint": { "type": "Color" },
+          "label": { "type": "String" },
+          "neighbours": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } },
+          "keeper": { "type": "Ref", "to": "Lamp" },
+          "unknownToTheClass": { "type": "Int" }
+        },
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "color": "#FFCC00"
+        }
+      },
+      "Keeper": {
+        "fields": {
+          "name": { "type": "String" },
+          "age": { "type": "Int" }
+        },
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "color": "#FFCC00"
+        }
+      },
+      "Marker": {
+        "fields": {
+          "speed": { "type": "Float" }
+        },
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "pivotX": 0.5,
+          "pivotY": 1,
+          "color": "#FFCC00"
+        }
+      },
+      "Ghost": {
+        "fields": {},
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "color": "#FFCC00"
+        }
+      }
     }
-  ],
+  },
   "layers": [
     {
       "id": "def-0007",
@@ -273,7 +274,6 @@
       ]
     }
   ],
-  "levelFields": [],
   "worlds": [
     {
       "id": "c9533b30-c640-11ed-ad34-4b074b658372",
@@ -294,10 +294,10 @@
               "id": "ee000000-0000-11ee-0000-0000000000a1",
               "seed": 3665677,
               "entities": [
-                { "id": "1a000000-0000-11ee-0000-000000000001", "type": "def-0003", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1 } },
-                { "id": "1a000000-0000-11ee-0000-000000000002", "type": "def-0003", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
-                { "id": "0b000000-0000-11ee-0000-000000000002", "type": "def-0005", "x": 100, "y": 168, "fields": { "speed": 2 } },
-                { "id": "0b000000-0000-11ee-0000-000000000003", "type": "def-0006", "x": 8, "y": 8 }
+                { "id": "1a000000-0000-11ee-0000-000000000001", "type": "Lamp", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1 } },
+                { "id": "1a000000-0000-11ee-0000-000000000002", "type": "Lamp", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
+                { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } },
+                { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 }
               ]
             },
             {

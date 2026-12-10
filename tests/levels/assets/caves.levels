@@ -20,8 +20,6 @@
       "tileSize": 16
     }
   ],
-  "enums": [],
-  "entities": [],
   "layers": [
     {
       "id": "def-0003",
@@ -218,7 +216,6 @@
       ]
     }
   ],
-  "levelFields": [],
   "worlds": [
     {
       "id": "c9533b30-c640-11ed-ad34-4b074b658372",

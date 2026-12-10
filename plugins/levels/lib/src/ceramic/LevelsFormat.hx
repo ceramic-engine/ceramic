@@ -182,13 +182,36 @@ class LevelsFormat {
      */
     public static function layout(doc:LevelsJsonObject):LevelsJsonObject {
 
-        inlineItems(doc.get('enums'), 'values');
         for (tileset in items(doc.get('tilesets'))) {
             inlineAll(tileset.get('customData'));
-            inlineAll(tileset.get('enumTags'));
+            inlineAll(tileset.get('tags'));
         }
-        inlineItems(doc.get('entities'), 'fields');
-        inlineAll(doc.get('levelFields'));
+        if (doc.get('schema') is LevelsJsonObject) {
+            final schema:LevelsJsonObject = doc.get('schema');
+            if (schema.get('enums') is LevelsJsonObject) {
+                final enums:LevelsJsonObject = schema.get('enums');
+                for (name in enums.keys) {
+                    if (!(enums.get(name) is LevelsJsonObject)) continue;
+                    final node:LevelsJsonObject = enums.get(name);
+                    inlineAll(node.get('values'));
+                    if (node.get('editor') is LevelsJsonObject) (node.get('editor') : LevelsJsonObject).inlined = true;
+                }
+            }
+            if (schema.get('types') is LevelsJsonObject) {
+                final types:LevelsJsonObject = schema.get('types');
+                for (name in types.keys) {
+                    final type:LevelsJsonObject = types.get(name);
+                    if (type.get('editor') is LevelsJsonObject) {
+                        final editor:LevelsJsonObject = type.get('editor');
+                        for (key in ['tile', 'resizable']) if (editor.get(key) is LevelsJsonObject) (editor.get(key) : LevelsJsonObject).inlined = true;
+                    }
+                    if (type.get('fields') is LevelsJsonObject) {
+                        final fields:LevelsJsonObject = type.get('fields');
+                        for (field in fields.keys) if (fields.get(field) is LevelsJsonObject) (fields.get(field) : LevelsJsonObject).inlined = true;
+                    }
+                }
+            }
+        }
         for (layer in items(doc.get('layers'))) {
             inlineAll(layer.get('intGridValues'));
             inlineAll(layer.get('intGridValuesGroups'));
@@ -681,7 +704,7 @@ private class Importer extends Conversion {
         }
         doc.set('worlds', worlds);
 
-        return LevelsFormat.layout(doc);
+        return LevelsFormat.layout(new SchemaShape().toSchema(doc));
 
     }
 
@@ -1045,6 +1068,7 @@ private class Exporter extends Conversion {
 
     public function run(doc:LevelsJsonObject):LevelsJsonObject {
 
+        doc = new SchemaShape().toDefs(doc);
         this.doc = doc;
         if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
         final version:Int = doc.get('levels');
@@ -1869,6 +1893,424 @@ private class Exporter extends Conversion {
             toc.push(entry);
         }
         return toc;
+
+    }
+
+}
+
+/**
+ * The enums, the types of entity and the fields of levels of a document,
+ * between the two shapes they have.
+ *
+ * In a file they are a schema, as a `.schema` file writes it: `schema`
+ * holds `enums` and `types` by name, each type with its `fields` and with
+ * what the editor needs to place it in a level under `editor`. The fields
+ * of levels are those of the type `levelType` names. A type, an enum and
+ * a field are named by their name: nothing else names them.
+ *
+ * The conversion from and to LDtk works on the other shape: lists of
+ * definitions close to the ones of LDtk (`enums`, `entities`,
+ * `levelFields`), where the id of a definition is its name.
+ *
+ * Of a field, a schema keeps what it is and three options of the editor
+ * (shown on the entity, gives its color to the entity, listed with the
+ * entity in the table of contents). The other options of display of LDtk
+ * are not kept.
+ */
+private class SchemaShape extends Conversion {
+
+    public function new() {}
+
+/// From definitions to a schema
+
+    public function toSchema(doc:LevelsJsonObject):LevelsJsonObject {
+
+        final enumNames = new Map<String,String>();
+        final typeNames = new Map<String,String>();
+        for (item in LevelsFormat.items(doc.get('enums'))) enumNames.set(item.get('id'), item.get('name'));
+        for (item in LevelsFormat.items(doc.get('entities'))) typeNames.set(item.get('id'), item.get('name'));
+
+        final enums = new LevelsJsonObject();
+        for (item in LevelsFormat.items(doc.get('enums'))) {
+            final node = new LevelsJsonObject();
+            final values:Array<Dynamic> = [];
+            for (value in LevelsFormat.items(item.get('values'))) {
+                final out = new LevelsJsonObject();
+                out.set('name', value.get('id'));
+                final editor = new LevelsJsonObject();
+                // LDtk writes -1 for a value that has no color
+                if (value.get('color') != null && (value.get('color') : Int) >= 0) editor.set('color', intToColor(value.get('color')));
+                if (value.get('tileRect') != null) editor.set('tile', tileOf(value.get('tileRect')));
+                if (editor.keys.length > 0) out.set('editor', editor.inline_());
+                values.push(out);
+            }
+            node.set('values', values);
+            if (item.get('iconTilesetUid') != null) {
+                final editor = new LevelsJsonObject();
+                editor.set('tileset', item.get('iconTilesetUid'));
+                node.set('editor', editor.inline_());
+            }
+            enums.set(item.get('name'), node);
+        }
+
+        final types = new LevelsJsonObject();
+        for (item in LevelsFormat.items(doc.get('entities'))) {
+            final name:String = item.get('name');
+            final node = new LevelsJsonObject();
+            if (item.get('doc') != null) node.set('doc', item.get('doc'));
+            node.set('fields', fieldsOf(item.get('fields'), name, enumNames, typeNames));
+            node.set('editor', editorOf(item));
+            types.set(name, node);
+        }
+
+        var levelType:String = null;
+        final levelFields = LevelsFormat.items(doc.get('levelFields'));
+        if (levelFields.length > 0) {
+            levelType = types.exists('Level') ? 'LevelFields' : 'Level';
+            final node = new LevelsJsonObject();
+            node.set('fields', fieldsOf(doc.get('levelFields'), null, enumNames, typeNames));
+            types.set(levelType, node);
+        }
+
+        final schema = new LevelsJsonObject();
+        if (enums.keys.length > 0) schema.set('enums', enums);
+        if (types.keys.length > 0) schema.set('types', types);
+
+        // The same document, with the schema where the definitions were
+        final out = new LevelsJsonObject();
+        for (key in doc.keys) {
+            switch key {
+                case 'enums':
+                    if (schema.keys.length > 0) out.set('schema', schema);
+                    if (levelType != null) out.set('levelType', levelType);
+                case 'entities' | 'levelFields':
+                case 'tilesets':
+                    out.set(key, [for (tileset in LevelsFormat.items(doc.get(key))) {
+                        final copy = new LevelsJsonObject();
+                        for (k in tileset.keys) {
+                            switch k {
+                                case 'tagsSourceEnumUid': copy.set('tagsEnum', enumNames.get(tileset.get(k)));
+                                case 'enumTags': copy.set('tags', tileset.get(k));
+                                default: copy.set(k, tileset.get(k));
+                            }
+                        }
+                        copy;
+                    }]);
+                default:
+                    out.set(key, doc.get(key));
+            }
+        }
+        // An entity names its type
+        for (world in LevelsFormat.items(out.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    for (entity in LevelsFormat.items(layer.get('entities'))) {
+                        if (typeNames.exists(entity.get('type'))) entity.set('type', typeNames.get(entity.get('type')));
+                    }
+                }
+            }
+        }
+        return out;
+
+    }
+
+    function tileOf(rect:LevelsJsonObject):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('tileset', rect.get('tilesetUid'));
+        for (key in ['x', 'y', 'w', 'h']) out.set(key, rect.get(key));
+        return out.inline_();
+
+    }
+
+    function rectOf(tile:LevelsJsonObject):LevelsJsonObject {
+
+        final out = new LevelsJsonObject();
+        out.set('tilesetUid', tile.get('tileset'));
+        for (key in ['x', 'y', 'w', 'h']) out.set(key, tile.get(key));
+        return out;
+
+    }
+
+    /** What the editor needs to place an entity of a type in a level. */
+    function editorOf(item:LevelsJsonObject):LevelsJsonObject {
+
+        final editor = new LevelsJsonObject();
+        editor.set('width', item.get('width'));
+        editor.set('height', item.get('height'));
+        for (key in ['pivotX', 'pivotY']) if (item.exists(key)) editor.set(key, item.get(key));
+        editor.set('color', item.get('color'));
+        if (item.exists('renderMode')) editor.set('shape', item.get('renderMode'));
+        final rect:LevelsJsonObject = object(item.get('tileRect'));
+        if (item.get('tilesetId') != null && (rect == null || rect.get('tilesetUid') != item.get('tilesetId'))) editor.set('tileset', item.get('tilesetId'));
+        if (rect != null) editor.set('tile', tileOf(rect));
+        if (item.exists('tileRenderMode')) editor.set('tileMode', item.get('tileRenderMode'));
+        if (item.exists('nineSliceBorders')) editor.set('nineSlice', item.get('nineSliceBorders'));
+        final resizable = new LevelsJsonObject();
+        if (item.exists('resizableX')) resizable.set('x', item.get('resizableX'));
+        if (item.exists('resizableY')) resizable.set('y', item.get('resizableY'));
+        for (key in ['minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'keepAspectRatio']) if (item.exists(key)) resizable.set(key, item.get(key));
+        if (resizable.keys.length > 0) editor.set('resizable', resizable.inline_());
+        for (key in ['tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) if (item.exists(key)) editor.set(key, item.get(key));
+        if (item.exists('exportToToc')) editor.set('toc', item.get('exportToToc'));
+        return editor;
+
+    }
+
+    function fieldsOf(defs:Dynamic, owner:Null<String>, enumNames:Map<String,String>, typeNames:Map<String,String>):LevelsJsonObject {
+
+        final fields = new LevelsJsonObject();
+        for (def in LevelsFormat.items(defs)) {
+            final type:String = def.get('type');
+            var node = new LevelsJsonObject();
+            switch type {
+                case 'F_Int': node.set('type', 'Int');
+                case 'F_Float': node.set('type', 'Float');
+                case 'F_Bool': node.set('type', 'Bool');
+                case 'F_String': node.set('type', 'String');
+                case 'F_Text':
+                    node.set('type', 'String');
+                    node.set('multiline', true);
+                case 'F_Path':
+                    node.set('type', 'String');
+                    node.set('asset', 'file');
+                case 'F_Color': node.set('type', 'Color');
+                case 'F_Enum':
+                    node.set('type', 'Enum');
+                    node.set('enum', enumNames.get(def.get('enum')));
+                case 'F_EntityRef':
+                    node.set('type', 'Ref');
+                    final allowed:String = def.exists('allowedRefs') ? def.get('allowedRefs') : 'OnlySame';
+                    switch allowed {
+                        case 'OnlySame': if (owner != null) node.set('to', owner);
+                        case 'OnlySpecificEntity': if (def.get('allowedRefsEntityUid') != null) node.set('to', typeNames.get(def.get('allowedRefsEntityUid')));
+                        case 'OnlyTags': node.set('toTags', def.exists('allowedRefTags') ? def.get('allowedRefTags') : []);
+                        default:
+                    }
+                    if (def.get('allowOutOfLevelRef') == false) node.set('sameLevel', true);
+                case 'F_Point': node.set('type', 'Point');
+                case 'F_Tile':
+                    node.set('type', 'Tile');
+                    if (def.get('tilesetUid') != null) node.set('tileset', def.get('tilesetUid'));
+                default: fail('field ${def.get('name')} has a type the schema does not have ($type)');
+            }
+            for (key in ['min', 'max']) if (def.get(key) != null) node.set(key, def.get(key));
+            if (def.get('isArray') == true) {
+                final array = new LevelsJsonObject();
+                array.set('type', 'Array');
+                array.set('of', node);
+                if (def.get('arrayMinLength') != null) array.set('min', def.get('arrayMinLength'));
+                if (def.get('arrayMaxLength') != null) array.set('max', def.get('arrayMaxLength'));
+                node = array;
+            }
+            if (def.get('canBeNull') == true) node.set('optional', true);
+            final given:LevelsJsonObject = object(def.get('defaultOverride'));
+            if (given != null) {
+                final params = list(given.get('params'));
+                var value:Dynamic = params.length > 0 ? params[0] : null;
+                if (type == 'F_Color' && (value is Int)) value = intToColor(value);
+                node.set('default', value);
+            }
+            if (def.get('doc') != null) node.set('doc', def.get('doc'));
+            final editor = new LevelsJsonObject();
+            if (def.get('editorDisplayMode') == 'Hidden') editor.set('show', false);
+            if (def.get('useForSmartColor') == true) editor.set('tint', true);
+            if (def.get('exportToToc') == true) editor.set('toc', true);
+            if (editor.keys.length > 0) node.set('editor', editor);
+            fields.set(def.get('name'), node);
+        }
+        return fields;
+
+    }
+
+/// From a schema to definitions
+
+    public function toDefs(doc:LevelsJsonObject):LevelsJsonObject {
+
+        if (!doc.exists('schema') && !doc.exists('levelType')) return doc;
+        final schema:LevelsJsonObject = object(doc.get('schema'));
+        final enumNodes:LevelsJsonObject = schema != null ? object(schema.get('enums')) : null;
+        final typeNodes:LevelsJsonObject = schema != null ? object(schema.get('types')) : null;
+        final levelType:String = doc.get('levelType');
+
+        final enums:Array<Dynamic> = [];
+        if (enumNodes != null) {
+            for (name in enumNodes.keys) {
+                final node:Dynamic = enumNodes.get(name);
+                final item = new LevelsJsonObject();
+                item.set('id', name);
+                item.set('name', name);
+                final values:Array<Dynamic> = [];
+                final given:Array<Dynamic> = (node is Array) ? node : list((node : LevelsJsonObject).get('values'));
+                for (entry in given) {
+                    final value = new LevelsJsonObject();
+                    final asObject:LevelsJsonObject = object(entry);
+                    final editor:LevelsJsonObject = asObject != null ? object(asObject.get('editor')) : null;
+                    value.set('id', asObject != null ? asObject.get('name') : entry);
+                    value.set('tileRect', editor != null && editor.get('tile') != null ? rectOf(editor.get('tile')) : null);
+                    value.set('color', editor != null && editor.get('color') != null ? colorToInt(editor.get('color')) : -1);
+                    values.push(value);
+                }
+                item.set('values', values);
+                final editor:LevelsJsonObject = (node is LevelsJsonObject) ? object((node : LevelsJsonObject).get('editor')) : null;
+                if (editor != null && editor.get('tileset') != null) item.set('iconTilesetUid', editor.get('tileset'));
+                enums.push(item);
+            }
+        }
+
+        final entities:Array<Dynamic> = [];
+        var levelFields:Array<Dynamic> = [];
+        if (typeNodes != null) {
+            for (name in typeNodes.keys) {
+                final node:LevelsJsonObject = typeNodes.get(name);
+                if (name == levelType) {
+                    levelFields = defsOf(object(node.get('fields')), null);
+                    continue;
+                }
+                final item = new LevelsJsonObject();
+                item.set('id', name);
+                item.set('name', name);
+                if (node.get('doc') != null) item.set('doc', node.get('doc'));
+                final editor:LevelsJsonObject = object(node.get('editor'));
+                if (editor == null) fail('type $name has no "editor": a type placed in a level needs at least a size');
+                for (key in ['width', 'height', 'pivotX', 'pivotY', 'color', 'tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) {
+                    if (editor.exists(key)) item.set(key, editor.get(key));
+                }
+                if (editor.exists('shape')) item.set('renderMode', editor.get('shape'));
+                final tile:LevelsJsonObject = object(editor.get('tile'));
+                if (editor.get('tileset') != null) item.set('tilesetId', editor.get('tileset'));
+                else if (tile != null) item.set('tilesetId', tile.get('tileset'));
+                if (tile != null) item.set('tileRect', rectOf(tile));
+                if (editor.exists('tileMode')) item.set('tileRenderMode', editor.get('tileMode'));
+                if (editor.exists('nineSlice')) item.set('nineSliceBorders', editor.get('nineSlice'));
+                final resizable:LevelsJsonObject = object(editor.get('resizable'));
+                if (resizable != null) {
+                    if (resizable.exists('x')) item.set('resizableX', resizable.get('x'));
+                    if (resizable.exists('y')) item.set('resizableY', resizable.get('y'));
+                    for (key in ['minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'keepAspectRatio']) if (resizable.exists(key)) item.set(key, resizable.get(key));
+                }
+                if (editor.exists('toc')) item.set('exportToToc', editor.get('toc'));
+                item.set('fields', defsOf(object(node.get('fields')), name));
+                entities.push(item);
+            }
+        }
+
+        final out = new LevelsJsonObject();
+        var placed = false;
+        final place = () -> {
+            if (placed) return;
+            placed = true;
+            out.set('enums', enums);
+            out.set('entities', entities);
+        };
+        for (key in doc.keys) {
+            switch key {
+                case 'schema': place();
+                case 'levelType':
+                case 'layers':
+                    place();
+                    out.set(key, doc.get(key));
+                    out.set('levelFields', levelFields);
+                case 'tilesets':
+                    out.set(key, [for (tileset in LevelsFormat.items(doc.get(key))) {
+                        final copy = new LevelsJsonObject();
+                        for (k in tileset.keys) {
+                            switch k {
+                                case 'tagsEnum': copy.set('tagsSourceEnumUid', tileset.get(k));
+                                case 'tags': copy.set('enumTags', tileset.get(k));
+                                default: copy.set(k, tileset.get(k));
+                            }
+                        }
+                        copy;
+                    }]);
+                default:
+                    out.set(key, doc.get(key));
+            }
+        }
+        place();
+        if (!out.exists('levelFields')) out.set('levelFields', levelFields);
+        return out;
+
+    }
+
+    function defsOf(fields:Null<LevelsJsonObject>, owner:Null<String>):Array<Dynamic> {
+
+        final defs:Array<Dynamic> = [];
+        if (fields == null) return defs;
+        for (name in fields.keys) {
+            final outer:LevelsJsonObject = fields.get(name);
+            final isArray = outer.get('type') == 'Array';
+            var node:LevelsJsonObject = outer;
+            if (isArray) {
+                final of:Dynamic = outer.get('of');
+                if (of is String) {
+                    node = new LevelsJsonObject();
+                    node.set('type', of);
+                }
+                else node = of;
+            }
+            final def = new LevelsJsonObject();
+            def.set('name', name);
+            final type:String = node.get('type');
+            var ldtkType = '';
+            switch type {
+                case 'Int': ldtkType = 'F_Int';
+                case 'Float': ldtkType = 'F_Float';
+                case 'Bool': ldtkType = 'F_Bool';
+                case 'String': ldtkType = node.get('multiline') == true ? 'F_Text' : (node.get('asset') != null ? 'F_Path' : 'F_String');
+                case 'Color': ldtkType = 'F_Color';
+                case 'Enum': ldtkType = 'F_Enum';
+                case 'Ref': ldtkType = 'F_EntityRef';
+                case 'Point': ldtkType = 'F_Point';
+                case 'Tile': ldtkType = 'F_Tile';
+                default: fail('field $name has a type a level cannot hold ($type)');
+            }
+            def.set('type', ldtkType);
+            if (type == 'Enum') def.set('enum', node.get('enum'));
+            if (outer.get('doc') != null) def.set('doc', outer.get('doc'));
+            if (isArray) {
+                def.set('isArray', true);
+                if (outer.get('min') != null) def.set('arrayMinLength', outer.get('min'));
+                if (outer.get('max') != null) def.set('arrayMaxLength', outer.get('max'));
+            }
+            if (outer.get('optional') == true) def.set('canBeNull', true);
+            final editor:LevelsJsonObject = object(outer.get('editor'));
+            if (editor != null && editor.get('show') == false) def.set('editorDisplayMode', 'Hidden');
+            else if (type == 'Ref') def.set('editorDisplayMode', 'RefLinkBetweenCenters');
+            if (editor != null && editor.get('tint') == true) def.set('useForSmartColor', true);
+            if (editor != null && editor.get('toc') == true) def.set('exportToToc', true);
+            for (key in ['min', 'max']) if (node.get(key) != null) def.set(key, node.get(key));
+            if (outer.exists('default')) {
+                var value:Dynamic = outer.get('default');
+                final given = new LevelsJsonObject();
+                given.set('id', switch type {
+                    case 'Int' | 'Color': 'V_Int';
+                    case 'Float': 'V_Float';
+                    case 'Bool': 'V_Bool';
+                    default: 'V_String';
+                });
+                if (type == 'Color' && (value is String)) value = colorToInt(value);
+                given.set('params', [value]);
+                def.set('defaultOverride', given);
+            }
+            if (type == 'Ref') {
+                final to:String = node.get('to');
+                if (node.exists('toTags')) {
+                    def.set('allowedRefs', 'OnlyTags');
+                    def.set('allowedRefTags', node.get('toTags'));
+                }
+                else if (to == null) def.set('allowedRefs', 'Any');
+                else if (to == owner) def.set('allowedRefs', 'OnlySame');
+                else {
+                    def.set('allowedRefs', 'OnlySpecificEntity');
+                    def.set('allowedRefsEntityUid', to);
+                }
+                if (node.get('sameLevel') == true) def.set('allowOutOfLevelRef', false);
+            }
+            if (type == 'Tile' && node.get('tileset') != null) def.set('tilesetUid', node.get('tileset'));
+            defs.push(def);
+        }
+        return defs;
 
     }
 
