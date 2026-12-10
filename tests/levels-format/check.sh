@@ -22,6 +22,14 @@ else
 fi
 
 failed=0
+
+# Numbers are written the same by the interpreter and by node
+haxe build.hxml --run Floats out/floats-interp.txt || failed=$((failed + 1))
+if command -v node > /dev/null; then
+    haxe -cp src -cp ../../plugins/levels/lib/src -lib hxnodejs -main Floats --js out/floats.js && node out/floats.js out/floats-node.txt || failed=$((failed + 1))
+    cmp out/floats-interp.txt out/floats-node.txt || { echo "levels-format: floats: the interpreter and node do not write the same"; failed=$((failed + 1)); }
+fi
+
 for file in "${FILES[@]}"; do
     name="$(basename "$file" .ldtk)"
     result="$(haxe build.hxml --run Convert "$file" "out/$name.levels" "out/$name-back.ldtk" 2>&1 | tail -1)"

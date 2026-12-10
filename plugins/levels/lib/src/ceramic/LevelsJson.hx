@@ -234,11 +234,148 @@ class LevelsJson {
             final number:Float = value;
             if (Math.isNaN(number) || !Math.isFinite(number)) out.add('null');
             else if (number == Math.ffloor(number) && Math.abs(number) < 1e15) out.add(Std.string(Std.int(number)) );
-            else out.add(Std.string(number));
+            else out.add(floatText(number));
         }
         else {
             throw 'Cannot write this value as JSON: ' + Std.string(value);
         }
+
+    }
+
+    /**
+     * A number that is not whole, with the fewest digits that read back as
+     * the same number. `Std.string` gives another text on each target, and
+     * drops digits on some: a file has to be the same wherever it is
+     * written. The digits come from the exact value of the number, worked
+     * out on whole numbers, so that every target finds the same ones.
+     */
+    public static function floatText(number:Float):String {
+
+        final negative = number < 0;
+        final bits = haxe.io.FPHelper.doubleToI64(negative ? -number : number);
+        final high = bits.high;
+        final low = bits.low;
+        var binaryExponent = (high >>> 20) & 0x7FF;
+        if (binaryExponent == 0x7FF) return Std.string(number);
+
+        // The number is `mantissa * 2^binaryExponent`, the mantissa being whole
+        var mantissaHigh = high & 0xFFFFF;
+        if (binaryExponent == 0) binaryExponent = 1;
+        else mantissaHigh |= 0x100000;
+        binaryExponent -= 1075;
+
+        // All its digits, in groups of four from the last ones
+        var groups:Array<Int> = [mantissaHigh % 10000, Std.int(mantissaHigh / 10000)];
+        timesPlus(groups, 65536, low >>> 16);
+        timesPlus(groups, 65536, low & 0xFFFF);
+        var decimals = 0;
+        if (binaryExponent >= 0) {
+            for (_ in 0...binaryExponent) timesPlus(groups, 2, 0);
+        }
+        else {
+            // Dividing by two is multiplying by five and moving the point
+            decimals = -binaryExponent;
+            for (_ in 0...decimals) timesPlus(groups, 5, 0);
+        }
+        final all = new StringBuf();
+        var started = false;
+        var g = groups.length - 1;
+        while (g >= 0) {
+            if (started) all.add(StringTools.lpad(Std.string(groups[g]), '0', 4));
+            else if (groups[g] != 0) {
+                all.add(Std.string(groups[g]));
+                started = true;
+            }
+            g--;
+        }
+        final digits = all.toString();
+        if (digits.length == 0) return '0';
+        final exponent = digits.length - 1 - decimals;
+
+        for (precision in 1...18) {
+            final text = (negative ? '-' : '') + rounded(digits, precision, exponent);
+            if (Std.parseFloat(text) == number) return text;
+        }
+        return Std.string(number);
+
+    }
+
+    /** Multiplies a whole number held in groups of four digits, and adds to it. */
+    static function timesPlus(groups:Array<Int>, factor:Int, add:Int):Void {
+
+        var carry = add;
+        for (i in 0...groups.length) {
+            // A group times 65536 goes over what a float keeps exact on no target, and over an Int on none
+            final value:Float = (groups[i] : Float) * factor + carry;
+            final kept = Math.ffloor(value / 10000);
+            groups[i] = Std.int(value - kept * 10000);
+            carry = Std.int(kept);
+        }
+        while (carry > 0) {
+            groups.push(carry % 10000);
+            carry = Std.int(carry / 10000);
+        }
+
+    }
+
+    /** The first `precision` digits of a number, rounded to the nearest, placed as a decimal number: what JavaScript prints. */
+    static function rounded(digits:String, precision:Int, exponent:Int):String {
+
+        if (precision >= digits.length) return placed(digits, exponent);
+        final kept = [for (i in 0...precision) StringTools.fastCodeAt(digits, i) - '0'.code];
+        var up = StringTools.fastCodeAt(digits, precision) >= '5'.code;
+        if (up && StringTools.fastCodeAt(digits, precision) == '5'.code) {
+            // Exactly halfway: to the even digit
+            var halfway = true;
+            for (i in precision + 1...digits.length) {
+                if (StringTools.fastCodeAt(digits, i) != '0'.code) {
+                    halfway = false;
+                    break;
+                }
+            }
+            if (halfway) up = kept[precision - 1] % 2 == 1;
+        }
+        if (up) {
+            var i = precision - 1;
+            while (i >= 0) {
+                if (kept[i] < 9) {
+                    kept[i]++;
+                    break;
+                }
+                kept[i] = 0;
+                i--;
+            }
+            if (i < 0) {
+                // 9.99 becomes 10.0
+                kept.unshift(1);
+                kept.pop();
+                exponent++;
+            }
+        }
+        return placed(kept.join(''), exponent);
+
+    }
+
+    /** Digits, the first one worth `10^exponent`, as a decimal number without useless zeros. */
+    static function placed(digits:String, exponent:Int):String {
+
+        var end = digits.length;
+        while (end > 1 && StringTools.fastCodeAt(digits, end - 1) == '0'.code) end--;
+        digits = digits.substr(0, end);
+        if (exponent < -6 || exponent >= 21) {
+            return digits.charAt(0) + (digits.length > 1 ? '.' + digits.substr(1) : '') + 'e' + (exponent < 0 ? '-' : '+') + (exponent < 0 ? -exponent : exponent);
+        }
+        if (exponent < 0) {
+            final zeros = new StringBuf();
+            for (_ in 0...(-exponent - 1)) zeros.add('0');
+            return '0.' + zeros.toString() + digits;
+        }
+        if (digits.length <= exponent + 1) {
+            final zeros = new StringBuf();
+            for (_ in 0...(exponent + 1 - digits.length)) zeros.add('0');
+            return digits + zeros.toString();
+        }
+        return digits.substr(0, exponent + 1) + '.' + digits.substr(exponent + 1);
 
     }
 
