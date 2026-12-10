@@ -2051,7 +2051,8 @@ private class SchemaShape extends Conversion {
                 if (valueIcon != null) editor.set('icon', valueIcon);
                 else if (value.get('tileRect') != null) editor.set('tile', tileOf(value.get('tileRect')));
                 if (editor.keys.length > 0) out.set('editor', editor.inline_());
-                values.push(out);
+                // Its name alone when nothing else is said of it
+                values.push(editor.keys.length > 0 ? out : value.get('id'));
             }
             node.set('values', values);
             if (item.get('iconTilesetUid') != null && !embedded.exists(item.get('iconTilesetUid'))) {
@@ -2236,13 +2237,13 @@ private class SchemaShape extends Conversion {
                     if (def.get('tilesetUid') != null) what.set('tileset', def.get('tilesetUid'));
                 default: fail('field ${def.get('name')} has a type the schema does not have ($type)');
             }
-            for (key in ['min', 'max']) if (def.get(key) != null) what.set(key, def.get(key));
             var node = what;
-            if (def.get('isArray') == true) {
+            final isArray = def.get('isArray') == true;
+            if (isArray) {
+                // The range of a number is said of the items
+                for (key in ['min', 'max']) if (def.get(key) != null) what.set(key, def.get(key));
                 node = new LevelsJsonObject();
                 node.set('type', 'Array');
-                if (def.get('arrayMinLength') != null) node.set('min', def.get('arrayMinLength'));
-                if (def.get('arrayMaxLength') != null) node.set('max', def.get('arrayMaxLength'));
                 // The type alone when nothing else is said of the items
                 node.set('of', what.keys.length == 1 ? what.get('type') : what);
             }
@@ -2253,6 +2254,13 @@ private class SchemaShape extends Conversion {
                 var value:Dynamic = params.length > 0 ? params[0] : null;
                 if (type == 'F_Color' && (value is Int)) value = intToColor(value);
                 node.set('default', value);
+            }
+            if (isArray) {
+                if (def.get('arrayMinLength') != null) node.set('min', def.get('arrayMinLength'));
+                if (def.get('arrayMaxLength') != null) node.set('max', def.get('arrayMaxLength'));
+            }
+            else {
+                for (key in ['min', 'max']) if (def.get(key) != null) node.set(key, def.get(key));
             }
             final editor = new LevelsJsonObject();
             if (def.get('editorDisplayMode') == 'Hidden') editor.set('show', false);
