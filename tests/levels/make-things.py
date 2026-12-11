@@ -146,5 +146,8 @@ assert len(chest_line) == 1, 'the chest was not found as the conversion writes i
 indent = chest_line[0][:len(chest_line[0]) - len(chest_line[0].lstrip())]
 ended = chest_line[0].rstrip().endswith(',')
 beacon = indent + '{ "id": "%s", "type": "Beacon", "x": 36, "y": 60, "fields": { "power": 99, "blink": "Fast" } }' % BEACON
-text = text.replace(chest_line[0], (chest_line[0] if ended else chest_line[0] + ',') + '\n' + beacon + (',' if ended else ''))
+# And one of a type of a schema file of the project (assets/game.schema), which the build makes a class of
+CRATE = '0b000000-0000-11ee-0000-000000000006'
+crate = indent + '{ "id": "%s", "type": "Crate", "x": 60, "y": 60, "fields": { "weight": 50 } }' % CRATE
+text = text.replace(chest_line[0], (chest_line[0] if ended else chest_line[0] + ',') + '\n' + beacon + ',\n' + crate + (',' if ended else ''))
 open(path, 'w').write(text)

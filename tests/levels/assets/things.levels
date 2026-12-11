@@ -265,7 +265,8 @@
                 { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } },
                 { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 },
                 { "id": "0b000000-0000-11ee-0000-000000000004", "type": "Chest", "x": 160, "y": 96, "fields": { "gold": 30, "label": "treasure", "price": 5, "note": "from the level" } },
-                { "id": "0b000000-0000-11ee-0000-000000000005", "type": "Beacon", "x": 36, "y": 60, "fields": { "power": 99, "blink": "Fast" } }
+                { "id": "0b000000-0000-11ee-0000-000000000005", "type": "Beacon", "x": 36, "y": 60, "fields": { "power": 99, "blink": "Fast" } },
+                { "id": "0b000000-0000-11ee-0000-000000000006", "type": "Crate", "x": 60, "y": 60, "fields": { "weight": 50 } }
               ]
             },
             {
