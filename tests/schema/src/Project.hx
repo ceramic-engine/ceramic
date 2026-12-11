@@ -95,7 +95,7 @@ class Project extends Entity {
                         props: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
                     },
                     plain: 'Hover',
-                    glow: { type: 'Glow', props: { strength: 2.5, tint: '#00FF00' } },
+                    glow: { type: 'GlowEffect', props: { strength: 2.5, tint: '#00FF00' } },
                     broken: { type: 'does.not.Exist' }
                 }
             }]
@@ -253,14 +253,14 @@ class Project extends Entity {
         check('registry: unknown type', Schema.typeClass('Nope') == null);
 
         // Hand written classes marked `@schema`
-        check('class: registered under the name of its @schema', Schema.typeClass('Lamp') == game.Lamp.LampState);
-        check('class: its name is found from its class', Schema.typeName('game.LampState') == 'Lamp');
-        check('class: created by name', Std.isOfType(Schema.create('Lamp'), game.Lamp.LampState));
-        check('class: its @field fields in declaration order', Schema.fieldNames('Lamp').join(',') == 'power,range,tint,mood,neighbours');
-        check('class: a field that is not marked is not one of the schema', Schema.fieldType('Lamp', 'lit') == null);
-        check('class: type of a Float field', Schema.fieldType('Lamp', 'power') == 'Float');
-        check('class: type of a Color field', Schema.fieldType('Lamp', 'tint') == 'ceramic.Color');
-        check('class: type of an array of references', Schema.fieldType('Lamp', 'neighbours') == 'Array<game.LampState>');
+        check('class: registered under the name of its class', Schema.typeClass('LampState') == game.Lamp.LampState);
+        check('class: its name is found from its class', Schema.typeName('game.LampState') == 'LampState');
+        check('class: created by name', Std.isOfType(Schema.create('LampState'), game.Lamp.LampState));
+        check('class: its @field fields in declaration order', Schema.fieldNames('LampState').join(',') == 'power,range,tint,mood,neighbours');
+        check('class: a field that is not marked is not one of the schema', Schema.fieldType('LampState', 'lit') == null);
+        check('class: type of a Float field', Schema.fieldType('LampState', 'power') == 'Float');
+        check('class: type of a Color field', Schema.fieldType('LampState', 'tint') == 'ceramic.Color');
+        check('class: type of an array of references', Schema.fieldType('LampState', 'neighbours') == 'Array<game.LampState>');
         check('class: a class of the module that is not marked is not registered', Schema.typeName('game.LampHelper') == null);
         check('class: an enum abstract marked @schema', Schema.enumValues('Mood') != null && Schema.enumValues('Mood').join(',') == 'Calm,Angry');
         check('class: its name is found from its type', Schema.enumName('game.Mood') == 'Mood');

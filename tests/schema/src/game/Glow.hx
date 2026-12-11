@@ -10,7 +10,7 @@ import ceramic.Visual;
  * name of its type, and its fields get their values without the file
  * telling their types.
  */
-@schema({ name: 'Glow' })
+@schema
 class GlowEffect extends Entity implements Component {
 
     @entity var visual:Visual;
