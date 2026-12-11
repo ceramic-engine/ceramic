@@ -26,8 +26,12 @@ class Marker extends Quad implements Spawn {
 
     public var spawned:Bool = false;
 
+    /** Whether the component its entity attaches was there when `spawn()` was called. */
+    public var componentAtSpawn:Bool = false;
+
     public function spawn():Void {
         spawned = true;
+        componentAtSpawn = hasComponent('bob');
     }
 
     public function sourceIid():String {

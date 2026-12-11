@@ -89,6 +89,14 @@ class LevelEntity {
      */
     public var iid:String;
 
+    /**
+     * The components the entity attaches to the object created from it,
+     * as its file writes them: by name, each with the `type` of the
+     * component and the values of its fields (`props`), the way an item of
+     * a fragment writes its own. Null when it has none.
+     */
+    public var components:haxe.DynamicAccess<Dynamic> = null;
+
     public function new(?levelsData:Levels, ?place:LevelsReading.LevelsEntityPlace, ?reading:LevelsReading) {
 
         this.levelsData = levelsData;
@@ -121,6 +129,9 @@ class LevelEntity {
             pxY = Std.int(node.get('y'));
             gridX = Std.int((pxX + (reading.float(editor, 'pivotX', 0) == 1 ? -1 : 0)) / gridSize);
             gridY = Std.int((pxY + (reading.float(editor, 'pivotY', 0) == 1 ? -1 : 0)) / gridSize);
+
+            final attached = reading.object(node.get('components'));
+            if (attached != null && attached.keys.length > 0) components = LevelsJson.toDynamic(attached);
 
             final entered = reading.object(node.get('fields'));
             fieldInstances = [for (info in reading.fieldInfos.get(typeName)) {

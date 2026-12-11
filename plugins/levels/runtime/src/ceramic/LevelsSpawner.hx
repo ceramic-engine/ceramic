@@ -162,6 +162,27 @@ class LevelsSpawner {
             }
         }
 
+        // The components an entity attaches to its object: once its fields are there, so that a component can read
+        // them, and before `spawn()`. A component that came back with its object from a save is left as it is.
+        // (a value that has to be loaded, like a texture, comes when it is loaded: the component is attached then)
+        for (i in 0...batch.length) {
+            var entity = batch[i];
+            var object:Dynamic = created[i];
+            if (entity.components == null || !Std.isOfType(object, Entity)) continue;
+            var holder:Entity = object;
+            var assets:Assets = levels.asset != null ? levels.asset.owner : null;
+            new ConvertComponentMap().basicToField(holder, 'components', assets, entity.components, function(components) {
+                if (components == null || holder.destroyed) return;
+                for (name => component in components) {
+                    if (holder.hasComponent(name)) {
+                        if (Std.isOfType(component, Entity)) (cast component : Entity).destroy();
+                        continue;
+                    }
+                    holder.component(name, component);
+                }
+            });
+        }
+
         // 4. Everything is filled
         for (i in 0...batch.length) {
             var object:Dynamic = created[i];

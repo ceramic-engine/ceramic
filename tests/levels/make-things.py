@@ -134,4 +134,9 @@ path = os.path.join(assets, 'things.levels')
 text = open(path).read()
 on_grid = '"spot": { "x": 32, "y": 48 }'
 assert text.count(on_grid) == 1, 'the point of the first lamp was not found as LDtk gives it'
-open(path, 'w').write(text.replace(on_grid, '"spot": { "x": 37, "y": 53 }'))
+text = text.replace(on_grid, '"spot": { "x": 37, "y": 53 }')
+# An entity can attach components to its object, the way an item of a fragment does: LDtk has no such thing
+plain = '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } }'
+assert text.count(plain) == 1, 'the marker was not found as the conversion writes it'
+text = text.replace(plain, '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } }')
+open(path, 'w').write(text)

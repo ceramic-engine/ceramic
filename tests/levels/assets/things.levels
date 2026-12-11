@@ -262,7 +262,7 @@
               "entities": [
                 { "id": "1a000000-0000-11ee-0000-000000000001", "type": "Lamp", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1, "spot": { "x": 37, "y": 53 }, "sign": { "x": 16, "y": 24, "w": 8, "h": 8 } } },
                 { "id": "1a000000-0000-11ee-0000-000000000002", "type": "Lamp", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
-                { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } },
+                { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } },
                 { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 },
                 { "id": "0b000000-0000-11ee-0000-000000000004", "type": "Chest", "x": 160, "y": 96, "fields": { "gold": 30, "label": "treasure", "price": 5, "note": "from the level" } }
               ]

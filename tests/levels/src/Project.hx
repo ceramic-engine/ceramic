@@ -238,6 +238,14 @@ class Project extends Entity {
             check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
             check('spawn: its field', marker.speed == 2.0 && marker.spawned);
+            // What the entity attaches to it: a component of the game, with its own field, there when spawn() is called
+            final bob:game.Bob = cast marker.component('bob');
+            check('spawn: the entity attaches a component to its object', bob != null && Std.isOfType(bob, game.Bob));
+            check('spawn: the component gets its fields from the entity', bob != null && bob.height == 4.0);
+            check('spawn: it is attached once the fields of the object are there', bob != null && bob.speedWhenAttached == 2.0);
+            check('spawn: and before spawn() is called', marker.componentAtSpawn);
+            check('levels: the components of an entity are read as they are written', entityOf(first, MARKER).components != null && entityOf(first, MARKER).components.get('bob').type == 'Bob');
+            check('levels: an entity that attaches nothing has none', entityOf(first, LAMP_A).components == null);
             check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 100 && marker.entityWidth == 16);
             check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
         }
