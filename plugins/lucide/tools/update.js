@@ -165,9 +165,11 @@ async function main() {
         ' * is the icon `alarm-clock`. The value is the name Lucide gives the icon.\n *\n' +
         ' * With the `glaze` plugin, an icon goes wherever the kit takes one\n' +
         ' * (`Button.component(\'bell\').icon(LucideIcon.Bell)`), once the icons\n' +
-        ' * are loaded and `Lucide.install(cx)` was called.\n */\n' +
-        'enum abstract LucideIcon(String) to String {\n\n' +
-        icons.map(icon => '    var ' + variant(icon.name) + ' = ' + haxeString(icon.name) + ';\n').join('') + '\n' +
+        ' * are loaded and `Lucide.install(cx)` was called.\n' +
+        ' *\n * It is not an `enum abstract`: importing one makes each of its values a\n' +
+        ' * name of the module, and Lucide has icons named `Type`, `Map`, `List`,\n * `Timer` or `File`.\n */\n' +
+        'abstract LucideIcon(String) to String {\n\n' +
+        icons.map(icon => '    public static inline final ' + variant(icon.name) + ':LucideIcon = cast ' + haxeString(icon.name) + ';\n').join('') + '\n' +
         '    /** The name Lucide gives the icon. */\n' +
         '    public var name(get, never):String;\n    inline function get_name():String return this;\n\n' +
         '    /** The icon of a name of Lucide (a name of before is understood), or null when Lucide has none of that name. */\n' +
