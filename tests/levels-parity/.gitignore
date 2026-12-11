@@ -1,0 +1,7 @@
+.DS_Store
+.haxelib
+/out
+/in
+/completion.hxml
+/project/
+/gen

@@ -1,0 +1,10 @@
+app:
+    package: ceramic.tests.levelsparity
+    name: levelsparity
+    displayName: levels parity
+    author: Ceramic
+    version: '1.0'
+
+    plugins:
+        - tilemap
+        - levels
