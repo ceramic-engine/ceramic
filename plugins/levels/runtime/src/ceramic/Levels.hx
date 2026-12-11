@@ -304,7 +304,6 @@ class Levels extends Entity {
         if (this.worlds != null) {
             for (i in 0...this.worlds.length) {
                 var world = this.worlds[i];
-                trace('world=$world');
                 if (world.iid == iid) {
                     return world;
                 }

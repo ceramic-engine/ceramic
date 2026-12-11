@@ -128,7 +128,16 @@ class Project extends Entity {
         }
 
         final doc = ceramic.LevelsFormat.fromLdtk(ceramic.LevelsJson.parse(text));
-        final exported:DynamicAccess<Dynamic> = ceramic.LevelsJson.toDynamic(ceramic.LevelsExport.toLdtk(doc, levels));
+        final exportedDoc = ceramic.LevelsExport.toLdtk(doc, levels);
+        // The project written back, kept when a path is given: an LDtk project a game runs on
+        #if (sys || nodejs)
+        final keptAt = Sys.getEnv('LEVELS_RULES_EXPORT');
+        if (keptAt != null && keptAt != '') {
+            sys.io.File.saveContent(keptAt, ceramic.LevelsJson.print(exportedDoc));
+            App.app.logger.info('rules: export written to ' + keptAt);
+        }
+        #end
+        final exported:DynamicAccess<Dynamic> = ceramic.LevelsJson.toDynamic(exportedDoc);
 
         final rawWorlds:Array<Dynamic> = json.get('worlds');
         final multipleWorlds = rawWorlds != null && rawWorlds.length > 0;
