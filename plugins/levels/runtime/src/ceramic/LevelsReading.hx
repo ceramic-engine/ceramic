@@ -179,6 +179,48 @@ class LevelsReading {
             }
         }
 
+        #if plugin_schema
+        // A type the file does not describe is one of the schema of the project: a class of the game marked `@schema`,
+        // or a type of a `.schema` file. What the file would say of it is asked to the registry of the schema.
+        final asked:Array<String> = [];
+        if (levelType != null && schemaTypes != null && !schemaTypes.exists(levelType)) asked.push(levelType);
+        else if (levelType != null && schemaTypes == null) asked.push(levelType);
+        for (world in LevelsFormat.items(doc.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    for (entity in LevelsFormat.items(layer.get('entities'))) {
+                        final name:String = entity.get('type');
+                        if (name != null && !typeNodes.exists(name) && asked.indexOf(name) == -1) asked.push(name);
+                    }
+                }
+            }
+        }
+        for (name in asked) {
+            final description = Schema.typeDescription(name);
+            if (description == null) continue;
+            final node = LevelsJson.parse(description);
+            final fields = object(node.get('fields'));
+            if (name == levelType) levelFields = fields;
+            else {
+                if (object(node.get('editor')) == null) fail('type $name of the schema of the project has no "editor": a type placed in a level needs at least a size');
+                typeNames.push(name);
+                typeNodes.set(name, node);
+            }
+            // The enums its fields are of come with it
+            if (fields != null) {
+                for (fieldName in fields.keys) {
+                    var field = object(fields.get(fieldName));
+                    if (field != null && field.get('type') == 'Array') field = object(field.get('of'));
+                    final enumName:String = field != null && field.get('type') == 'Enum' ? field.get('enum') : null;
+                    if (enumName == null || enumNodes.exists(enumName)) continue;
+                    final values:Array<Dynamic> = [for (value in Schema.enumValues(enumName)) value];
+                    enumNames.push(enumName);
+                    enumNodes.set(enumName, values);
+                }
+            }
+        }
+        #end
+
         // Numbers first, in the order of the document: definitions name each other in any order
         for (layer in LevelsFormat.items(doc.get('layers'))) {
             for (group in LevelsFormat.items(layer.get('ruleGroups'))) {

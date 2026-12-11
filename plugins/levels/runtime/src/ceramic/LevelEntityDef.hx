@@ -103,7 +103,8 @@ class LevelEntityDef {
             final editor = reading.object(node.get('editor'));
             final tile = reading.object(editor.get('tile'));
             final icon = reading.object(editor.get('icon'));
-            color = Color.fromString(editor.get('color'));
+            // (a type that says no color has the one a new type of entity gets)
+            color = Color.fromString(editor.get('color') != null ? editor.get('color') : '#94D9B3');
             width = Std.int(editor.get('width'));
             height = Std.int(editor.get('height'));
             identifier = name;

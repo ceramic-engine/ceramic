@@ -72,7 +72,8 @@ class SchemaMacro {
                         var reached = modulePath == path || modulePath.endsWith('.' + classType.name) || modulePath == classType.name
                             ? modulePath : modulePath + '.' + classType.name;
                         var typeExpr = Context.parse(reached, pos);
-                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}, $v{arguments}));
+                        var description = descriptionOf(classType, meta[0]);
+                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}, $v{arguments}, $v{description}));
 
                     case TAbstract(ref, _):
                         var abstractType = ref.get();
@@ -134,6 +135,143 @@ class SchemaMacro {
     /**
      * The name of a type in data files: the `name` of its `@schema`, or the name of its class.
      */
+    /**
+     * Whether a variable is where a model keeps the value of one of its
+     * fields (`unobservedGold` for `gold`): it carries the marks of the
+     * field, and is not a field of the schema itself.
+     */
+    static function isKeptCopy(classType:ClassType, field:ClassField):Bool {
+
+        var name = field.name;
+        if (!name.startsWith('unobserved') || name.length <= 10) return false;
+        var of = name.charAt(10).toLowerCase() + name.substr(11);
+        for (other in classType.fields.get()) {
+            if (other.name == of) return true;
+        }
+        return false;
+
+    }
+
+    /**
+     * A class as the entry of a `.schema` file would write it, in JSON:
+     * the options of its `@schema` (its `editor` among them), and its
+     * fields with the type a schema gives them and the options of their
+     * `@field`. A field whose type a schema has no name for is left out.
+     */
+    static function descriptionOf(classType:ClassType, meta:MetadataEntry):String {
+
+        var parts:Array<String> = [];
+        if (meta.params != null && meta.params.length > 0) {
+            switch meta.params[0].expr {
+                case EObjectDecl(options):
+                    for (option in options) {
+                        if (option.field == 'name') continue;
+                        parts.push(haxe.Json.stringify(option.field) + ':' + jsonOf(option.expr));
+                    }
+                default:
+            }
+        }
+        var fields:Array<String> = [];
+        describeFields(classType, fields, new Map());
+        parts.push('"fields":{' + fields.join(',') + '}');
+        return '{' + parts.join(',') + '}';
+
+    }
+
+    static function describeFields(classType:ClassType, into:Array<String>, seen:Map<String,Bool>):Void {
+
+        if (classType.superClass != null) describeFields(classType.superClass.t.get(), into, seen);
+        for (field in classType.fields.get()) {
+            if (!field.meta.has('field') || seen.exists(field.name) || isKeptCopy(classType, field)) continue;
+            seen.set(field.name, true);
+            var typed = schemaTypeOf(field.type);
+            if (typed == null) continue;
+            var entry:Array<String> = typed.keys;
+            if (typed.optional) entry.push('"optional":true');
+            for (meta in field.meta.extract('field')) {
+                if (meta.params == null || meta.params.length == 0) continue;
+                switch meta.params[0].expr {
+                    case EObjectDecl(options):
+                        for (option in options) {
+                            // (said by the type of the field already)
+                            if (option.field == 'type' || option.field == 'of' || option.field == 'enum' || option.field == 'to') continue;
+                            entry.push(haxe.Json.stringify(option.field) + ':' + jsonOf(option.expr));
+                        }
+                    default:
+                }
+            }
+            into.push(haxe.Json.stringify(field.name) + ':{' + entry.join(',') + '}');
+        }
+
+    }
+
+    /**
+     * The type a schema gives a field of a Haxe type, as the keys of its
+     * entry (`"type":"Enum","enum":"Mood"`), or null when it has none.
+     */
+    static function schemaTypeOf(type:Type):Null<{keys:Array<String>, optional:Bool}> {
+
+        return switch type {
+            case TAbstract(ref, params):
+                var abstractType = ref.get();
+                var path = pathOf(abstractType.pack, abstractType.name);
+                switch path {
+                    case 'Null':
+                        var inner = schemaTypeOf(params[0]);
+                        inner != null ? { keys: inner.keys, optional: true } : null;
+                    case 'Int': { keys: ['"type":"Int"'], optional: false };
+                    case 'Float': { keys: ['"type":"Float"'], optional: false };
+                    case 'Bool': { keys: ['"type":"Bool"'], optional: false };
+                    case 'ceramic.Color': { keys: ['"type":"Color"'], optional: false };
+                    default:
+                        var named = abstractType.meta.extract('schema');
+                        if (named.length > 0 && abstractType.meta.has(':enum')) {
+                            { keys: ['"type":"Enum"', '"enum":' + haxe.Json.stringify(nameOf(named[0], abstractType.name))], optional: false };
+                        }
+                        else null;
+                }
+            case TInst(ref, params):
+                var classType = ref.get();
+                var path = pathOf(classType.pack, classType.name);
+                switch path {
+                    case 'String': { keys: ['"type":"String"'], optional: false };
+                    case 'ceramic.Point': { keys: ['"type":"Point"'], optional: false };
+                    case 'ceramic.SchemaTile': { keys: ['"type":"Tile"'], optional: false };
+                    case 'Array':
+                        var inner = schemaTypeOf(params[0]);
+                        inner != null ? { keys: ['"type":"Array"', '"of":{' + inner.keys.join(',') + '}'], optional: false } : null;
+                    default:
+                        var named = classType.meta.extract('schema');
+                        // A field that holds an object of a type of the schema points to it
+                        named.length > 0 ? { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(nameOf(named[0], classType.name))], optional: true } : null;
+                }
+            case TType(ref, params):
+                schemaTypeOf(Context.follow(type, true));
+            case TLazy(f):
+                schemaTypeOf(f());
+            default: null;
+        }
+
+    }
+
+    /** A constant of the code as JSON: what the options of `@schema` and `@field` are made of. */
+    static function jsonOf(expr:Expr):String {
+
+        return switch expr.expr {
+            case EConst(CString(text, _)): haxe.Json.stringify(text);
+            case EConst(CInt(text)) | EConst(CFloat(text)): text;
+            case EConst(CIdent('true')): 'true';
+            case EConst(CIdent('false')): 'false';
+            case EConst(CIdent('null')): 'null';
+            case EUnop(OpNeg, false, inner): '-' + jsonOf(inner);
+            case EArrayDecl(values): '[' + [for (value in values) jsonOf(value)].join(',') + ']';
+            case EObjectDecl(fields): '{' + [for (field in fields) haxe.Json.stringify(field.field) + ':' + jsonOf(field.expr)].join(',') + '}';
+            case EParenthesis(inner): jsonOf(inner);
+            default: Context.error('Schema: an option of @schema or @field is a constant (a number, a text, true, false, a list or an object of them)', expr.pos);
+        }
+
+    }
+
     /**
      * What a field does when its object comes back from a save: `save`
      * when it keeps what the save gave it, `level` when it is given its
@@ -243,7 +381,7 @@ class SchemaMacro {
             serialized.set(name, true);
         }
         for (field in classType.fields.get()) {
-            if (!field.meta.has('field') || seen.exists(field.name)) continue;
+            if (!field.meta.has('field') || seen.exists(field.name) || isKeptCopy(classType, field)) continue;
             switch field.kind {
                 case FVar(_, _):
                     seen.set(field.name, true);

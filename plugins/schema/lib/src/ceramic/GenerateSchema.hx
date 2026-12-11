@@ -181,7 +181,7 @@ class GenerateSchema {
     function run(schemas:Array<GenerateSchemaSource>, collections:Array<GenerateSchemaSource>):Void {
 
         var enumNodes:Map<String,SchemaJsonValue> = new Map();
-        var typeNodes:Map<String,SchemaJsonValue> = new Map();
+        var typeNodes:Map<String,SchemaJsonValue> = typeEntries;
 
         // First pass: collect the names, so that a type can point to any other
         for (schema in schemas) {
@@ -584,6 +584,23 @@ class GenerateSchema {
 
 /// Registry
 
+    /** The entry of each type, as its schema file writes it: what tells of the type to who needs more than its class. */
+    var typeEntries:Map<String,SchemaJsonValue> = new Map();
+
+    /** A JSON value as a text on one line, its keys in their order. */
+    static function jsonText(value:SchemaJsonValue):String {
+
+        return switch value {
+            case JNull: 'null';
+            case JBool(v): v ? 'true' : 'false';
+            case JNumber(_, raw): raw;
+            case JString(v): haxe.Json.stringify(v);
+            case JArray(items): '[' + [for (item in items) jsonText(item)].join(',') + ']';
+            case JObject(keys, values): '{' + [for (key in keys) haxe.Json.stringify(key) + ':' + jsonText(values.get(key))].join(',') + '}';
+        }
+
+    }
+
     function generateTypesFile():Void {
 
         var buf = new StringBuf();
@@ -599,7 +616,9 @@ class GenerateSchema {
         for (name in typeNames) {
             var fields = typeFields.get(name);
             var listed = fields != null ? [for (field in fields) '{ name: ${quote(field.name)}, type: ${quote(field.type)} }'] : [];
-            buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)}, [${listed.join(', ')}]);\n');
+            // (with its entry of the schema: what places an entity of the type in a level, and what its fields are)
+            var entry = typeEntries.get(name);
+            buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)}, [${listed.join(', ')}], null, ${entry != null ? quote(jsonText(entry)) : 'null'});\n');
         }
         if (modules.length > 0) {
             // The classes of the project marked `@schema`: read by the compiler, with their real types

@@ -45,7 +45,10 @@ class Schema {
      * @param constructorArguments For a hand written class whose constructor takes
      *               arguments: the field each one takes its value from
      */
-    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String, ?restore:String}>, ?constructorArguments:Array<String>):Void {
+    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String, ?restore:String}>, ?constructorArguments:Array<String>, ?description:String):Void {
+
+        if (description != null) typeDescriptions.set(name, description);
+
 
         if (constructorArguments != null && constructorArguments.length > 0) {
             typeConstructorArguments.set(name, constructorArguments);
@@ -89,6 +92,28 @@ class Schema {
 
         var types = typeFieldTypes.get(name);
         return types != null ? types.get(field) : null;
+
+    }
+
+    static var typeDescriptions:Map<String,String> = new Map();
+
+    /**
+     * What a type is, as the entry of a `.schema` file writes one, in
+     * JSON: its `fields` by name (each with its `type` and its options)
+     * and, under `editor`, what places an object of the type in a level
+     * (size, pivot, icon). Null when the type is not registered.
+     *
+     * A type of a schema file has its entry as it is written. A class
+     * marked `@schema` has the same thing, made from the class: the
+     * options of its `@schema` and of its `@field`, and the types of its
+     * fields.
+     *
+     * It is what lets a levels file place entities of a type it does not
+     * describe itself.
+     */
+    public static function typeDescription(name:String):String {
+
+        return typeDescriptions.get(name);
 
     }
 

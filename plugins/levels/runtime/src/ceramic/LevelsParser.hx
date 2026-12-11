@@ -56,7 +56,7 @@ class LevelsParser {
             return doc;
         }
         catch (e:Dynamic) {
-            log.error('Failed to read levels data: ' + e);
+            log.error('Failed to read levels data: ' + e + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
             return null;
         }
 
@@ -91,7 +91,7 @@ class LevelsParser {
             return new Levels(doc, loadLevelTilemap);
         }
         catch (e:Dynamic) {
-            log.error('Failed to read levels data: ' + e);
+            log.error('Failed to read levels data: ' + e + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
             return null;
         }
 

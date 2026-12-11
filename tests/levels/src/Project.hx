@@ -46,6 +46,7 @@ class Project extends Entity {
                 check('assets: loaded', success);
                 sameAsLdtk();
                 spawnOfALevel();
+                typeOfTheProject();
                 spawnFromASave();
                 spawnOfAWorld();
             }
@@ -167,7 +168,7 @@ class Project extends Entity {
         if (levels == null) return;
         final first = levels.worlds[0].levels[0];
         final second = levels.worlds[0].levels[1];
-        check('spawn: entities of a level', first.entities().length == 5 && second.entities().length == 2);
+        check('spawn: entities of a level', first.entities().length == 6 && second.entities().length == 2);
 
         // Nothing exists until the game asks
         final lampA = entityOf(first, LAMP_A);
@@ -249,7 +250,7 @@ class Project extends Entity {
             check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 100 && marker.entityWidth == 16);
             check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
         }
-        check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 3);
+        check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 4);
 
         // The end of a level: its objects go, those of the other level stay
         first.destroySpawned();
@@ -258,6 +259,34 @@ class Project extends Entity {
         parent.destroy();
         levels.destroySpawned();
         check('spawn: destroyed with everything', c != null && c.destroyed && keeper != null && keeper.destroyed);
+
+    }
+
+    /**
+     * An entity of a type its file does not describe: the type is one of
+     * the schema of the project, which says how it is placed and what its
+     * fields are.
+     */
+    function typeOfTheProject():Void {
+
+        final levels:Levels = assets.levels('things');
+        if (levels == null) return;
+        final first = levels.worlds[0].levels[0];
+        final BEACON = '0b000000-0000-11ee-0000-000000000005';
+        final beacon = entityOf(first, BEACON);
+        check('project type: its entity is read', beacon != null && beacon.def != null && beacon.def.identifier == 'Beacon');
+        if (beacon == null || beacon.def == null) return;
+        check('project type: placed with the size its class gives', beacon.width == 8 && beacon.height == 12 && beacon.def.width == 8);
+        check('project type: and its pivot', beacon.def.pivotX == 0.5 && beacon.def.pivotY == 1);
+        check('project type: and its tags', beacon.def.tags.length == 1 && beacon.def.tags[0] == 'light');
+        check('project type: its fields are those of the class', beacon.def.fieldDefs.length == 3 && beacon.def.fieldDef('power').type == 'Float');
+        check('project type: a field of an enum of the project', beacon.def.fieldDef('blink').type == 'LocalEnum.Blink' && beacon.fieldInstance('blink').value == 'Fast');
+        check('project type: a number stays within the bounds its field gives', beacon.fieldInstance('power').value == 10.0);
+        check('project type: the enum came with the type', levels.defs.enumDef('Blink') != null && levels.defs.enumDef('Blink').values.length == 2);
+        final made:game.Beacon = cast beacon.spawn();
+        check('project type: an object of the class is created', made != null && Std.isOfType(made, game.Beacon));
+        check('project type: with its fields', made != null && made.power == 10.0 && made.blink == game.Beacon.Blink.Fast && made.label == 'none');
+        first.destroySpawned();
 
     }
 
@@ -331,7 +360,7 @@ class Project extends Entity {
         final levels:Levels = assets.levels('things');
         if (levels == null) return;
         final world = levels.worlds[0];
-        check('world: its entities are those of its levels', world.entities().length == 7);
+        check('world: its entities are those of its levels', world.entities().length == 8);
 
         // An object made by the game for one entity, and one that existed before for another
         final ownKeeper = new game.Keeper('made by the game');
@@ -341,7 +370,7 @@ class Project extends Entity {
         levels.spawnRestore = entity -> entity.iid == LAMP_B ? kept : null;
 
         final made = world.spawnEntities();
-        check('world: every entity of a type', made.length == 6);
+        check('world: every entity of a type', made.length == 7);
         final first = world.levels[0];
         final second = world.levels[1];
         check('world: spawnCreate gives the object', entityOf(second, KEEPER).spawned == ownKeeper);

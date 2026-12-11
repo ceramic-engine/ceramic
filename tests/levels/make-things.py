@@ -139,4 +139,12 @@ text = text.replace(on_grid, '"spot": { "x": 37, "y": 53 }')
 plain = '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } }'
 assert text.count(plain) == 1, 'the marker was not found as the conversion writes it'
 text = text.replace(plain, '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } }')
+# An entity of a type the file does not describe: a class of the game, which says by itself how it is placed
+BEACON = '0b000000-0000-11ee-0000-000000000005'
+chest_line = [line for line in text.split('\n') if CHEST in line and '"type": "Chest"' in line]
+assert len(chest_line) == 1, 'the chest was not found as the conversion writes it'
+indent = chest_line[0][:len(chest_line[0]) - len(chest_line[0].lstrip())]
+ended = chest_line[0].rstrip().endswith(',')
+beacon = indent + '{ "id": "%s", "type": "Beacon", "x": 36, "y": 60, "fields": { "power": 99, "blink": "Fast" } }' % BEACON
+text = text.replace(chest_line[0], (chest_line[0] if ended else chest_line[0] + ',') + '\n' + beacon + (',' if ended else ''))
 open(path, 'w').write(text)

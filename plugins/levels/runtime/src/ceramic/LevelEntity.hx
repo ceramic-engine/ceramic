@@ -110,7 +110,7 @@ class LevelEntity {
 
             final typeName:String = node.get('type');
             final typeNode = reading.typeNodes.get(typeName);
-            if (typeNode == null) reading.fail('entity $iid names a type that is not in the file ($typeName)');
+            if (typeNode == null) reading.fail('entity $iid names a type that is neither in the file nor in the schema of the project ($typeName)');
             final editor = reading.object(typeNode.get('editor'));
             final layerDef = reading.layerNodes.get(place.layer.get('layer'));
             final gridSize = layerDef != null ? Std.int(layerDef.get('gridSize')) : 16;
