@@ -141,6 +141,9 @@ class Levels extends Entity {
      * Set to give an entity an object that exists already, such as one
      * that came back from a save: called before `spawnCreate`. Return the
      * object, or `null` when there is none for that entity.
+     *
+     * Such an object keeps its fields marked `@serialize`, which the save
+     * holds, and gets the others from its entity (see `Spawn`).
      */
     public var spawnRestore:(entity:LevelEntity)->Dynamic = null;
 

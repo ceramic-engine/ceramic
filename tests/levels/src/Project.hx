@@ -267,11 +267,15 @@ class Project extends Entity {
         final chest:game.Chest = cast entityOf(first, CHEST).spawned;
         check('save: a model is created from its entity', chest != null && chest.gold == 30 && !chest.opened);
         if (chest == null) return;
+        check('save: a new object has every field of its entity', chest.label == 'treasure' && chest.price == 5 && chest.note == 'from the level');
+        check('save: a new object knows it does not come from a save', chest.spawnCalls == 1 && !chest.spawnRestored && !chest.restoredAtSpawn);
         // What tells it from another one in a save is the id of its entity
         check('save: its id in a save is the id of its entity', Reflect.field(chest, '_serializeId') == CHEST);
 
         // The game goes on, and saves
         chest.opened = true;
+        chest.gold = 12;
+        chest.price = 99;
         final save = new game.Save();
         save.chests = [chest];
         save.last = chest;
@@ -294,6 +298,14 @@ class Project extends Entity {
         final back:game.Chest = cast entityOf(first, CHEST).spawned;
         check('save: the entity gets the object of the save', back == loaded.chests[0] && back == loaded.last);
         check('save: with what the game had changed', back != null && back.opened);
+        if (back != null) {
+            // The level gives its fields again, but for the ones the save holds
+            check('save: a field of the save keeps what the game made of it', back.gold == 12);
+            check('save: a field the save does not hold is given by the level', back.label == 'treasure');
+            check('save: a field marked to follow the level does, though the save holds it', back.price == 5);
+            check('save: a field marked to follow the save is left alone', back.note == '');
+            check('save: the object knows it came back from a save, when spawn() is called too', back.spawnRestored && back.restoredAtSpawn && back.spawnCalls == 1);
+        }
         // An entity the save does not know gets a new object
         first.spawnEntities(entity -> entity.iid == LAMP_A);
         check('save: an entity the save does not know gets a new object', entityOf(first, LAMP_A).spawned != null);

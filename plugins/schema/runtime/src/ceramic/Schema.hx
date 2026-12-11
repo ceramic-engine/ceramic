@@ -45,7 +45,7 @@ class Schema {
      * @param constructorArguments For a hand written class whose constructor takes
      *               arguments: the field each one takes its value from
      */
-    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String}>, ?constructorArguments:Array<String>):Void {
+    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String, ?restore:String}>, ?constructorArguments:Array<String>):Void {
 
         if (constructorArguments != null && constructorArguments.length > 0) {
             typeConstructorArguments.set(name, constructorArguments);
@@ -57,12 +57,15 @@ class Schema {
         if (fields != null) {
             var names:Array<String> = [];
             var types:Map<String,String> = new Map();
+            var restores:Map<String,String> = new Map();
             for (field in fields) {
                 names.push(field.name);
                 types.set(field.name, field.type);
+                if (field.restore != null) restores.set(field.name, field.restore);
             }
             typeFieldNames.set(name, names);
             typeFieldTypes.set(name, types);
+            typeFieldRestores.set(name, restores);
         }
 
     }
@@ -86,6 +89,24 @@ class Schema {
 
         var types = typeFieldTypes.get(name);
         return types != null ? types.get(field) : null;
+
+    }
+
+    static var typeFieldRestores:Map<String,Map<String,String>> = new Map();
+
+    /**
+     * Whether a field of a type keeps its value when its object comes
+     * back from a save: the data the object is created from (a level) then
+     * leaves the field as the save gave it.
+     *
+     * It is so for a field marked `@serialize`, whose value is in the save,
+     * and for any field marked `@field({ restore: 'save' })`. A field marked
+     * `@field({ restore: 'level' })` is always given its value again.
+     */
+    public static function fieldKeptOnRestore(name:String, field:String):Bool {
+
+        var restores = typeFieldRestores.get(name);
+        return restores != null && restores.get(field) == 'save';
 
     }
 

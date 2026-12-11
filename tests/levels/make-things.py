@@ -39,7 +39,7 @@ marker = entity_def('Marker', 9103, [field_def('speed', 'Float')], pivot=(0.5, 1
 # No class of the game is named after it: it stays data
 ghost = entity_def('Ghost', 9104, [])
 # A model of the game that is saved: what comes back from a save is given back to its entity
-chest = entity_def('Chest', 9105, [field_def('gold', 'Int')])
+chest = entity_def('Chest', 9105, [field_def('gold', 'Int'), field_def('label', 'String'), field_def('price', 'Int'), field_def('note', 'String')])
 data['defs']['entities'] = [lamp, keeper, marker, ghost, chest]
 
 layer_def = copy.deepcopy(data['defs']['layers'][0])
@@ -108,7 +108,7 @@ entity_layer(first, L1, [
     entity(lamp, LAMP_B, 10, 6, {'label': 'second', 'neighbours': [ref(LAMP_A, first, L1)]}, first, L1),
     entity(marker, MARKER, 12, 20, {'speed': 2.0}, first, L1),
     entity(ghost, GHOST, 1, 1, {}, first, L1),
-    entity(chest, CHEST, 20, 12, {'gold': 30}, first, L1),
+    entity(chest, CHEST, 20, 12, {'gold': 30, 'label': 'treasure', 'price': 5, 'note': 'from the level'}, first, L1),
 ])
 entity_layer(second, L2, [
     entity(lamp, LAMP_C, 2, 2, {'label': 'third', 'power': 9.0}, second, L2),

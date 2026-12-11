@@ -83,7 +83,10 @@
           "icon": { "parts": [{ "name": "square" }] }
         },
         "fields": {
-          "gold": { "type": "Int" }
+          "gold": { "type": "Int" },
+          "label": { "type": "String" },
+          "price": { "type": "Int" },
+          "note": { "type": "String" }
         }
       }
     }
@@ -261,7 +264,7 @@
                 { "id": "1a000000-0000-11ee-0000-000000000002", "type": "Lamp", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
                 { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } },
                 { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 },
-                { "id": "0b000000-0000-11ee-0000-000000000004", "type": "Chest", "x": 160, "y": 96, "fields": { "gold": 30 } }
+                { "id": "0b000000-0000-11ee-0000-000000000004", "type": "Chest", "x": 160, "y": 96, "fields": { "gold": 30, "label": "treasure", "price": 5, "note": "from the level" } }
               ]
             },
             {

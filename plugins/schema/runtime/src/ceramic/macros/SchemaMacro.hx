@@ -134,6 +134,32 @@ class SchemaMacro {
     /**
      * The name of a type in data files: the `name` of its `@schema`, or the name of its class.
      */
+    /**
+     * What a field does when its object comes back from a save: `save`
+     * when it keeps what the save gave it, `level` when it is given its
+     * value again. Said by `@field({ restore: ... })`, and otherwise `save`
+     * for a field marked `@serialize`, whose value is in the save.
+     */
+    static function restoreOf(field:ClassField, serialized:Bool):String {
+
+        for (meta in field.meta.extract('field')) {
+            if (meta.params == null || meta.params.length == 0) continue;
+            switch meta.params[0].expr {
+                case EObjectDecl(options):
+                    for (option in options) {
+                        if (option.field != 'restore') continue;
+                        switch option.expr.expr {
+                            case EConst(CString(text, _)) if (text == 'save' || text == 'level'): return text;
+                            default: Context.error('Schema: restore is \'save\' or \'level\'', option.expr.pos);
+                        }
+                    }
+                default:
+            }
+        }
+        return serialized ? 'save' : 'level';
+
+    }
+
     static function nameOf(meta:MetadataEntry, fallback:String):String {
 
         if (meta.params != null && meta.params.length > 0) {
@@ -208,13 +234,22 @@ class SchemaMacro {
         if (classType.superClass != null) {
             collectFields(classType.superClass.t.get(), into, seen);
         }
+        // A field of a model marked `@serialize` is kept as `unobservedName`, which is what holds the mark once the class is built
+        var serialized = new Map<String,Bool>();
+        for (field in classType.fields.get()) {
+            if (!field.meta.has('serialize')) continue;
+            var name = field.name;
+            if (name.startsWith('unobserved') && name.length > 10) name = name.charAt(10).toLowerCase() + name.substr(11);
+            serialized.set(name, true);
+        }
         for (field in classType.fields.get()) {
             if (!field.meta.has('field') || seen.exists(field.name)) continue;
             switch field.kind {
                 case FVar(_, _):
                     seen.set(field.name, true);
                     var type = TypeTools.toString(field.type);
-                    into.push(macro { name: $v{field.name}, type: $v{type} });
+                    var restore = restoreOf(field, serialized.exists(field.name));
+                    into.push(macro { name: $v{field.name}, type: $v{type}, restore: $v{restore} });
                 default:
                     Context.error('Schema: @field is for a variable, ${field.name} is not one', field.pos);
             }

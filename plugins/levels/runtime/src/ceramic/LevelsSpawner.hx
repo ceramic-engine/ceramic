@@ -117,12 +117,14 @@ class LevelsSpawner {
                 if (arguments.indexOf(fieldName) != -1) continue;
                 var field = entity.fieldInstance(fieldName);
                 if (field == null || !field.given || field.value == null || isReference(field.value)) continue;
+                // An object that came back from a save keeps what the save holds (see `Schema.fieldKeptOnRestore()`)
+                if (restored[i] && Schema.fieldKeptOnRestore(name, fieldName)) continue;
                 Reflect.setProperty(object, fieldName, plainValue(field.value));
             }
             var level = levelOf(entity);
             if (Std.isOfType(object, Spawn)) {
                 var spawned:Spawn = object;
-                spawned._spawnContext(entity, level);
+                spawned._spawnContext(entity, level, restored[i]);
             }
             if (Std.isOfType(object, Visual)) {
                 var visual:Visual = object;
