@@ -32,15 +32,19 @@ class LevelEnumValueDef {
      */
     public var tileId:Null<Int>;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?entry:Dynamic, ?reading:LevelsReading) {
 
         this.defs = defs;
 
-        if (json != null) {
-            tileSrcRect = json.get('__tileSrcRect') != null ? LevelsHelpers.toIntArray(json.get('__tileSrcRect')) : null;
-            color = Std.int(json.get('color'));
-            id = json.get('id');
-            tileId = json.get('tileId') != null ? json.get('tileId') : -1;
+        if (entry != null && reading != null) {
+            // A value of an enum of a schema: its name, or an object that has it with what the editor shows it with
+            final asObject = reading.object(entry);
+            final editor = asObject != null ? reading.object(asObject.get('editor')) : null;
+            final given:Null<Int> = editor != null && editor.get('color') != null ? reading.colorToInt(editor.get('color')) : null;
+            tileSrcRect = null;
+            color = given != null ? given : -1;
+            id = asObject != null ? asObject.get('name') : entry;
+            tileId = -1;
         }
 
     }

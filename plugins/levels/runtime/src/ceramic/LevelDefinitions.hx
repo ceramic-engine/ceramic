@@ -57,43 +57,22 @@ class LevelDefinitions {
      */
     public var tilesets:Array<LevelTileset>;
 
-    public function new(?levelsData:Levels, ?json:DynamicAccess<Dynamic>) {
+    public function new(?levelsData:Levels, ?reading:LevelsReading) {
 
         if (levelsData != null) {
             this.levelsData = levelsData;
             levelsData.defs = this;
         }
 
-        if (json != null) {
-            var tilesetsJson:Array<Dynamic> = json.get('tilesets');
-            tilesets = tilesetsJson != null ? [for (i in 0...tilesetsJson.length) {
-                new LevelTileset(this, tilesetsJson[i]);
-            }] : [];
-
-            var entitiesJson:Array<Dynamic> = json.get('entities');
-            entities = entitiesJson != null ? [for (i in 0...entitiesJson.length) {
-                new LevelEntityDef(this, entitiesJson[i]);
-            }] : [];
-
-            var enumsJson:Array<Dynamic> = json.get('enums');
-            enums = enumsJson != null ? [for (i in 0...enumsJson.length) {
-                new LevelEnumDef(this, enumsJson[i]);
-            }] : [];
-
-            var externalEnumsJson:Array<Dynamic> = json.get('externalEnums');
-            externalEnums = externalEnumsJson != null ? [for (i in 0...externalEnumsJson.length) {
-                new LevelEnumDef(this, externalEnumsJson[i]);
-            }] : [];
-
-            var layersJson:Array<Dynamic> = json.get('layers');
-            layers = layersJson != null ? [for (i in 0...layersJson.length) {
-                new LevelLayerDef(this, layersJson[i]);
-            }] : [];
-
-            var levelFieldsJson:Array<Dynamic> = json.get('levelFields');
-            levelFields = levelFieldsJson != null ? [for (i in 0...levelFieldsJson.length) {
-                new LevelFieldDef(this, levelFieldsJson[i]);
-            }] : [];
+        if (reading != null) {
+            final doc = reading.doc;
+            tilesets = [for (item in LevelsFormat.items(doc.get('tilesets'))) new LevelTileset(this, item, reading)];
+            entities = [for (name in reading.typeNames) new LevelEntityDef(this, name, reading)];
+            enums = [for (name in reading.enumNames) new LevelEnumDef(this, name, reading)];
+            // An enum of a levels file is one of its schema: none is read from another file
+            externalEnums = [];
+            layers = [for (item in LevelsFormat.items(doc.get('layers'))) new LevelLayerDef(this, item, reading)];
+            levelFields = [for (info in reading.fieldInfos.get('')) new LevelFieldDef(this, info)];
         }
 
     }

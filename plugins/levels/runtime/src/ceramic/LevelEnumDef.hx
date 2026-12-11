@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -42,21 +43,19 @@ class LevelEnumDef {
      */
     public var values:Array<LevelEnumValueDef>;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?name:String, ?reading:LevelsReading) {
 
         this.defs = defs;
 
-        if (json != null) {
-            externalRelPath = json.get('externalRelPath');
-            iconTilesetUid = json.get('iconTilesetUid') != null ? Std.int(json.get('iconTilesetUid')) : -1;
-            identifier = json.get('identifier');
-            tags = LevelsHelpers.toStringArray(json.get('tags'));
-            uid = Std.int(json.get('uid'));
-
-            var valuesJson:Array<Dynamic> = json.get('values');
-            values = valuesJson != null ? [for (i in 0...valuesJson.length) {
-                new LevelEnumValueDef(defs, valuesJson[i]);
-            }] : [];
+        if (name != null && reading != null) {
+            final node:Dynamic = reading.enumNodes.get(name);
+            final editor = (node is LevelsJsonObject) ? reading.object((node : LevelsJsonObject).get('editor')) : null;
+            externalRelPath = null;
+            iconTilesetUid = reading.tilesetUid(editor != null ? editor.get('tileset') : null);
+            identifier = name;
+            tags = [];
+            uid = reading.enumUids.get(name);
+            values = [for (entry in reading.enumEntries(name)) new LevelEnumValueDef(defs, entry, reading)];
         }
 
     }

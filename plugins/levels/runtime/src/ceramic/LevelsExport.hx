@@ -20,7 +20,8 @@ class LevelsExport {
     public static function toLdtk(doc:LevelsJsonObject, ?source:Levels):LevelsJsonObject {
 
         final json = LevelsFormat.toLdtk(doc);
-        final levels = new Levels(LevelsJson.toDynamic(json));
+        // The levels of the same document, to run its rules: they are in the order the project is written in
+        final levels = new Levels(doc);
 
         if (source != null && source.defs != null && source.defs.tilesets != null) {
             final tilesets = levels.defs.tilesets;

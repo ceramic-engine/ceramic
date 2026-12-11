@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -52,23 +53,18 @@ class LevelWorld {
      */
     public var worldLayout:LevelWorldLayout;
 
-    public function new(?levelsData:Levels, ?json:DynamicAccess<Dynamic>) {
+    public function new(?levelsData:Levels, ?node:LevelsJsonObject, ?reading:LevelsReading) {
 
         this.levelsData = levelsData;
 
-        if (json != null) {
-
-            identifier = json.get('identifier');
-            iid = json.get('iid');
-
-            var levelsJson:Array<Dynamic> = json.get('levels');
-            levels = levelsJson != null ? [for (i in 0...levelsJson.length) {
-                new Level(levelsData, this, levelsJson[i]);
-            }] : [];
-
-            worldGridWidth = json.get('worldGridWidth') != null ? json.get('worldGridWidth') : -1;
-            worldGridHeight = json.get('worldGridHeight') != null ? json.get('worldGridHeight') : -1;
-            worldLayout = json.get('worldLayout') != null ? LevelWorldLayout.fromString(json.get('worldLayout')) : None;
+        if (node != null && reading != null) {
+            identifier = node.get('name');
+            iid = node.get('id');
+            worldGridWidth = reading.int(node, 'gridWidth', 256);
+            worldGridHeight = reading.int(node, 'gridHeight', 256);
+            worldLayout = LevelWorldLayout.fromString(reading.text(node, 'layout', 'Free'));
+            final siblings = LevelsFormat.items(node.get('levels'));
+            levels = [for (level in siblings) new Level(levelsData, this, level, siblings, reading)];
         }
 
     }

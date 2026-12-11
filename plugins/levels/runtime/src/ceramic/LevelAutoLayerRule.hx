@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -153,70 +154,87 @@ class LevelAutoLayerRule {
      */
     public var rule:ldtk.rules.RuleDef = null;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?node:LevelsJsonObject, ?reading:LevelsReading) {
 
-        if (json != null) {
-            active = json.get('active');
-            breakOnMatch = json.get('breakOnMatch');
-            chance = json.get('chance');
-            checker = LevelCheckerMode.fromString(json.get('checker'));
-            flipX = json.get('flipX');
-            flipY = json.get('flipY');
-            outOfBoundsValue = json.get('outOfBoundsValue') != null ? Std.int(json.get('outOfBoundsValue')) : -1;
-            pattern = LevelsHelpers.toIntArray(json.get('pattern'));
+        if (node != null && reading != null) {
+            active = reading.bool(node, 'active', true);
+            breakOnMatch = reading.bool(node, 'breakOnMatch', true);
+            chance = reading.float(node, 'chance', 1);
+            checker = LevelCheckerMode.fromString(reading.text(node, 'checker', 'None'));
+            flipX = reading.bool(node, 'flipX', false);
+            flipY = reading.bool(node, 'flipY', false);
+            outOfBoundsValue = reading.int(node, 'outOfBoundsValue', -1);
+            pattern = LevelsHelpers.toIntArray(node.get('pattern'));
 
-            var rawPatternAlt:Array<Dynamic> = json.get('patternAlt');
+            // Every cell has its other conditions, a list that is empty when there is none
+            final rawPatternAlt:Array<Dynamic> = node.get('patternAlt');
             if (rawPatternAlt != null) {
                 patternAlt = [for (i in 0...rawPatternAlt.length) rawPatternAlt[i] != null ? LevelsHelpers.toIntArray(rawPatternAlt[i]) : []];
             }
             else {
                 patternAlt = pattern != null ? [for (i in 0...pattern.length) []] : [];
             }
-            perlinActive = json.get('perlinActive');
-            perlinOctaves = json.get('perlinOctaves');
-            perlinScale = json.get('perlinScale');
-            perlinSeed = json.get('perlinSeed');
-            pivotX = json.get('pivotX');
-            pivotY = json.get('pivotY');
-            size = Std.int(json.get('size'));
-            tileMode = LevelTileMode.fromString(json.get('tileMode'));
-            tileRandomFlipX = json.get('tileRandomFlipX') == true;
-            tileRandomFlipY = json.get('tileRandomFlipY') == true;
+            perlinActive = reading.bool(node, 'perlinActive', false);
+            perlinOctaves = reading.float(node, 'perlinOctaves', 2);
+            perlinScale = reading.float(node, 'perlinScale', 0.2);
+            final ownPerlinSeed:Dynamic = node.get('perlinSeed');
+            perlinSeed = ownPerlinSeed;
+            pivotX = reading.float(node, 'pivotX', 0);
+            pivotY = reading.float(node, 'pivotY', 0);
+            size = Std.int(node.get('size'));
+            final tileModeName = reading.text(node, 'tileMode', 'Single');
+            tileMode = LevelTileMode.fromString(tileModeName);
+            tileRandomFlipX = reading.bool(node, 'tileRandomFlipX', false);
+            tileRandomFlipY = reading.bool(node, 'tileRandomFlipY', false);
 
-            var rawTileRectsIds:Array<Dynamic> = json.get('tileRectsIds');
-            var rawTileIds:Array<Dynamic> = json.get('tileIds');
-            if (rawTileRectsIds != null) {
-                tileRectsIds = [for (i in 0...rawTileRectsIds.length) LevelsHelpers.toIntArray(rawTileRectsIds[i])];
-                if (rawTileIds != null) {
-                    tileIds = LevelsHelpers.toIntArray(rawTileIds);
-                }
-                else {
-                    // Rebuild the deprecated flat list from the rectangles
-                    tileIds = [];
-                    for (rect in tileRectsIds) {
-                        for (tid in rect) {
-                            tileIds.push(tid);
-                        }
-                    }
-                }
+            // The tiles: one tile for each choice, or a rectangle of tiles put down together (a stamp)
+            tileRectsIds = [for (rect in reading.list(node.get('tiles'))) LevelsHelpers.toIntArray(rect)];
+            tileIds = [];
+            for (rect in tileRectsIds) {
+                for (tid in rect) tileIds.push(tid);
             }
-            else if (rawTileIds != null) {
-                // Pre-1.5.0 project: derive rectangles from the flat list, depending on tile mode
-                tileIds = LevelsHelpers.toIntArray(rawTileIds);
-                tileRectsIds = tileMode == Stamp ? [tileIds.copy()] : [for (tid in tileIds) [tid]];
-            }
-            else {
-                tileIds = [];
-                tileRectsIds = [];
-            }
-            uid = Std.int(json.get('uid'));
-            xModulo = Std.int(json.get('xModulo'));
-            xOffset = Std.int(json.get('xOffset'));
-            yModulo = Std.int(json.get('yModulo'));
-            yOffset = Std.int(json.get('yOffset'));
 
-            // The same rule, as understood by the LDtk rule engine (`ldtk.rules`)
-            rule = ldtk.rules.RuleDef.fromJson(cast json);
+            uid = reading.ruleUids.get(node);
+            xModulo = reading.int(node, 'xModulo', 1);
+            xOffset = reading.int(node, 'xOffset', 0);
+            yModulo = reading.int(node, 'yModulo', 1);
+            yOffset = reading.int(node, 'yOffset', 0);
+
+            // The rule as the engine takes it: the engine is the one of LDtk, and reads a rule under the names LDtk writes
+            final given:haxe.DynamicAccess<Dynamic> = {};
+            given.set('uid', uid);
+            given.set('active', active);
+            given.set('size', size);
+            given.set('tileRectsIds', tileRectsIds);
+            given.set('alpha', reading.float(node, 'alpha', 1));
+            given.set('chance', chance);
+            given.set('breakOnMatch', breakOnMatch);
+            given.set('pattern', pattern);
+            given.set('patternAlt', rawPatternAlt != null ? LevelsJson.toDynamic(rawPatternAlt) : null);
+            given.set('flipX', flipX);
+            given.set('flipY', flipY);
+            given.set('tileRandomFlipX', tileRandomFlipX);
+            given.set('tileRandomFlipY', tileRandomFlipY);
+            given.set('xModulo', xModulo);
+            given.set('yModulo', yModulo);
+            given.set('xOffset', xOffset);
+            given.set('yOffset', yOffset);
+            given.set('tileXOffset', reading.int(node, 'tileXOffset', 0));
+            given.set('tileYOffset', reading.int(node, 'tileYOffset', 0));
+            given.set('tileRandomXMin', reading.int(node, 'tileRandomXMin', 0));
+            given.set('tileRandomXMax', reading.int(node, 'tileRandomXMax', 0));
+            given.set('tileRandomYMin', reading.int(node, 'tileRandomYMin', 0));
+            given.set('tileRandomYMax', reading.int(node, 'tileRandomYMax', 0));
+            given.set('checker', reading.text(node, 'checker', 'None'));
+            given.set('tileMode', tileModeName);
+            given.set('pivotX', pivotX);
+            given.set('pivotY', pivotY);
+            given.set('outOfBoundsValue', node.get('outOfBoundsValue'));
+            given.set('perlinActive', perlinActive);
+            if (ownPerlinSeed != null) given.set('perlinSeed', ownPerlinSeed);
+            given.set('perlinScale', perlinScale);
+            given.set('perlinOctaves', reading.int(node, 'perlinOctaves', 2));
+            rule = ldtk.rules.RuleDef.fromJson(cast given);
         }
 
     }

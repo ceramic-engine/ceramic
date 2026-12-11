@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -34,24 +35,17 @@ class LevelAutoLayerRuleGroup {
      */
     public var ruleGroupDef:ldtk.rules.RuleGroupDef = null;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?node:LevelsJsonObject, ?reading:LevelsReading) {
 
-        if (json != null) {
-            active = json.get('active') == true;
-            isOptional = json.get('isOptional') == true;
-            name = json.get('name');
-
-            var rulesJson:Array<Dynamic> = json.get('rules');
-            rules = rulesJson != null ? [for (i in 0...rulesJson.length) {
-                new LevelAutoLayerRule(rulesJson[i]);
-            }] : [];
-
-            uid = Std.int(json.get('uid'));
-            usesWizard = json.get('usesWizard') == true;
-
-            var biomeJson:Array<Dynamic> = json.get('requiredBiomeValues');
-            requiredBiomeValues = biomeJson != null ? [for (i in 0...biomeJson.length) Std.string(biomeJson[i])] : [];
-            biomeRequirementMode = json.get('biomeRequirementMode') != null ? Std.int(json.get('biomeRequirementMode')) : 0;
+        if (node != null && reading != null) {
+            active = reading.bool(node, 'active', true);
+            isOptional = reading.bool(node, 'optional', false);
+            name = node.get('name');
+            rules = [for (rule in LevelsFormat.items(node.get('rules'))) new LevelAutoLayerRule(rule, reading)];
+            uid = reading.groupUids.get(node.get('id'));
+            usesWizard = false;
+            requiredBiomeValues = [for (value in reading.list(node.get('requiredBiomeValues'))) Std.string(value)];
+            biomeRequirementMode = reading.int(node, 'biomeRequirementMode', 0);
 
             ruleGroupDef = new ldtk.rules.RuleGroupDef(uid, name);
             ruleGroupDef.active = active;

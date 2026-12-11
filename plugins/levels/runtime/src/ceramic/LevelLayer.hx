@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -188,80 +189,123 @@ class LevelLayer {
      */
     public var ruleRunner:LevelRuleRunner = null;
 
-    public function new(?level:Level, ?levelsData:Levels, ?levelWorld:LevelWorld, ?json:DynamicAccess<Dynamic>) {
+    public function new(?level:Level, ?levelsData:Levels, ?levelWorld:LevelWorld, ?node:LevelsJsonObject, ?levelNode:LevelsJsonObject, ?reading:LevelsReading) {
 
-        if (json != null) {
-
+        if (node != null && reading != null) {
             if (level != null)
                 this.level = level;
 
-            iid = json.get('iid');
-            intGrid = json.get('intGridCsv') != null ? LevelsHelpers.toIntArray(json.get('intGridCsv')) : null;
-            levelId = Std.int(json.get('levelId'));
-            pxOffsetX = Std.int(json.get('pxOffsetX'));
-            pxOffsetY = Std.int(json.get('pxOffsetY'));
-            visible = json.get('visible');
-            optionalRules = json.get('optionalRules') != null ? LevelsHelpers.toIntArray(json.get('optionalRules')) : null;
-            seed = Std.int(json.get('seed'));
+            final defNode = reading.layerNodes.get(node.get('layer'));
+            if (defNode == null) reading.fail('a layer of level ${levelNode.get('name')} names a definition that is not in the file (${node.get('layer')})');
+            final gridSize = Std.int(defNode.get('gridSize'));
+            final cols = reading.ceilDiv(Std.int(levelNode.get('width')), gridSize);
+            final rows = reading.ceilDiv(Std.int(levelNode.get('height')), gridSize);
+            // A layer draws with its own tileset when it names one, with the one of its definition otherwise
+            final tilesetId:String = node.get('tileset') != null ? node.get('tileset') : defNode.get('tileset');
+            final tilesetNode = tilesetId != null ? reading.tilesetNodes.get(tilesetId) : null;
 
-            var uid:Int = Std.int(json.get('layerDefUid'));
-            var tilesetDefUid:Int = json.get('__tilesetDefUid') != null ? Std.int(json.get('__tilesetDefUid')) : -1;
+            iid = node.get('id');
+            levelId = level != null ? level.uid : -1;
+            pxOffsetX = reading.int(node, 'offsetX', 0);
+            pxOffsetY = reading.int(node, 'offsetY', 0);
+            visible = reading.bool(node, 'visible', true);
+            optionalRules = [for (id in reading.list(node.get('optionalRules'))) reading.uidOf('group', reading.groupUids, id)];
+            seed = reading.int(node, 'seed', 0);
+
+            // The values of a grid layer, row after row: its own cells, or the ones of the layer it is made from
+            intGrid = [];
+            if (defNode.get('type') == 'IntGrid') {
+                final source = defNode.get('source') != null ? sourceCells(defNode, levelNode, cols, rows, reading) : null;
+                if (source != null) intGrid = source;
+                else {
+                    final cells = reading.list(node.get('cells'));
+                    for (y in 0...rows) {
+                        final row:Array<Dynamic> = y < cells.length ? reading.list(cells[y]) : [];
+                        for (x in 0...cols) intGrid.push(x < row.length ? Std.int(row[x]) : 0);
+                    }
+                }
+            }
 
             if (levelsData != null) {
-                def = levelsData.findLayerDef(uid);
-                tileset = tilesetDefUid != -1 ? levelsData.findTilesetDef(tilesetDefUid) : null;
-
-                var entityInstancesJson:Array<Dynamic> = json.get('entityInstances');
-                entityInstances = entityInstancesJson != null ? [for (i in 0...entityInstancesJson.length) {
-                    levelsData._resolveEntityInstance(entityInstancesJson[i], levelWorld, this);
-                }] : null;
+                def = levelsData.findLayerDef(reading.layerUids.get(node.get('layer')));
+                tileset = tilesetNode != null ? levelsData.findTilesetDef(reading.tilesetUid(tilesetId)) : null;
             }
-
             if (def == null)
-                log.warning('Missing definition for layer instance with identifier: ${json.get('__identifier')}');
+                log.warning('Missing definition for layer instance with identifier: ${defNode.get('name')}');
 
-            opacity = json.get('__opacity');
-            cWid = Std.int(json.get('__cWid'));
-            cHei = Std.int(json.get('__cHei'));
-            pxTotalOffsetX = Std.int(json.get('__pxTotalOffsetX'));
-            pxTotalOffsetY = Std.int(json.get('__pxTotalOffsetY'));
+            opacity = reading.float(defNode, 'opacity', 1);
+            cWid = cols;
+            cHei = rows;
+            pxTotalOffsetX = pxOffsetX + reading.int(defNode, 'offsetX', 0);
+            pxTotalOffsetY = pxOffsetY + reading.int(defNode, 'offsetY', 0);
 
-            var rawAutoLayerTiles:Array<{f:Int,px:Array<Int>,src:Array<Int>,t:Int,d:Array<Int>,a:Float}> = json.get('autoLayerTiles');
-            if (rawAutoLayerTiles != null) {
-                autoLayerTiles = [];
-                for (i in 0...rawAutoLayerTiles.length) {
-                    var tile = rawAutoLayerTiles[i];
-                    autoLayerTiles.push(Std.int(tile.t));
-                    autoLayerTiles.push(Std.int(tile.f));
-                    autoLayerTiles.push(Std.int(tile.px[0]));
-                    autoLayerTiles.push(Std.int(tile.px[1]));
-                    autoLayerTiles.push(Std.int(tile.src[0]));
-                    autoLayerTiles.push(Std.int(tile.src[1]));
-                    autoLayerTiles.push(Math.round((tile.a ?? 1.0) * 4096));
+            // Given by the rules, once the pictures of the tilesets are known
+            autoLayerTiles = [];
+
+            // The tiles put down by hand: seven numbers each (tile, flips, place, place in the tileset, opacity out of 4096)
+            gridTiles = [];
+            for (tile in LevelsFormat.items(node.get('tiles'))) {
+                final x:Int = Std.int(tile.get('x'));
+                final y:Int = Std.int(tile.get('y'));
+                final tileId:Int = Std.int(tile.get('t'));
+                gridTiles.push(tileId);
+                gridTiles.push(reading.int(tile, 'f', 0));
+                gridTiles.push(x * gridSize);
+                gridTiles.push(y * gridSize);
+                gridTiles.push(tilesetNode == null ? -1 : reading.tileSourceX(tilesetNode, tileId));
+                gridTiles.push(tilesetNode == null ? -1 : reading.tileSourceY(tilesetNode, tileId));
+                gridTiles.push(4096);
+            }
+
+            if (levelsData != null) {
+                entityInstances = [];
+                for (item in LevelsFormat.items(node.get('entities'))) {
+                    // (an entity a field of another one points to may be built already)
+                    final entity = reading.entity(item.get('id'));
+                    if (entity == null) continue;
+                    entity.layerInstance = this;
+                    entityInstances.push(entity);
                 }
-            }
-            else {
-                autoLayerTiles = null;
-            }
-
-            var rawGridTiles:Array<{f:Int,px:Array<Int>,src:Array<Int>,t:Int,a:Float}> = json.get('gridTiles');
-            if (rawGridTiles != null) {
-                gridTiles = [];
-                for (i in 0...rawGridTiles.length) {
-                    var tile = rawGridTiles[i];
-                    gridTiles.push(Std.int(tile.t));
-                    gridTiles.push(Std.int(tile.f));
-                    gridTiles.push(Std.int(tile.px[0]));
-                    gridTiles.push(Std.int(tile.px[1]));
-                    gridTiles.push(Std.int(tile.src[0]));
-                    gridTiles.push(Std.int(tile.src[1]));
-                    gridTiles.push(Math.round((tile.a ?? 1.0) * 4096));
-                }
-            }
-            else {
-                gridTiles = null;
             }
         }
+
+    }
+
+    /**
+     * The cells of a grid layer that is made from another one: each cell
+     * of its source, cut in smaller cells that hold the same value. Null
+     * when the two grids do not fit, and the layer then keeps its own cells.
+     */
+    static function sourceCells(defNode:LevelsJsonObject, levelNode:LevelsJsonObject, cols:Int, rows:Int, reading:LevelsReading):Array<Int> {
+
+        final sourceDef = reading.layerNodes.get(defNode.get('source'));
+        var sourceLayer:LevelsJsonObject = null;
+        for (other in LevelsFormat.items(levelNode.get('layers'))) {
+            if (other.get('layer') == defNode.get('source')) sourceLayer = other;
+        }
+        if (sourceDef == null || sourceLayer == null) return null;
+        final sourceGrid = Std.int(sourceDef.get('gridSize'));
+        final gridSize = Std.int(defNode.get('gridSize'));
+        final ratio = Std.int(sourceGrid / gridSize);
+        if (sourceGrid % gridSize != 0 || ratio <= 0) return null;
+
+        final result = [for (_ in 0...cols * rows) 0];
+        final sourceRows = reading.list(sourceLayer.get('cells'));
+        for (sy in 0...sourceRows.length) {
+            final row:Array<Dynamic> = reading.list(sourceRows[sy]);
+            for (sx in 0...row.length) {
+                final value:Int = Std.int(row[sx]);
+                if (value <= 0) continue;
+                for (dy in 0...ratio) {
+                    for (dx in 0...ratio) {
+                        final x = sx * ratio + dx;
+                        final y = sy * ratio + dy;
+                        if (x < cols && y < rows) result[x + y * cols] = value;
+                    }
+                }
+            }
+        }
+        return result;
 
     }
 

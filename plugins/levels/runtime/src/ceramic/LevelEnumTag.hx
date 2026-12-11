@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -11,11 +12,11 @@ class LevelEnumTag {
 
     public var tileIds:Array<Int>;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?node:LevelsJsonObject) {
 
-        if (json != null) {
-            enumValueId = json.get('enumValueId');
-            tileIds = LevelsHelpers.toIntArray(json.get('tileIds'));
+        if (node != null) {
+            enumValueId = node.get('enumValueId');
+            tileIds = LevelsHelpers.toIntArray(node.get('tileIds'));
         }
 
     }

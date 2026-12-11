@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -123,63 +124,27 @@ class LevelTileset {
      */
     public var textureSkipped:Bool = false;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?node:LevelsJsonObject, ?reading:LevelsReading) {
 
         this.defs = defs;
 
-        if (json != null) {
-            cHei = Std.int(json.get('__cHei'));
-            cWid = Std.int(json.get('__cWid'));
-
-            var customDataJson:Array<Dynamic> = json.get('customData');
-            customData = customDataJson != null ? [for (i in 0...customDataJson.length) {
-                new LevelTileCustomData(customDataJson[i]);
-            }] : [];
-
-            embedAtlas = LevelEmbedAtlas.fromString(json.get('embedAtlas'));
-
-            var enumTagsJson:Array<Dynamic> = json.get('enumTags');
-            enumTags = enumTagsJson != null ? [for (i in 0...enumTagsJson.length) {
-                new LevelEnumTag(enumTagsJson[i]);
-            }] : [];
-
-            identifier = json.get('identifier');
-            padding = Std.int(json.get('padding'));
-            pxHei = Std.int(json.get('pxHei'));
-            pxWid = Std.int(json.get('pxWid'));
-            relPath = json.get('relPath');
-            spacing = Std.int(json.get('spacing'));
-            tags = LevelsHelpers.toStringArray(json.get('tags'));
-            tagsSourceEnumUid = json.get('tagsSourceEnumUid') != null ? Std.int(json.get('tagsSourceEnumUid')) : -1;
-            tileGridSize = Std.int(json.get('tileGridSize'));
-            uid = Std.int(json.get('uid'));
-
-            if (json.get('cachedPixelData') != null) {
-                var cachedPixelDataJson:DynamicAccess<Dynamic> = json.get('cachedPixelData');
-                if (cachedPixelDataJson.get('averageColors') != null) {
-                    var averageColorsStr:String = cachedPixelDataJson.get('averageColors');
-                    var c:Int = 0;
-                    var len:Int = averageColorsStr.length;
-                    averageColors = [];
-                    while (c < len) {
-
-                        var a = LevelsHelpers.colorValueFromCharCode(averageColorsStr.charCodeAt(c));
-                        c++;
-                        var r = LevelsHelpers.colorValueFromCharCode(averageColorsStr.charCodeAt(c));
-                        c++;
-                        var g = LevelsHelpers.colorValueFromCharCode(averageColorsStr.charCodeAt(c));
-                        c++;
-                        var b = LevelsHelpers.colorValueFromCharCode(averageColorsStr.charCodeAt(c));
-                        c++;
-
-                        var color = AlphaColor.fromRGBA(r, g, b, a);
-                        averageColors.push(color);
-                    }
-                }
-                if (cachedPixelDataJson.get('opaqueTiles') != null) {
-                    opaqueTiles = cachedPixelDataJson.get('opaqueTiles');
-                }
-            }
+        if (node != null && reading != null) {
+            cHei = reading.tilesetRows(node);
+            cWid = reading.tilesetCols(node);
+            customData = [for (item in LevelsFormat.items(node.get('customData'))) new LevelTileCustomData(item)];
+            // A picture of the app of LDtk: a levels file has none
+            embedAtlas = LevelEmbedAtlas.fromString(null);
+            enumTags = [for (item in LevelsFormat.items(node.get('tags'))) new LevelEnumTag(item)];
+            identifier = node.get('name');
+            padding = reading.int(node, 'padding', 0);
+            pxHei = Std.int(node.get('pxHei'));
+            pxWid = Std.int(node.get('pxWid'));
+            relPath = node.get('image');
+            spacing = reading.int(node, 'spacing', 0);
+            tags = [];
+            tagsSourceEnumUid = reading.uidOf('enum', reading.enumUids, node.get('tagsEnum'));
+            tileGridSize = Std.int(node.get('tileSize'));
+            uid = reading.tilesetUid(node.get('id'));
         }
 
     }

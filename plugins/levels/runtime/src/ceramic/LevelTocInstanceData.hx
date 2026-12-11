@@ -61,24 +61,9 @@ class LevelTocInstanceData {
      */
     public var entityIid:String;
 
-    public function new(?tocEntry:LevelTocEntry, ?json:DynamicAccess<Dynamic>) {
+    public function new(?tocEntry:LevelTocEntry) {
 
         this.tocEntry = tocEntry;
-
-        if (json != null) {
-            this.fields = json.get('fields');
-            this.widPx = Std.int(json.get('widPx'));
-            this.heiPx = Std.int(json.get('heiPx'));
-            this.worldX = Std.int(json.get('worldX'));
-            this.worldY = Std.int(json.get('worldY'));
-            if (json.exists('iids')) {
-                final iids:DynamicAccess<Dynamic> = json.get('iids');
-                this.worldIid = iids.get('worldIid');
-                this.levelIid = iids.get('levelIid');
-                this.layerIid = iids.get('layerIid');
-                this.entityIid = iids.get('entityIid');
-            }
-        }
 
     }
 

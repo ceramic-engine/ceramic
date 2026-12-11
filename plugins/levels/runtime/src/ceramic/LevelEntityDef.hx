@@ -93,32 +93,39 @@ class LevelEntityDef {
      */
     public var fieldDefs:Array<LevelFieldDef>;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?name:String, ?reading:LevelsReading) {
 
         this.defs = defs;
 
-        if (json != null) {
-            color = Color.fromString(json.get('color'));
-            width = Std.int(json.get('width'));
-            height = Std.int(json.get('height'));
-            identifier = json.get('identifier');
-            nineSliceBorders = LevelsHelpers.toIntArray(json.get('nineSliceBorders'));
-            pivotX = json.get('pivotX');
-            pivotY = json.get('pivotY');
-            renderMode = LevelRenderMode.fromString(json.get('renderMode'));
-            tileRect = new LevelTilesetRectangle(
-                defs != null ? defs.levelsData : null,
-                json.get('tileRect')
-            );
-            tileRenderMode = LevelTileRenderMode.fromString(json.get('tileRenderMode'));
-            if (defs != null && defs.levelsData != null)
-                tileset = defs.levelsData.findTilesetDef(Std.int(json.get('tilesetId')));
-            uid = Std.int(json.get('uid'));
-            tags = LevelsHelpers.toStringArray(json.get('tags'));
-            var fieldDefsJson:Array<Dynamic> = json.get('fieldDefs');
-            fieldDefs = fieldDefsJson != null ? [for (i in 0...fieldDefsJson.length) {
-                new LevelFieldDef(defs, fieldDefsJson[i]);
-            }] : [];
+        if (name != null && reading != null) {
+            final node = reading.typeNodes.get(name);
+            // What places an entity of the type in a level is under `editor`
+            final editor = reading.object(node.get('editor'));
+            final tile = reading.object(editor.get('tile'));
+            final icon = reading.object(editor.get('icon'));
+            color = Color.fromString(editor.get('color'));
+            width = Std.int(editor.get('width'));
+            height = Std.int(editor.get('height'));
+            identifier = name;
+            nineSliceBorders = LevelsHelpers.toIntArray(editor.get('nineSlice'));
+            pivotX = reading.float(editor, 'pivotX', 0);
+            pivotY = reading.float(editor, 'pivotY', 0);
+            // An entity is drawn as its tile when it has one, as the first drawing of its icon otherwise
+            var mode = 'Rectangle';
+            if (tile != null) mode = 'Tile';
+            else if (icon != null) {
+                final parts = LevelsFormat.items(icon.get('parts'));
+                final first:String = parts.length > 0 ? parts[0].get('name') : null;
+                if (first == 'circle') mode = 'Ellipse';
+                else if (first == 'x') mode = 'Cross';
+            }
+            renderMode = LevelRenderMode.fromString(mode);
+            tileRect = reading.rectangle(tile);
+            tileRenderMode = LevelTileRenderMode.fromString(reading.text(editor, 'tileMode', 'FitInside'));
+            tileset = reading.tilesetOf(editor.get('tileset') != null ? editor.get('tileset') : (tile != null ? tile.get('tileset') : null));
+            uid = reading.entityUids.get(name);
+            tags = LevelsHelpers.toStringArray(editor.get('tags'));
+            fieldDefs = [for (info in reading.fieldInfos.get(name)) new LevelFieldDef(defs, info)];
         }
 
     }

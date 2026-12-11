@@ -50,19 +50,7 @@ class LevelTilesetRectangle {
         return this.ceramicTile;
     }
 
-    public function new(?levelsData:Levels, ?json:DynamicAccess<Dynamic>) {
-
-        if (json != null) {
-            if (levelsData != null) {
-                tileset = levelsData.findTilesetDef(Std.int(json.get('tilesetUid')));
-            }
-            x = json.get('x');
-            y = json.get('y');
-            w = json.get('w');
-            h = json.get('h');
-        }
-
-    }
+    public function new() {}
 
     public function toString() {
 

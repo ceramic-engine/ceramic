@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -11,11 +12,11 @@ class LevelTileCustomData {
 
     public var tileId:Int;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?node:LevelsJsonObject) {
 
-        if (json != null) {
-            data = json.get('data');
-            tileId = Std.int(json.get('tileId'));
+        if (node != null) {
+            data = node.get('data');
+            tileId = Std.int(node.get('tileId'));
         }
 
     }

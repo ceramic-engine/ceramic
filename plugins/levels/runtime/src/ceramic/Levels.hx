@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -75,82 +76,43 @@ class Levels extends Entity {
     public var asset:LevelsAsset;
 
     /**
-     * Used to load external level data
-     */
-    @:allow(ceramic.Level)
-    private var loadExternalLevelData:(relPath:String, callback:(levelData:DynamicAccess<Dynamic>)->Void)->Void;
-
-    /**
-     * When loading external levels, we also need
-     * a funtion to load the Ceramic tilemap from it.
-     * This is it.
+     * What builds the Ceramic tilemap of a level when it is asked for
+     * (`Level.ensureLoaded()`), after the level was unloaded.
      */
     @:allow(ceramic.Level)
     private var loadLevelCeramicTilemap:(level:Level)->Void;
 
     /**
-     * Internal reference to the json currently being parsed
+     * Builds the data of a `.levels` document, straight from it. The
+     * levels kept in a file of their own must have been put back in the
+     * document first (`LevelsFormat.join()`).
+     * @param doc The document, as `LevelsJson.parse()` gives it
+     * @param loadLevelCeramicTilemap Optional callback that builds the Ceramic tilemap of a level
      */
-    private static var _rootJson:DynamicAccess<Dynamic> = null;
-
-    private static var _entityInstances:Array<LevelEntity> = null;
-
-    /**
-     * Creates a new Levels instance from JSON data.
-     * @param json The parsed LDtk project JSON data
-     * @param loadExternalLevelData Optional callback to load external level data when using multi-file projects
-     * @param loadLevelCeramicTilemap Optional callback to load Ceramic tilemap for a level
-     */
-    public function new(?json:DynamicAccess<Dynamic>, ?loadExternalLevelData:(relPath:String, callback:(levelData:DynamicAccess<Dynamic>)->Void)->Void, ?loadLevelCeramicTilemap:(level:Level)->Void) {
+    public function new(?doc:LevelsJsonObject, ?loadLevelCeramicTilemap:(level:Level)->Void) {
 
         super();
 
-        this.loadExternalLevelData = loadExternalLevelData;
         this.loadLevelCeramicTilemap = loadLevelCeramicTilemap;
 
-        if (json != null) {
+        if (doc != null) {
+            final reading = new LevelsReading(doc, this);
 
-            _rootJson = json;
-            _entityInstances = [];
+            version = LevelsReading.LDTK_VERSION;
+            iid = doc.get('id');
+            bgColor = Color.fromString(LevelsReading.APP_BG_COLOR);
+            // Levels kept in a file of their own are put back in the document before it is given here
+            externalLevels = false;
 
-            var tocJson:Array<Dynamic> = json.get('toc');
-            toc = tocJson != null ? [for (i in 0...tocJson.length) {
-                new LevelTocEntry(this, tocJson[i]);
-            }] : [];
-
-            version = json.get('jsonVersion');
-            iid = json.get('iid');
-            bgColor = Color.fromString(json.get('bgColor'));
-            defs = new LevelDefinitions(this, json.get('defs'));
-            externalLevels = json.get('externalLevels');
-
-            worlds = [];
-            var levelsJson:Array<Dynamic> = json.get('levels');
-            if (levelsJson != null && levelsJson.length > 0) {
-                var mainWorld:DynamicAccess<Dynamic> = {};
-                mainWorld.set('iid', json.get('dummyWorldIid'));
-                mainWorld.set('identifier', 'World');
-                mainWorld.set('levels', levelsJson);
-                mainWorld.set('worldGridWidth', json.get('worldGridWidth'));
-                mainWorld.set('worldGridHeight', json.get('worldGridHeight'));
-                mainWorld.set('worldLayout', json.get('worldLayout'));
-                worlds.push(new LevelWorld(this, mainWorld));
-            }
-            var worldsJson:Array<Dynamic> = json.get('worlds');
-            if (worldsJson != null && worldsJson.length > 0) {
-                for (i in 0...worldsJson.length) {
-                    worlds.push(new LevelWorld(this, worldsJson[i]));
-                }
+            toc = [];
+            for (name in reading.typeNames) {
+                final editor = reading.object(reading.typeNodes.get(name).get('editor'));
+                if (editor.get('toc') == true) toc.push(new LevelTocEntry(this, name, reading));
             }
 
-            for (entityInstance in _entityInstances) {
-                if (entityInstance.layerInstance == null) {
-                    log.warning('Failed to resolve layer instance for entity ${entityInstance.iid}');
-                }
-            }
+            defs = new LevelDefinitions(this, reading);
 
-            _rootJson = null;
-            _entityInstances = null;
+            worlds = [for (world in LevelsFormat.items(doc.get('worlds'))) new LevelWorld(this, world, reading)];
         }
 
     }
@@ -434,189 +396,6 @@ class Levels extends Entity {
         }
 
         return null;
-
-    }
-
-    @:allow(ceramic.LevelField)
-    @:allow(ceramic.LevelLayer)
-    private function _resolveEntityInstance(json:DynamicAccess<Dynamic>, ?levelWorld:LevelWorld, ?levelLayer:LevelLayer):LevelEntity {
-
-        var iid:String = null;
-
-        if (_entityInstances != null) {
-            if (json.get('iid') != null) {
-                iid = json.get('iid');
-                for (i in 0..._entityInstances.length) {
-                    if (_entityInstances[i].iid == iid) {
-                        return _entityInstances[i];
-                    }
-                }
-
-                var entityInstance = new LevelEntity(this, levelWorld, json, _registerEntity);
-                if (levelLayer != null)
-                    entityInstance.layerInstance = levelLayer;
-                return entityInstance;
-            }
-            else if (_rootJson != null && json.get('entityIid') != null) {
-                iid = json.get('entityIid');
-                for (i in 0..._entityInstances.length) {
-                    if (_entityInstances[i].iid == iid) {
-                        if (levelLayer != null) {
-                            _entityInstances[i].layerInstance = levelLayer;
-                        }
-                        return _entityInstances[i];
-                    }
-                }
-
-                var levelsJson:Array<Dynamic> = _rootJson.get('levels');
-                if (levelWorld != null && (levelsJson == null || levelsJson.length == 0)) {
-                    var worldsJson:Array<Dynamic> = _rootJson.get('worlds');
-                    if (worldsJson != null) {
-                        for (i in 0...worldsJson.length) {
-                            var worldJson:DynamicAccess<Dynamic> = worldsJson[i];
-                            if (worldJson.get('iid') == levelWorld.iid) {
-                                levelsJson = worldJson.get('levels');
-                                break;
-                            }
-                        }
-                    }
-                }
-                for (i in 0...levelsJson.length) {
-                    var levelJson:DynamicAccess<Dynamic> = levelsJson[i];
-                    var layerInstancesJson:Array<Dynamic> = levelJson.get('layerInstances');
-                    for (j in 0...layerInstancesJson.length) {
-                        var layerInstanceJson:DynamicAccess<Dynamic> = layerInstancesJson[j];
-                        var entityInstancesJson:Array<Dynamic> = layerInstanceJson.get('entityInstances');
-                        for (k in 0...entityInstancesJson.length) {
-                            var entityInstanceJson:DynamicAccess<Dynamic> = entityInstancesJson[k];
-                            if (entityInstanceJson.get('iid') == iid) {
-                                var entityInstance = new LevelEntity(this, levelWorld, entityInstanceJson, _registerEntity);
-                                if (levelLayer != null)
-                                    entityInstance.layerInstance = levelLayer;
-                                else if (json.exists('layerIid'))
-                                    entityInstance.layerIid = json.get('layerIid');
-                                return entityInstance;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        return null;
-
-    }
-
-    @:allow(ceramic.Level)
-    private function _cleanUnusedEntityInstances():Void {
-
-        // TODO: not sure this code is needed at all anymore
-
-        if (_entityInstances != null && _entityInstances.length > 0) {
-
-            var used:Array<LevelEntity> = null;
-            if (worlds != null) {
-                for (w in 0...worlds.length) {
-                    var world = worlds[w];
-                    if (world.levels != null) {
-                        var levels = world.levels;
-                        for (l in 0...levels.length) {
-                            var level = levels[l];
-                            if (level.fieldInstances != null) {
-                                used = _markEntityInstancesUsedInFieldInstances(used, level.fieldInstances);
-                            }
-                            if (level.layerInstances != null) {
-                                used = _markEntityInstancesUsedInLayerInstances(used, level.layerInstances);
-                            }
-                        }
-                    }
-                }
-            }
-
-            var toRemove:Array<Int> = null;
-            if (used != null) {
-                for (e in 0..._entityInstances.length) {
-                    var entityInstance = _entityInstances[e];
-                    if (!used.contains(entityInstance)) {
-                        if (toRemove == null)
-                            toRemove = [];
-                        toRemove.push(e);
-                    }
-                }
-                if (toRemove != null) {
-                    var i = toRemove.length - 1;
-                    while (i >= 0) {
-                        _entityInstances.splice(toRemove[i], 1);
-                        i--;
-                    }
-                }
-            }
-        }
-
-    }
-
-    private function _markEntityInstancesUsedInFieldInstances(used:Array<LevelEntity>, fieldInstances:Array<LevelField>):Array<LevelEntity> {
-
-        if (fieldInstances != null) {
-            for (f in 0...fieldInstances.length) {
-                var fieldInstance = fieldInstances[f];
-                if (fieldInstance.def.type == 'EntityRef') {
-                    used = _markEntityInstanceUsed(used, fieldInstance.value);
-                }
-                else if (fieldInstance.def.type == 'Array<EntityRef>') {
-                    var array:Array<LevelEntity> = fieldInstance.value;
-                    for (e in 0...array.length) {
-                        used = _markEntityInstanceUsed(used, array[e]);
-                    }
-                }
-            }
-        }
-
-        return used;
-
-    }
-
-    private function _markEntityInstancesUsedInLayerInstances(used:Array<LevelEntity>, layerInstances:Array<LevelLayer>):Array<LevelEntity> {
-
-        if (layerInstances != null) {
-            for (l in 0...layerInstances.length) {
-                var layerInstance = layerInstances[l];
-                if (layerInstance.entityInstances != null) {
-                    var entityInstances = layerInstance.entityInstances;
-                    for (e in 0...entityInstances.length) {
-                        used = _markEntityInstanceUsed(used, entityInstances[e]);
-                    }
-                }
-            }
-        }
-
-        return used;
-
-    }
-
-    private function _markEntityInstanceUsed(used:Array<LevelEntity>, entityInstance:LevelEntity):Array<LevelEntity> {
-
-        if (entityInstance == null)
-            return used;
-
-        if (used == null)
-            used = [];
-
-        if (!used.contains(entityInstance)) {
-            used.push(entityInstance);
-
-            if (entityInstance.fieldInstances != null) {
-                used = _markEntityInstancesUsedInFieldInstances(used, entityInstance.fieldInstances);
-            }
-        }
-
-        return used;
-
-    }
-
-    private function _registerEntity(entityInstance:LevelEntity, json:DynamicAccess<Dynamic>) {
-
-        _entityInstances.push(entityInstance);
 
     }
 

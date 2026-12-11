@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -27,13 +28,13 @@ class LevelIntGridValue {
      */
     public var groupUid:Int = 0;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?node:LevelsJsonObject) {
 
-        if (json != null) {
-            color = Color.fromString(json.get('color'));
-            identifier = json.get('identifier');
-            value = Std.int(json.get('value'));
-            groupUid = json.get('groupUid') != null ? Std.int(json.get('groupUid')) : 0;
+        if (node != null) {
+            color = Color.fromString(node.get('color'));
+            identifier = node.get('identifier');
+            value = Std.int(node.get('value'));
+            groupUid = node.get('groupUid') != null ? Std.int(node.get('groupUid')) : 0;
         }
 
     }

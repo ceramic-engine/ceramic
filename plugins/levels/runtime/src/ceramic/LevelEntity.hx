@@ -89,43 +89,43 @@ class LevelEntity {
      */
     public var iid:String;
 
-    public function new(?levelsData:Levels, ?levelWorld:LevelWorld, ?json:DynamicAccess<Dynamic>, ?register:(entity:LevelEntity, json:DynamicAccess<Dynamic>)->Void) {
+    public function new(?levelsData:Levels, ?place:LevelsReading.LevelsEntityPlace, ?reading:LevelsReading) {
 
         this.levelsData = levelsData;
 
-        if (register != null) {
-            register(this, json);
-        }
+        if (place != null && reading != null) {
+            final node = place.node;
+            iid = node.get('id');
+            // Known before its fields are read: two entities can point to each other
+            reading.entities.set(iid, this);
+            layerIid = place.layer.get('id');
 
-        if (json != null) {
+            final typeName:String = node.get('type');
+            final typeNode = reading.typeNodes.get(typeName);
+            if (typeNode == null) reading.fail('entity $iid names a type that is not in the file ($typeName)');
+            final editor = reading.object(typeNode.get('editor'));
+            final layerDef = reading.layerNodes.get(place.layer.get('layer'));
+            final gridSize = layerDef != null ? Std.int(layerDef.get('gridSize')) : 16;
 
-            width = Std.int(json.get('width'));
-            height = Std.int(json.get('height'));
-            iid = json.get('iid');
-
-            var uid:Int = Std.int(json.get('defUid'));
+            width = Std.int(node.exists('width') ? node.get('width') : editor.get('width'));
+            height = Std.int(node.exists('height') ? node.get('height') : editor.get('height'));
 
             if (levelsData != null) {
-                def = levelsData.findEntityDef(uid);
+                def = levelsData.findEntityDef(reading.entityUids.get(typeName));
             }
-
             if (def == null)
-                log.warning('Missing definition for entity instance with identifier: ${json.get('__identifier')} / levelsData null? ${levelsData == null}');
+                log.warning('Missing definition for entity instance with identifier: $typeName / levelsData null? ${levelsData == null}');
 
-            var grid = LevelsHelpers.toIntArray(json.get('__grid'));
-            gridX = Std.int(grid[0]);
-            gridY = Std.int(grid[1]);
+            // Its place in pixels, and the cell that holds it: an entity whose pivot is on its right or bottom edge is in the cell before
+            pxX = Std.int(node.get('x'));
+            pxY = Std.int(node.get('y'));
+            gridX = Std.int((pxX + (reading.float(editor, 'pivotX', 0) == 1 ? -1 : 0)) / gridSize);
+            gridY = Std.int((pxY + (reading.float(editor, 'pivotY', 0) == 1 ? -1 : 0)) / gridSize);
 
-            var px = LevelsHelpers.toIntArray(json.get('px'));
-            pxX = Std.int(px[0]);
-            pxY = Std.int(px[1]);
-
-            var fieldInstancesJson:Array<Dynamic> = json.get('fieldInstances');
-            fieldInstances = fieldInstancesJson != null ? [for (i in 0...fieldInstancesJson.length) {
-                var fieldInstanceJson:haxe.DynamicAccess<Dynamic> = fieldInstancesJson[i];
-                var identifier = fieldInstanceJson.get('__identifier');
-                new LevelField(levelsData, levelWorld, fieldInstanceJson, def.fieldDef(identifier));
-            }] : [];
+            final entered = reading.object(node.get('fields'));
+            fieldInstances = [for (info in reading.fieldInfos.get(typeName)) {
+                new LevelField(levelsData, info, entered, gridSize, def != null ? def.fieldDef(info.name) : null, reading);
+            }];
         }
 
     }

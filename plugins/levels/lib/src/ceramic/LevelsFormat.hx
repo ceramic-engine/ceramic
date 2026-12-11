@@ -69,20 +69,6 @@ class LevelsFormat {
 
     }
 
-    /**
-     * The description the runtime builds its data from: the one `toLdtk`
-     * gives, with what an LDtk project cannot say. A point keeps its place
-     * in pixels (`x`, `y`) next to its cell (`cx`, `cy`): LDtk only knows
-     * the cell, and a point of a `.levels` file is in pixels.
-     */
-    public static function toRuntime(doc:LevelsJsonObject):LevelsJsonObject {
-
-        final exporter = new Exporter();
-        exporter.exact = true;
-        return exporter.run(doc);
-
-    }
-
 /// One file per level
 
     /**
@@ -1032,9 +1018,6 @@ private class Importer extends Conversion {
 
 private class Exporter extends Conversion {
 
-    /** Keeps what LDtk cannot say next to what it says: the pixels of a point (see `LevelsFormat.toRuntime`). */
-    public var exact:Bool = false;
-
     var nextUid = 1;
 
     /**
@@ -1783,11 +1766,9 @@ private class Exporter extends Conversion {
         final smart = field.get('useForSmartColor') == true;
         for (given in raw) {
             var item:Dynamic = given;
-            var pixels:Null<LevelsJsonObject> = null;
             // LDtk writes a point as "cx,cy" in cells, and a tile as "x,y,w,h"
             if (type == 'F_Point' && (item is LevelsJsonObject)) {
                 final point:LevelsJsonObject = item;
-                pixels = point;
                 item = Std.int((point.get('x') : Float) / pointGrid) + ',' + Std.int((point.get('y') : Float) / pointGrid);
             }
             else if (type == 'F_Tile' && (item is LevelsJsonObject)) {
@@ -1823,10 +1804,6 @@ private class Exporter extends Conversion {
                         final point = new LevelsJsonObject();
                         point.set('cx', Std.parseInt(parts[0]));
                         point.set('cy', Std.parseInt(parts[1]));
-                        if (exact && pixels != null) {
-                            point.set('x', pixels.get('x'));
-                            point.set('y', pixels.get('y'));
-                        }
                         value = point;
                     }
                 case 'F_Enum':

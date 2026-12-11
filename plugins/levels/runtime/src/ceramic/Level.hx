@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -115,112 +116,102 @@ class Level {
      */
     public var seed:Int = -1;
 
-    public function new(?levelsData:Levels, ?world:LevelWorld, ?json:DynamicAccess<Dynamic>) {
+    public function new(?levelsData:Levels, ?world:LevelWorld, ?node:LevelsJsonObject, ?siblings:Array<LevelsJsonObject>, ?reading:LevelsReading) {
 
         this.world = world;
 
-        if (json != null) {
-
-            bgColor = Color.fromString(json.get('__bgColor'));
-            bgPos = json.get('__bgPos') != null ? new LevelBackgroundPosition(json.get('__bgPos')) : null;
-            bgRelPath = json.get('bgRelPath');
-
-            var neighboursJson:Array<Dynamic> = json.get('__neighbours');
-            neighbours = neighboursJson != null ? [for (i in 0...neighboursJson.length) {
-                new LevelNeighbour(neighboursJson[i]);
-            }] : [];
-
-            externalRelPath = json.get('externalRelPath');
-
-            var fieldInstancesJson:Array<Dynamic> = json.get('fieldInstances');
-            fieldInstances = fieldInstancesJson != null ? [for (i in 0...fieldInstancesJson.length) {
-                new LevelField(levelsData, world, fieldInstancesJson[i]);
-            }] : [];
-
-            iid = json.get('iid');
-            identifier = json.get('identifier');
-
-            pxWid = Std.int(json.get('pxWid'));
-            pxHei = Std.int(json.get('pxHei'));
-            uid = Std.int(json.get('uid'));
-            worldDepth = Std.int(json.get('worldDepth'));
-            worldX = Std.int(json.get('worldX'));
-            worldY = Std.int(json.get('worldY'));
-            seed = json.get('seed') != null ? Std.int(json.get('seed')) : -1;
-
-            var layerInstancesJson:Array<Dynamic> = json.get('layerInstances');
-            layerInstances = layerInstancesJson != null ? [for (i in 0...layerInstancesJson.length) {
-                new LevelLayer(this, levelsData, world, layerInstancesJson[i]);
-            }] : null;
-
+        if (node != null && reading != null) {
+            // A level is somewhere in its world when the world lets its levels be placed freely or on a grid
+            final free = world != null && (world.worldLayout == Free || world.worldLayout == GridVania);
+            bgColor = Color.fromString(reading.intToColor(reading.colorToInt(node.get('bgColor') != null ? node.get('bgColor') : reading.levelBgColor)));
+            // Needs the size of the image: left to what draws it
+            bgPos = null;
+            bgRelPath = node.get('bgImage');
+            neighbours = free ? neighboursAmong(node, siblings, reading) : [];
+            externalRelPath = null;
+            fieldInstances = [for (info in reading.fieldInfos.get('')) new LevelField(levelsData, info, reading.object(node.get('fields')), reading.defaultGridSize, null, reading)];
+            iid = node.get('id');
+            identifier = node.get('name');
+            pxWid = Std.int(node.get('width'));
+            pxHei = Std.int(node.get('height'));
+            uid = reading.levelUids.get(node);
+            worldDepth = reading.int(node, 'depth', 0);
+            worldX = free ? reading.int(node, 'x', 0) : -1;
+            worldY = free ? reading.int(node, 'y', 0) : -1;
+            seed = reading.int(node, 'seed', -1);
+            layerInstances = [for (layer in LevelsFormat.items(node.get('layers'))) new LevelLayer(this, levelsData, world, layer, node, reading)];
         }
 
     }
 
+    /**
+     * The levels of the same world that touch a level or are over it:
+     * the ones over it first (at the same depth, just above or just
+     * below), then the ones that touch it at the same depth, each with the
+     * side it is on.
+     */
+    static function neighboursAmong(node:LevelsJsonObject, siblings:Array<LevelsJsonObject>, reading:LevelsReading):Array<LevelNeighbour> {
+
+        final x = reading.int(node, 'x', 0);
+        final y = reading.int(node, 'y', 0);
+        final w = reading.int(node, 'width', 0);
+        final h = reading.int(node, 'height', 0);
+        final depth = reading.int(node, 'depth', 0);
+        final overlapping:Array<LevelNeighbour> = [];
+        final touching:Array<LevelNeighbour> = [];
+        if (siblings == null) return overlapping;
+        for (other in siblings) {
+            if (other == node) continue;
+            final ox = reading.int(other, 'x', 0);
+            final oy = reading.int(other, 'y', 0);
+            final ow = reading.int(other, 'width', 0);
+            final oh = reading.int(other, 'height', 0);
+            final otherDepth = reading.int(other, 'depth', 0);
+            final overlaps = ox < x + w && ox + ow > x && oy < y + h && oy + oh > y;
+            if (overlaps && Math.abs(depth - otherDepth) <= 1) {
+                overlapping.push(new LevelNeighbour(otherDepth == depth ? 'o' : (otherDepth > depth ? '>' : '<'), other.get('id')));
+            }
+            final gapX = (x - (ox + ow) > 0 ? x - (ox + ow) : 0) + (ox - (x + w) > 0 ? ox - (x + w) : 0);
+            final gapY = (y - (oy + oh) > 0 ? y - (oy + oh) : 0) + (oy - (y + h) > 0 ? oy - (y + h) : 0);
+            if (gapX == 0 && gapY == 0 && otherDepth == depth && !overlaps) {
+                final dir = ox == x + w && oy == y + h ? 'se'
+                    : ox + ow == x && oy == y + h ? 'sw'
+                    : ox == x + w && oy + oh == y ? 'ne'
+                    : ox + ow == x && oy + oh == y ? 'nw'
+                    : ox >= x + w ? 'e'
+                    : ox + ow <= x ? 'w'
+                    : oy + oh <= y ? 'n'
+                    : 's';
+                touching.push(new LevelNeighbour(dir, other.get('id')));
+            }
+        }
+        return overlapping.concat(touching);
+
+    }
+
+    /**
+     * Makes sure the Ceramic tilemap of the level is there, building it
+     * again when the level was unloaded, then calls `done`.
+     */
     public function ensureLoaded(done:()->Void):Void {
 
-        if (externalRelPath != null && layerInstances == null) {
-            if (world != null && world.levelsData != null && world.levelsData.loadExternalLevelData != null) {
-                world.levelsData.loadExternalLevelData(externalRelPath, json -> {
-
-                    if (json != null) {
-
-                        var layerInstancesJson:Array<Dynamic> = json.get('layerInstances');
-                        layerInstances = layerInstancesJson != null ? [for (i in 0...layerInstancesJson.length) {
-                            new LevelLayer(this, world.levelsData, world, layerInstancesJson[i]);
-                        }] : null;
-
-                        if (world.levelsData.loadLevelCeramicTilemap != null) {
-                            world.levelsData.loadLevelCeramicTilemap(this);
-                        }
-                    }
-                    else{
-                        log.error('Failed to read external level JSON data');
-                    }
-
-                    done();
-
-                });
-            }
-            else {
-                log.error('Cannot load external level data because there is no way to load it.');
-                done();
-            }
+        if (ceramicTilemap == null && world.levelsData.loadLevelCeramicTilemap != null) {
+            world.levelsData.loadLevelCeramicTilemap(this);
         }
-        else if (ceramicTilemap == null) {
-            if (world.levelsData.loadLevelCeramicTilemap != null) {
-                world.levelsData.loadLevelCeramicTilemap(this);
-            }
-            done();
-        }
-        else {
-            done();
-        }
+        done();
 
     }
 
+    /**
+     * Destroys the Ceramic tilemap of the level. Its layers and its
+     * entities stay: `ensureLoaded()` builds the tilemap again.
+     */
     public function unload():Void {
 
-        if (externalRelPath != null && layerInstances != null) {
-
-            layerInstances = null;
-
-            if (ceramicTilemap != null) {
-                var _ceramicTilemap = ceramicTilemap;
-                ceramicTilemap = null;
-                _ceramicTilemap.destroy();
-            }
-
-            if (world != null && world.levelsData != null) {
-                world.levelsData._cleanUnusedEntityInstances();
-            }
-        }
-        else {
-            if (ceramicTilemap != null) {
-                var _ceramicTilemap = ceramicTilemap;
-                ceramicTilemap = null;
-                _ceramicTilemap.destroy();
-            }
+        if (ceramicTilemap != null) {
+            var _ceramicTilemap = ceramicTilemap;
+            ceramicTilemap = null;
+            _ceramicTilemap.destroy();
         }
 
     }

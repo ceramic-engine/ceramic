@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -124,40 +125,31 @@ class LevelLayerDef {
      */
     public var ruleLayerDef:ldtk.rules.RuleLayerDef = null;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?node:LevelsJsonObject, ?reading:LevelsReading) {
 
         this.defs = defs;
 
-        if (json != null) {
-            type = LevelLayerType.fromString(json.get('__type'));
-            autoSourceLayerDefUid = json.get('autoSourceLayerDefUid') != null ? Std.int(json.get('autoSourceLayerDefUid')) : -1;
-            displayOpacity = json.get('displayOpacity');
-            gridSize = Std.int(json.get('gridSize'));
-            identifier = json.get('identifier');
-
-            var intGridValuesJson:Array<Dynamic> = json.get('intGridValues');
-            intGridValues = intGridValuesJson != null ? [for (i in 0...intGridValuesJson.length) {
-                new LevelIntGridValue(intGridValuesJson[i]);
-            }] : [];
-
-            parallaxFactorX = json.get('parallaxFactorX');
-            parallaxFactorY = json.get('parallaxFactorY');
-            parallaxScaling = json.get('parallaxScaling');
-            pxOffsetX = Std.int(json.get('pxOffsetX'));
-            pxOffsetY = Std.int(json.get('pxOffsetY'));
-            tilesetDefUid = json.get('tilesetDefUid') != null ? Std.int(json.get('tilesetDefUid')) : -1;
-            uid = Std.int(json.get('uid'));
-
-            var autoRuleGroupsJson:Array<Dynamic> = json.get('autoRuleGroups');
-            autoRuleGroups = autoRuleGroupsJson != null ? [for (i in 0...autoRuleGroupsJson.length) {
-                new LevelAutoLayerRuleGroup(autoRuleGroupsJson[i]);
-            }] : [];
-
-            tilePivotX = json.get('tilePivotX');
-            tilePivotY = json.get('tilePivotY');
-            biomeFieldUid = json.get('biomeFieldUid') != null ? Std.int(json.get('biomeFieldUid')) : -1;
-            autoTilesKilledByOtherLayerUid = json.get('autoTilesKilledByOtherLayerUid') != null ? Std.int(json.get('autoTilesKilledByOtherLayerUid')) : -1;
-
+        if (node != null && reading != null) {
+            type = LevelLayerType.fromString(node.get('type'));
+            // What a grid layer names as its source is the layer its cells are made from, not one its rules read
+            autoSourceLayerDefUid = type == IntGrid ? -1 : reading.uidOf('layer', reading.layerUids, node.get('source'));
+            displayOpacity = reading.float(node, 'opacity', 1);
+            gridSize = Std.int(node.get('gridSize'));
+            identifier = node.get('name');
+            intGridValues = [for (item in LevelsFormat.items(node.get('intGridValues'))) new LevelIntGridValue(item)];
+            parallaxFactorX = reading.float(node, 'parallaxFactorX', 0);
+            parallaxFactorY = reading.float(node, 'parallaxFactorY', 0);
+            parallaxScaling = reading.bool(node, 'parallaxScaling', true);
+            pxOffsetX = reading.int(node, 'offsetX', 0);
+            pxOffsetY = reading.int(node, 'offsetY', 0);
+            tilesetDefUid = reading.tilesetUid(node.get('tileset'));
+            uid = reading.layerUids.get(node.get('id'));
+            autoRuleGroups = [for (group in LevelsFormat.items(node.get('ruleGroups'))) new LevelAutoLayerRuleGroup(group, reading)];
+            tilePivotX = reading.float(node, 'tilePivotX', 0);
+            tilePivotY = reading.float(node, 'tilePivotY', 0);
+            final biomeField:String = node.get('biomeField');
+            biomeFieldUid = biomeField != null && reading.fieldUids.exists('/' + biomeField) ? reading.fieldUids.get('/' + biomeField) : -1;
+            autoTilesKilledByOtherLayerUid = reading.uidOf('layer', reading.layerUids, node.get('hiddenBy'));
             ruleLayerDef = buildRuleLayerDef();
         }
 

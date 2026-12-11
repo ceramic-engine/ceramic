@@ -37,16 +37,16 @@ class LevelFieldDef {
      */
     public var hasDefault:Bool = false;
 
-    public function new(?defs:LevelDefinitions, ?json:DynamicAccess<Dynamic>) {
+    public function new(?defs:LevelDefinitions, ?info:LevelsReading.LevelsFieldInfo) {
 
         this.defs = defs;
 
-        if (json != null) {
-            type = json.get('__type');
-            identifier = json.get('identifier');
-            uid = Std.int(json.get('uid'));
-            isArray = json.get('isArray');
-            hasDefault = json.get('defaultOverride') != null;
+        if (info != null) {
+            type = info.typeName;
+            identifier = info.name;
+            uid = info.uid;
+            isArray = info.isArray;
+            hasDefault = info.hasDefault;
         }
 
     }

@@ -85,7 +85,8 @@ class Project extends Entity {
     function compare(text:String):Void {
 
         final json:DynamicAccess<Dynamic> = haxe.Json.parse(text);
-        final levels = new Levels(json);
+        // The plugin reads levels files: the project is converted, and what its rules give is compared with what the project stores
+        final levels = new Levels(ceramic.LevelsFormat.fromLdtk(ceramic.LevelsJson.parse(text)));
 
         final rawWorlds:Array<Dynamic> = json.get('worlds');
         final multipleWorlds = rawWorlds != null && rawWorlds.length > 0;
@@ -184,8 +185,20 @@ class Project extends Entity {
         layers++;
         final name = '${level.identifier}.${layer.def.identifier}';
 
-        // What the file holds, as the plugin read it and cell by cell
-        final stored:Array<Int> = layer.autoLayerTiles != null ? layer.autoLayerTiles.copy() : [];
+        // What the project holds, as seven numbers a tile (the way the plugin keeps tiles) and cell by cell
+        final stored:Array<Int> = [];
+        if (rawTiles != null) {
+            for (tile in rawTiles) {
+                final a:Null<Float> = tile.a;
+                stored.push(Std.int(tile.t));
+                stored.push(Std.int(tile.f));
+                stored.push(Std.int(tile.px[0]));
+                stored.push(Std.int(tile.px[1]));
+                stored.push(Std.int(tile.src[0]));
+                stored.push(Std.int(tile.src[1]));
+                stored.push(Math.round((a != null ? a : 1.0) * 4096));
+            }
+        }
         final storedByCell = new Map<Int,Array<String>>();
         final storedRulesByCell = new Map<Int,Array<Int>>();
         if (rawTiles != null) {

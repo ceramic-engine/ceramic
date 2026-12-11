@@ -1,5 +1,6 @@
 package ceramic;
 
+import ceramic.LevelsJson.LevelsJsonObject;
 import ceramic.Color;
 import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
@@ -57,82 +58,38 @@ class LevelField {
      */
     public var tile:LevelTilesetRectangle;
 
-    public function new(?levelsData:Levels, ?levelWorld:LevelWorld, ?json:DynamicAccess<Dynamic>, ?def:LevelFieldDef) {
+    public function new(?levelsData:Levels, ?info:LevelsReading.LevelsFieldInfo, ?given:LevelsJsonObject, grid:Int = 16, ?def:LevelFieldDef, ?reading:LevelsReading) {
 
         this.def = def;
 
-        if (json != null) {
-            defUid = Std.int(json.get('defUid'));
-
+        if (info != null && reading != null) {
+            defUid = info.uid;
+            // A field of a level is one of the fields of the levels
             if (levelsData != null) {
                 var fields = levelsData.defs.levelFields;
                 for (i in 0...fields.length) {
                     var field = fields[i];
                     if (field.uid == defUid) {
-                        def = field;
+                        this.def = field;
                         break;
                     }
                 }
             }
 
-            tile = json.get('tile') != null ? new LevelTilesetRectangle(levelsData, json.get('tile')) : null;
+            tile = null;
 
-            var rawEntered:Any = json.get('realEditorValues');
-            if (rawEntered is Array) {
-                var enteredItems:Array<Dynamic> = cast rawEntered;
-                for (item in enteredItems) {
-                    if (item != null) {
-                        entered = true;
-                        break;
-                    }
-                }
+            // What the entity or the level gives, or the default of the field
+            final read = reading.plainValues(info, given, grid);
+            entered = read.entered;
+            if (info.isArray) {
+                final list:Array<Any> = [for (plain in read.values) reading.fieldValue(plain, info)];
+                value = list;
             }
             else {
-                // Data that does not tell: what has a value was given
-                entered = json.get('__value') != null;
-            }
-
-            var rawValue:Any = json.get('__value');
-            var type:String = json.get('__type');
-            var isArray = type.startsWith('Array<');
-
-            if (isArray) {
-                type = type.substring(6, type.length - 1);
-                value = rawValue is Array ? [for (v in cast (rawValue, Array<Dynamic>)) {
-                    rawValueToValue(levelsData, levelWorld, v, type);
-                }] : null;
-            } else {
-                value = rawValueToValue(levelsData, levelWorld, rawValue, type);
+                value = reading.fieldValue(read.values[0], info);
             }
         }
 
-    }
-
-    static function rawValueToValue(?levelsData:Levels, ?levelWorld:LevelWorld, ?rawValue:Any, ?type:String):Any {
-        if (rawValue == null) {
-            return null;
-        }
-
-        switch type {
-            case 'Int' | 'Integer':
-                return Std.int(rawValue);
-            case 'Float' | 'Bool' | 'Boolean' | 'String' | 'Text' | 'FilePath' | 'Multilines':
-                return rawValue;
-            case 'Color':
-                return Color.fromString(rawValue);
-            case 'Point':
-                // In pixels, as the levels file says it. Without them (data that only knows cells), the cell
-                if (Reflect.hasField(rawValue, 'x') && Reflect.hasField(rawValue, 'y')) {
-                    return new Point(Reflect.field(rawValue, 'x'), Reflect.field(rawValue, 'y'));
-                }
-                return new Point(Std.int(Reflect.field(rawValue, 'cx')), Std.int(Reflect.field(rawValue, 'cy')));
-            case 'Tile':
-                return new LevelTilesetRectangle(levelsData, rawValue);
-            case 'EntityRef':
-                return levelsData != null ? levelsData._resolveEntityInstance(rawValue, levelWorld) : null;
-            default:
-                return rawValue;
-        }
     }
 
     public function toString() {

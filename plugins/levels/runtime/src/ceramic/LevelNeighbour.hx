@@ -17,12 +17,10 @@ class LevelNeighbour {
      */
     public var levelIid:String;
 
-    public function new(?json:DynamicAccess<Dynamic>) {
+    public function new(?dir:String, ?levelIid:String) {
 
-        if (json != null) {
-            dir = LevelLocation.fromString(json.get('dir'));
-            levelIid = json.get('levelIid');
-        }
+        if (dir != null) this.dir = LevelLocation.fromString(dir);
+        this.levelIid = levelIid;
 
     }
 
