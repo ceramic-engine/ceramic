@@ -74,19 +74,30 @@
           "icon": { "parts": [{ "name": "square" }] }
         },
         "fields": {}
+      },
+      "Chest": {
+        "editor": {
+          "width": 16,
+          "height": 16,
+          "color": "#FFCC00",
+          "icon": { "parts": [{ "name": "square" }] }
+        },
+        "fields": {
+          "gold": { "type": "Int" }
+        }
       }
     }
   },
   "layers": [
     {
-      "id": "def-0007",
+      "id": "def-0008",
       "name": "Things",
       "type": "Entities",
       "color": "#3E8948",
       "gridSize": 8
     },
     {
-      "id": "def-0008",
+      "id": "def-0009",
       "name": "IntGrid_layer",
       "type": "IntGrid",
       "color": "#3E8948",
@@ -100,7 +111,7 @@
       "tileset": "def-0001",
       "ruleGroups": [
         {
-          "id": "def-0009",
+          "id": "def-0010",
           "name": "Wall drop shadows",
           "tile": { "tileset": "def-0001", "x": 80, "y": 72, "w": 8, "h": 8 },
           "rules": [
@@ -109,7 +120,7 @@
           ]
         },
         {
-          "id": "def-0010",
+          "id": "def-0011",
           "name": "Wall fog",
           "tile": { "tileset": "def-0001", "x": 88, "y": 64, "w": 8, "h": 8 },
           "rules": [
@@ -118,7 +129,7 @@
           ]
         },
         {
-          "id": "def-0011",
+          "id": "def-0012",
           "name": "Water",
           "tile": { "tileset": "def-0001", "x": 8, "y": 80, "w": 8, "h": 8 },
           "rules": [
@@ -134,7 +145,7 @@
           ]
         },
         {
-          "id": "def-0012",
+          "id": "def-0013",
           "name": "Lava",
           "tile": { "tileset": "def-0001", "x": 32, "y": 80, "w": 8, "h": 8 },
           "rules": [
@@ -145,7 +156,7 @@
           ]
         },
         {
-          "id": "def-0013",
+          "id": "def-0014",
           "name": "Misc props",
           "tile": { "tileset": "def-0001", "x": 40, "y": 40, "w": 8, "h": 8 },
           "rules": [
@@ -155,7 +166,7 @@
           ]
         },
         {
-          "id": "def-0014",
+          "id": "def-0015",
           "name": "Ladders",
           "tile": { "tileset": "def-0001", "x": 48, "y": 48, "w": 8, "h": 8 },
           "rules": [
@@ -166,7 +177,7 @@
           ]
         },
         {
-          "id": "def-0015",
+          "id": "def-0016",
           "name": "Thin platforms",
           "tile": { "tileset": "def-0001", "x": 56, "y": 8, "w": 8, "h": 8 },
           "rules": [
@@ -177,7 +188,7 @@
           ]
         },
         {
-          "id": "def-0016",
+          "id": "def-0017",
           "name": "Vegetation",
           "tile": { "tileset": "def-0001", "x": 48, "y": 80, "w": 8, "h": 8 },
           "rules": [
@@ -189,7 +200,7 @@
           ]
         },
         {
-          "id": "def-0017",
+          "id": "def-0018",
           "name": "Walls",
           "tile": { "tileset": "def-0001", "x": 0, "y": 8, "w": 8, "h": 8 },
           "rules": [
@@ -208,16 +219,16 @@
       ]
     },
     {
-      "id": "def-0018",
+      "id": "def-0019",
       "name": "Sky",
       "type": "AutoLayer",
       "color": "#124E89",
       "gridSize": 8,
-      "source": "def-0008",
+      "source": "def-0009",
       "tileset": "def-0001",
       "ruleGroups": [
         {
-          "id": "def-0019",
+          "id": "def-0020",
           "name": "Stars",
           "rules": [
             { "seed": 93, "size": 3, "tiles": [[216], [217], [218], [219]], "chance": 0.14, "breakOnMatch": false, "pattern": [0,0,0,0,-1000001,0,0,-1000001,0], "tileRandomXMin": -5, "tileRandomXMax": 5, "tileRandomYMin": -5, "tileRandomYMax": 5, "perlinActive": true, "perlinSeed": 7577971 }
@@ -242,18 +253,19 @@
           "height": 304,
           "layers": [
             {
-              "layer": "def-0007",
+              "layer": "def-0008",
               "id": "ee000000-0000-11ee-0000-0000000000a1",
               "seed": 3665677,
               "entities": [
                 { "id": "1a000000-0000-11ee-0000-000000000001", "type": "Lamp", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1, "spot": { "x": 37, "y": 53 }, "sign": { "x": 16, "y": 24, "w": 8, "h": 8 } } },
                 { "id": "1a000000-0000-11ee-0000-000000000002", "type": "Lamp", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
                 { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } },
-                { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 }
+                { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 },
+                { "id": "0b000000-0000-11ee-0000-000000000004", "type": "Chest", "x": 160, "y": 96, "fields": { "gold": 30 } }
               ]
             },
             {
-              "layer": "def-0008",
+              "layer": "def-0009",
               "id": "a2b563a3-66b0-11ec-9cd7-3b4d61ca1d4f",
               "seed": 3665677,
               "cells": [
@@ -298,7 +310,7 @@
               ]
             },
             {
-              "layer": "def-0018",
+              "layer": "def-0019",
               "id": "a2b5d8d0-66b0-11ec-9cd7-55963b489fe2",
               "seed": 4221019
             }

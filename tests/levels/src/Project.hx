@@ -46,6 +46,7 @@ class Project extends Entity {
                 check('assets: loaded', success);
                 sameAsLdtk();
                 spawnOfALevel();
+                spawnFromASave();
                 spawnOfAWorld();
             }
             catch (e:Dynamic) {
@@ -166,7 +167,7 @@ class Project extends Entity {
         if (levels == null) return;
         final first = levels.worlds[0].levels[0];
         final second = levels.worlds[0].levels[1];
-        check('spawn: entities of a level', first.entities().length == 4 && second.entities().length == 2);
+        check('spawn: entities of a level', first.entities().length == 5 && second.entities().length == 2);
 
         // Nothing exists until the game asks
         final lampA = entityOf(first, LAMP_A);
@@ -240,7 +241,7 @@ class Project extends Entity {
             check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 100 && marker.entityWidth == 16);
             check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
         }
-        check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 2);
+        check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 3);
 
         // The end of a level: its objects go, those of the other level stay
         first.destroySpawned();
@@ -253,6 +254,56 @@ class Project extends Entity {
     }
 
     /**
+     * A model created from an entity is saved, and what comes back from
+     * the save is given back to its entity.
+     */
+    function spawnFromASave():Void {
+
+        final levels:Levels = assets.levels('things');
+        if (levels == null) return;
+        final first = levels.worlds[0].levels[0];
+        final CHEST = '0b000000-0000-11ee-0000-000000000004';
+        first.spawnEntities(entity -> entity.iid == CHEST);
+        final chest:game.Chest = cast entityOf(first, CHEST).spawned;
+        check('save: a model is created from its entity', chest != null && chest.gold == 30 && !chest.opened);
+        if (chest == null) return;
+        // What tells it from another one in a save is the id of its entity
+        check('save: its id in a save is the id of its entity', Reflect.field(chest, '_serializeId') == CHEST);
+
+        // The game goes on, and saves
+        chest.opened = true;
+        final save = new game.Save();
+        save.chests = [chest];
+        save.last = chest;
+        final data = tracker.Serialize.serialize(save);
+        check('save: serialized', data != null && data.indexOf(CHEST) != -1);
+
+        // Later: the level is loaded again, nothing is created yet, and the save comes back
+        first.destroySpawned();
+        check('save: the object went with its level', chest.destroyed && entityOf(first, CHEST).spawned == null);
+        final loaded = new game.Save();
+        tracker.Serialize.deserialize(loaded, data);
+        check('save: the save comes back with its chest', loaded.chests.length == 1 && loaded.chests[0] != null && loaded.chests[0] != chest && loaded.chests[0].opened);
+        if (loaded.chests.length != 1 || loaded.chests[0] == null) return;
+        final found = ceramic.LevelsSpawner.serializedObjects(loaded);
+        check('save: the objects of a save are found by their id, each once', found.get(CHEST) == loaded.chests[0] && found.get(Reflect.field(loaded, '_serializeId')) == loaded);
+
+        // The entity gets the object of the save, not a new one, with what the game had changed
+        levels.spawnRestoreFrom(loaded);
+        first.spawnEntities(entity -> entity.iid == CHEST);
+        final back:game.Chest = cast entityOf(first, CHEST).spawned;
+        check('save: the entity gets the object of the save', back == loaded.chests[0] && back == loaded.last);
+        check('save: with what the game had changed', back != null && back.opened);
+        // An entity the save does not know gets a new object
+        first.spawnEntities(entity -> entity.iid == LAMP_A);
+        check('save: an entity the save does not know gets a new object', entityOf(first, LAMP_A).spawned != null);
+
+        levels.spawnRestore = null;
+        levels.destroySpawned();
+
+    }
+
+    /**
      * The objects of a whole world, and the two hooks that create or give back an object.
      */
     function spawnOfAWorld():Void {
@@ -260,7 +311,7 @@ class Project extends Entity {
         final levels:Levels = assets.levels('things');
         if (levels == null) return;
         final world = levels.worlds[0];
-        check('world: its entities are those of its levels', world.entities().length == 6);
+        check('world: its entities are those of its levels', world.entities().length == 7);
 
         // An object made by the game for one entity, and one that existed before for another
         final ownKeeper = new game.Keeper('made by the game');
@@ -270,7 +321,7 @@ class Project extends Entity {
         levels.spawnRestore = entity -> entity.iid == LAMP_B ? kept : null;
 
         final made = world.spawnEntities();
-        check('world: every entity of a type', made.length == 5);
+        check('world: every entity of a type', made.length == 6);
         final first = world.levels[0];
         final second = world.levels[1];
         check('world: spawnCreate gives the object', entityOf(second, KEEPER).spawned == ownKeeper);

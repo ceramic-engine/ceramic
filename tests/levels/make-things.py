@@ -38,7 +38,9 @@ keeper = entity_def('Keeper', 9102, [field_def('name', 'String'), field_def('age
 marker = entity_def('Marker', 9103, [field_def('speed', 'Float')], pivot=(0.5, 1))
 # No class of the game is named after it: it stays data
 ghost = entity_def('Ghost', 9104, [])
-data['defs']['entities'] = [lamp, keeper, marker, ghost]
+# A model of the game that is saved: what comes back from a save is given back to its entity
+chest = entity_def('Chest', 9105, [field_def('gold', 'Int')])
+data['defs']['entities'] = [lamp, keeper, marker, ghost, chest]
 
 layer_def = copy.deepcopy(data['defs']['layers'][0])
 layer_def.update({'__type': 'Entities', 'type': 'Entities', 'identifier': 'Things', 'uid': LAYER_UID, 'tilesetDefUid': None, 'autoRuleGroups': [],
@@ -97,7 +99,7 @@ def entity_layer(level, iid, entities):
 L1 = 'ee000000-0000-11ee-0000-0000000000a1'
 L2 = 'ee000000-0000-11ee-0000-0000000000a2'
 LAMP_A, LAMP_B, LAMP_C = ['1a000000-0000-11ee-0000-00000000000%d' % n for n in (1, 2, 3)]
-KEEPER, MARKER, GHOST = ['0b000000-0000-11ee-0000-00000000000%d' % n for n in (1, 2, 3)]
+KEEPER, MARKER, GHOST, CHEST = ['0b000000-0000-11ee-0000-00000000000%d' % n for n in (1, 2, 3, 4)]
 
 entity_layer(first, L1, [
     entity(lamp, LAMP_A, 4, 6, {'power': 3.5, 'range': 7, 'tint': '#FF8800', 'label': 'first', 'unknownToTheClass': 1,
@@ -106,6 +108,7 @@ entity_layer(first, L1, [
     entity(lamp, LAMP_B, 10, 6, {'label': 'second', 'neighbours': [ref(LAMP_A, first, L1)]}, first, L1),
     entity(marker, MARKER, 12, 20, {'speed': 2.0}, first, L1),
     entity(ghost, GHOST, 1, 1, {}, first, L1),
+    entity(chest, CHEST, 20, 12, {'gold': 30}, first, L1),
 ])
 entity_layer(second, L2, [
     entity(lamp, LAMP_C, 2, 2, {'label': 'third', 'power': 9.0}, second, L2),

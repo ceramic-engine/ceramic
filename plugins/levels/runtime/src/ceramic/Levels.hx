@@ -182,6 +182,31 @@ class Levels extends Entity {
      */
     public var spawnRestore:(entity:LevelEntity)->Dynamic = null;
 
+    #if tracker
+    /**
+     * Gives the entities the objects of a save that came back: sets
+     * `spawnRestore` to give each entity the object reached from `root`
+     * (through its fields marked `@serialize`) that was created from it.
+     *
+     * An object created from an entity gets the id of the entity as its
+     * `_serializeId`: saved and loaded again, it is found by that id. An
+     * entity whose object is not in the save gets a new one.
+     *
+     * ```haxe
+     * var save = new GameSave();
+     * save.loadFromKey('save');
+     * levels.spawnRestoreFrom(save);
+     * level.spawnEntities();
+     * ```
+     */
+    public function spawnRestoreFrom(root:tracker.Serializable):Void {
+
+        var saved = LevelsSpawner.serializedObjects(root);
+        spawnRestore = entity -> saved.get(entity.iid);
+
+    }
+    #end
+
     /**
      * The object created from the entity with the given `iid`, or `null`.
      */

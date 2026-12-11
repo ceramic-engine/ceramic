@@ -272,6 +272,53 @@ class LevelsSpawner {
 
     }
 
+    #if tracker
+    /**
+     * Every serializable object reached from `root` through its fields
+     * marked `@serialize`, by its `_serializeId`: what a save that came
+     * back holds. Arrays and maps of such fields are followed.
+     */
+    public static function serializedObjects(root:tracker.Serializable):Map<String, Dynamic> {
+
+        var found = new Map<String, Dynamic>();
+        collectSerialized(root, found, 0);
+        return found;
+
+    }
+
+    static function collectSerialized(value:Dynamic, found:Map<String, Dynamic>, depth:Int):Void {
+
+        if (value == null || depth > 64) return;
+        if (Std.isOfType(value, Array)) {
+            var items:Array<Dynamic> = value;
+            for (item in items) collectSerialized(item, found, depth + 1);
+            return;
+        }
+        if (Std.isOfType(value, haxe.Constraints.IMap)) {
+            var map:haxe.Constraints.IMap<Dynamic, Dynamic> = value;
+            for (item in map) collectSerialized(item, found, depth + 1);
+            return;
+        }
+        if (!Std.isOfType(value, tracker.Serializable)) return;
+        var id:String = Reflect.field(value, '_serializeId');
+        if (id != null) {
+            // (an object reached twice is followed once)
+            if (found.exists(id)) return;
+            found.set(id, value);
+        }
+        var clazz:Class<Dynamic> = Type.getClass(value);
+        while (clazz != null) {
+            var fieldsMeta = haxe.rtti.Meta.getFields(clazz);
+            for (fieldName in Reflect.fields(fieldsMeta)) {
+                if (!Reflect.hasField(Reflect.field(fieldsMeta, fieldName), 'serialize')) continue;
+                collectSerialized(Reflect.getProperty(value, fieldName), found, depth + 1);
+            }
+            clazz = Type.getSuperClass(clazz);
+        }
+
+    }
+    #end
+
     /**
      * Destroys the objects of the given entities, and forgets them.
      */
