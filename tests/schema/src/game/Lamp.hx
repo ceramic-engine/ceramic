@@ -7,7 +7,7 @@ import ceramic.Entity;
  * A type of the schema written by hand: the class is marked `@schema`,
  * its fields that data can set are marked `@field`.
  */
-@schema
+@schema({ name: 'Lamp' })
 class LampState extends Entity {
 
     @field public var power:Float = 2.5;

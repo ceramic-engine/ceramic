@@ -14,7 +14,7 @@ using StringTools;
  * schema: those marked `@schema`, with their fields marked `@field`.
  *
  * ```haxe
- * @schema
+ * @schema({ name: 'Door' })
  * class DoorState extends Model {
  *     @field public var locked:Bool = false;
  *     @field({ min: 0, max: 5 }) public var openDuration:Float = 0.4;
@@ -160,11 +160,6 @@ class SchemaMacro {
 
     }
 
-    /**
-     * The name of a type or of an enum in the files of data: the name of
-     * its class. `@schema` has no option to give it another one, so that
-     * a type is found in the code by the name the data gives it.
-     */
     static function nameOf(meta:MetadataEntry, fallback:String):String {
 
         if (meta.params != null && meta.params.length > 0) {
@@ -172,11 +167,14 @@ class SchemaMacro {
                 case EObjectDecl(fields):
                     for (field in fields) {
                         if (field.field == 'name') {
-                            Context.error('Schema: a type has the name of its class, `name` is not an option of @schema (name the class $fallback as the type should be)', field.expr.pos);
+                            switch field.expr.expr {
+                                case EConst(CString(text, _)): return text;
+                                default: Context.error('Schema: the name of a type must be a constant string', field.expr.pos);
+                            }
                         }
                     }
                 default:
-                    Context.error('Schema: the parameter of @schema must be an object, as in @schema({ editor: { width: 16, height: 16 } })', meta.params[0].pos);
+                    Context.error('Schema: the parameter of @schema must be an object, as in @schema({ name: \'Door\' })', meta.params[0].pos);
             }
         }
         return fallback;
