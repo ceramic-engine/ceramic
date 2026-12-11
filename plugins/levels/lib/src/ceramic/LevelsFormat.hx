@@ -2160,7 +2160,8 @@ private class SchemaShape extends Conversion {
         for (key in ['pivotX', 'pivotY']) if (item.exists(key)) editor.set(key, item.get(key));
         editor.set('color', item.get('color'));
         final rect:LevelsJsonObject = object(item.get('tileRect'));
-        var icon = iconOf(rect, true);
+        // The picture of LDtk had its own colors, whatever the color of the type: the drawing that stands for it keeps the main one
+        var icon = iconOf(rect, false);
         final ownTile = rect != null && icon == null;
         if (icon == null && !ownTile) {
             // Drawn as a shape by LDtk: the icon of that shape
