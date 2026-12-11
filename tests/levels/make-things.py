@@ -9,17 +9,22 @@ Writes the .levels files of the test from assets/caves.ldtk:
 
 Usage: python3 make-things.py
 """
-import copy, json, os, subprocess, tempfile
+import copy, json, os, subprocess
 
 here = os.path.dirname(os.path.abspath(__file__))
 data = json.load(open(os.path.join(here, 'assets', 'caves.ldtk')))
 
 LAYER_UID = 9001
+# The tileset of the project: a field of a lamp names a tile of it
+TILESET_UID = data['defs']['tilesets'][0]['uid']
 FIELD_UID = [9200]
 
-def field_def(identifier, kind, is_array=False):
+def field_def(identifier, kind, is_array=False, tileset=None):
     FIELD_UID[0] += 1
-    return {'identifier': identifier, '__type': ('Array<%s>' % kind) if is_array else kind, 'uid': FIELD_UID[0], 'isArray': is_array, 'type': 'F_' + kind}
+    made = {'identifier': identifier, '__type': ('Array<%s>' % kind) if is_array else kind, 'uid': FIELD_UID[0], 'isArray': is_array, 'type': 'F_' + kind}
+    if tileset is not None:
+        made['tilesetUid'] = tileset
+    return made
 
 def entity_def(identifier, uid, fields, pivot=(0, 0)):
     return {'identifier': identifier, 'uid': uid, 'tags': [], 'width': 16, 'height': 16, 'color': '#FFCC00', 'renderMode': 'Rectangle',
@@ -27,7 +32,8 @@ def entity_def(identifier, uid, fields, pivot=(0, 0)):
             'fieldDefs': fields}
 
 lamp = entity_def('Lamp', 9101, [field_def('power', 'Float'), field_def('range', 'Int'), field_def('tint', 'Color'), field_def('label', 'String'),
-                                 field_def('neighbours', 'EntityRef', True), field_def('keeper', 'EntityRef'), field_def('unknownToTheClass', 'Int')])
+                                 field_def('neighbours', 'EntityRef', True), field_def('keeper', 'EntityRef'), field_def('unknownToTheClass', 'Int'),
+                                 field_def('spot', 'Point'), field_def('sign', 'Tile', tileset=TILESET_UID)])
 keeper = entity_def('Keeper', 9102, [field_def('name', 'String'), field_def('age', 'Int')])
 marker = entity_def('Marker', 9103, [field_def('speed', 'Float')], pivot=(0.5, 1))
 # No class of the game is named after it: it stays data
@@ -73,6 +79,10 @@ def entered(fdef, value):
         return {'id': 'V_Int', 'params': [int(value[1:], 16)]}
     if kind == 'F_EntityRef':
         return {'id': 'V_String', 'params': [value['entityIid']]}
+    if kind == 'F_Point':
+        return {'id': 'V_String', 'params': ['%d,%d' % (value['cx'], value['cy'])]}
+    if kind == 'F_Tile':
+        return {'id': 'V_String', 'params': ['%d,%d,%d,%d' % (value['x'], value['y'], value['w'], value['h'])]}
     return {'id': 'V_String', 'params': [value]}
 
 def ref(iid, level, layer_iid):
@@ -91,7 +101,8 @@ KEEPER, MARKER, GHOST = ['0b000000-0000-11ee-0000-00000000000%d' % n for n in (1
 
 entity_layer(first, L1, [
     entity(lamp, LAMP_A, 4, 6, {'power': 3.5, 'range': 7, 'tint': '#FF8800', 'label': 'first', 'unknownToTheClass': 1,
-                                'neighbours': [ref(LAMP_B, first, L1), ref(LAMP_C, second, L2)], 'keeper': ref(KEEPER, second, L2)}, first, L1),
+                                'neighbours': [ref(LAMP_B, first, L1), ref(LAMP_C, second, L2)], 'keeper': ref(KEEPER, second, L2),
+                                'spot': {'cx': 4, 'cy': 6}, 'sign': {'tilesetUid': TILESET_UID, 'x': 16, 'y': 24, 'w': 8, 'h': 8}}, first, L1),
     entity(lamp, LAMP_B, 10, 6, {'label': 'second', 'neighbours': [ref(LAMP_A, first, L1)]}, first, L1),
     entity(marker, MARKER, 12, 20, {'speed': 2.0}, first, L1),
     entity(ghost, GHOST, 1, 1, {}, first, L1),
@@ -108,8 +119,16 @@ assets = os.path.join(here, 'assets')
 def convert(source, name, *external):
     subprocess.run(['haxe', 'build.hxml', '--run', 'ToLevels', source, os.path.join(assets, name)] + list(external), cwd=tools, check=True, timeout=120)
 
-with tempfile.TemporaryDirectory() as tmp:
-    things = os.path.join(tmp, 'things.ldtk')
-    json.dump(data, open(things, 'w'), indent='\t')
-    convert(os.path.join(assets, 'caves.ldtk'), 'caves.levels')
-    convert(things, 'things.levels', 'Second')
+out = os.path.join(here, 'out')
+os.makedirs(out, exist_ok=True)
+things = os.path.join(out, 'things.ldtk')
+json.dump(data, open(things, 'w'), indent='\t')
+convert(os.path.join(assets, 'caves.ldtk'), 'caves.levels')
+convert(things, 'things.levels', 'Second')
+
+# A point of a levels file is in pixels: LDtk only knows cells, so the one of the first lamp is moved off the grid by hand
+path = os.path.join(assets, 'things.levels')
+text = open(path).read()
+on_grid = '"spot": { "x": 32, "y": 48 }'
+assert text.count(on_grid) == 1, 'the point of the first lamp was not found as LDtk gives it'
+open(path, 'w').write(text.replace(on_grid, '"spot": { "x": 37, "y": 53 }'))

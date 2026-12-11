@@ -186,6 +186,14 @@ class Project extends Entity {
         check('spawn: int field', a.range == 7);
         check('spawn: color field', a.tint == ceramic.Color.fromRGB(0xFF, 0x88, 0x00));
         check('spawn: string field', a.label == 'first');
+        // A point is where the levels file says, in pixels, off the grid too: it does not go through cells
+        final spot:ceramic.Point = cast lampA.fieldInstance('spot').value;
+        check('levels: a point of an entity is in pixels', spot != null && spot.x == 37 && spot.y == 53);
+        check('spawn: point field', a.spot != null && a.spot.x == 37 && a.spot.y == 53);
+        // A tile of a field is the plain tile of the schema for an object of the game
+        check('levels: a tile of an entity is a rectangle of its tileset', Std.isOfType(lampA.fieldInstance('sign').value, ceramic.LevelTilesetRectangle));
+        check('spawn: tile field', a.sign != null && a.sign.x == 16 && a.sign.y == 24 && a.sign.width == 8 && a.sign.height == 8 && a.sign.tileset == 'Cavernas_by_Adam_Saltsman');
+        check('spawn: a point the entity does not give stays as the class has it', b.spot == null && b.sign == null);
         check('spawn: a field the entity does not give keeps the default of the class', b.power == 1.0 && b.range == 2);
 
         // What tells where it comes from, added by the interface

@@ -28,8 +28,8 @@ class LevelField {
      * - For classic types (ie. Integer, Float, Boolean, String, Text and FilePath), you just get the actual value with the expected type.
      * - For Color, the value is an int value using `0xRRGGBB` format (a `ceramic.Color` value).
      * - For Enum, the value is a String representing the selected enum value.
-     * - For Point, the value is a `ceramic.Point` object.
-     * - For Tile, the value is a `LevelTilesetRectangle` object.
+     * - For Point, the value is a `ceramic.Point` object, in pixels of the level, as the levels file says it.
+     * - For Tile, the value is a `LevelTilesetRectangle` object (an object of the game gets a `ceramic.SchemaTile`, see `LevelsSpawner`).
      * - For EntityRef, the value is a corresponding `LevelEntity` object.
      * If the field is an array, then this value will also be an array.
      */
@@ -121,6 +121,10 @@ class LevelField {
             case 'Color':
                 return Color.fromString(rawValue);
             case 'Point':
+                // In pixels, as the levels file says it. Without them (data that only knows cells), the cell
+                if (Reflect.hasField(rawValue, 'x') && Reflect.hasField(rawValue, 'y')) {
+                    return new Point(Reflect.field(rawValue, 'x'), Reflect.field(rawValue, 'y'));
+                }
                 return new Point(Std.int(Reflect.field(rawValue, 'cx')), Std.int(Reflect.field(rawValue, 'cy')));
             case 'Tile':
                 return new LevelTilesetRectangle(levelsData, rawValue);

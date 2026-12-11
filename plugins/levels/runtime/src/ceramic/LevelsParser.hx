@@ -88,7 +88,7 @@ class LevelsParser {
     public function levelsOfDocument(doc:LevelsJson.LevelsJsonObject):Levels {
 
         try {
-            final json:Dynamic = LevelsJson.toDynamic(LevelsFormat.toLdtk(doc));
+            final json:Dynamic = LevelsJson.toDynamic(LevelsFormat.toRuntime(doc));
             return new Levels(json, null, loadLevelTilemap);
         }
         catch (e:Dynamic) {

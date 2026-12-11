@@ -24,6 +24,12 @@ class Lamp extends Entity implements Spawn {
 
     @field public var keeper:Keeper = null;
 
+    /** A point of the level, in pixels. */
+    @field public var spot:ceramic.Point = null;
+
+    /** A tile of a tileset. */
+    @field public var sign:ceramic.SchemaTile = null;
+
     /** How many neighbours were there when `spawn()` was called: all of them should be. */
     public var neighboursAtSpawn:Int = -1;
 

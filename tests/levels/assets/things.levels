@@ -36,7 +36,9 @@
           "label": { "type": "String" },
           "neighbours": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } },
           "keeper": { "type": "Ref", "to": "Lamp" },
-          "unknownToTheClass": { "type": "Int" }
+          "unknownToTheClass": { "type": "Int" },
+          "spot": { "type": "Point" },
+          "sign": { "type": "Tile", "tileset": "def-0001" }
         }
       },
       "Keeper": {
@@ -244,7 +246,7 @@
               "id": "ee000000-0000-11ee-0000-0000000000a1",
               "seed": 3665677,
               "entities": [
-                { "id": "1a000000-0000-11ee-0000-000000000001", "type": "Lamp", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1 } },
+                { "id": "1a000000-0000-11ee-0000-000000000001", "type": "Lamp", "x": 32, "y": 48, "fields": { "power": 3.5, "range": 7, "tint": "#FF8800", "label": "first", "neighbours": ["1a000000-0000-11ee-0000-000000000002","1a000000-0000-11ee-0000-000000000003"], "keeper": "0b000000-0000-11ee-0000-000000000001", "unknownToTheClass": 1, "spot": { "x": 37, "y": 53 }, "sign": { "x": 16, "y": 24, "w": 8, "h": 8 } } },
                 { "id": "1a000000-0000-11ee-0000-000000000002", "type": "Lamp", "x": 80, "y": 48, "fields": { "label": "second", "neighbours": ["1a000000-0000-11ee-0000-000000000001"] } },
                 { "id": "0b000000-0000-11ee-0000-000000000002", "type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } },
                 { "id": "0b000000-0000-11ee-0000-000000000003", "type": "Ghost", "x": 8, "y": 8 }
