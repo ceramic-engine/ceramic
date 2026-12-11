@@ -1,0 +1,14 @@
+plugin:
+    name: Lucide
+
+    runtime:
+        if plugin_lucide:
+            +paths:
+                - '{plugin:cwd}/runtime/src'
+
+            # The icons are one text asset, loaded with `Lucide.load()`.
+            # With the define `lucide_embedded` they are in the code instead
+            # (about 700 KB of it), ready at once with nothing to load.
+            if !lucide_embedded:
+                +assets:
+                    - '{plugin:cwd}/resources/pack'
