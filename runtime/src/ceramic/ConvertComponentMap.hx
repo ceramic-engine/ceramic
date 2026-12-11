@@ -111,7 +111,8 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<Str
 
             var component:Component = created;
             var componentEntity:Entity = created;
-            @:privateAccess component.initializerName = type;
+            // (by name: the interface only lets the name be read, which a target that checks it refuses to go around)
+            Reflect.setField(created, 'initializerName', type);
             value.set(name, component);
 
             if (props != null) {
