@@ -421,19 +421,7 @@ class LevelsParser {
 
             switch layerInstance.def.type {
                 case Tiles:
-                    var tilesAlpha:Array<Float> = [];
-                    var tilesOffsetX:Array<Int> = [];
-                    var tilesOffsetY:Array<Int> = [];
-                    tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
-                    if (!allEqual(tilesAlpha, 1.0)) {
-                        tilemapLayerData.tilesAlpha = tilesAlpha;
-                    }
-                    if (!allEqual(tilesOffsetX, 0)) {
-                        tilemapLayerData.tilesOffsetX = tilesOffsetX;
-                    }
-                    if (!allEqual(tilesOffsetY, 0)) {
-                        tilemapLayerData.tilesOffsetY = tilesOffsetY;
-                    }
+                    fillTileLayerData(layerInstance, tilemapLayerData, skipEmptyTiles);
 
                 case IntGrid | AutoLayer:
                     if (layerInstance.def.autoSourceLayerDefUid != -1 && resolveAutoSourceLayer(level, layerInstance) == null) {
@@ -475,6 +463,33 @@ class LevelsParser {
             }
         }
         return null;
+
+    }
+
+    /**
+     * Fills the tiles of a tile layer's `TilemapLayerData` from its current `gridTiles`.
+     */
+    static function fillTileLayerData(layerInstance:LevelLayer, tilemapLayerData:TilemapLayerData, skipEmptyTiles:Bool):Void {
+
+        var tilesAlpha:Array<Float> = [];
+        var tilesOffsetX:Array<Int> = [];
+        var tilesOffsetY:Array<Int> = [];
+        tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
+        tilemapLayerData.tilesAlpha = !allEqual(tilesAlpha, 1.0) ? tilesAlpha : null;
+        tilemapLayerData.tilesOffsetX = !allEqual(tilesOffsetX, 0) ? tilesOffsetX : null;
+        tilemapLayerData.tilesOffsetY = !allEqual(tilesOffsetY, 0) ? tilesOffsetY : null;
+
+    }
+
+    /**
+     * Rebuilds the `TilemapLayerData` of a tile layer after its `gridTiles` changed.
+     * Visuals displaying this data must then be marked dirty (`TilemapLayer.contentDirty`).
+     */
+    public static function refreshTileLayerData(layerInstance:LevelLayer, skipEmptyTiles:Bool = true):Void {
+
+        if (layerInstance.ceramicLayer == null)
+            return;
+        fillTileLayerData(layerInstance, layerInstance.ceramicLayer, skipEmptyTiles);
 
     }
 
