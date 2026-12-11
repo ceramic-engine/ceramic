@@ -623,7 +623,9 @@ class GenerateSchema {
         if (modules.length > 0) {
             // The classes of the project marked `@schema`: read by the compiler, with their real types
             var taken = [for (name in enumNames) quote(name)].concat([for (name in typeNames) quote(name)]);
-            buf.add('        ceramic.macros.SchemaMacro.register([${[for (module in modules) quote(module)].join(', ')}], [${taken.join(', ')}]);\n');
+            // (with the classes generated for them: a field of a class that holds one points to it by its name)
+            var paths = [for (name in enumNames) quote(enumPaths.get(name))].concat([for (name in typeNames) quote(typePaths.get(name))]);
+            buf.add('        ceramic.macros.SchemaMacro.register([${[for (module in modules) quote(module)].join(', ')}], [${taken.join(', ')}], [${paths.join(', ')}]);\n');
         }
         buf.add('\n    }\n\n}\n');
 

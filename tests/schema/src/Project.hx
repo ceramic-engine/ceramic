@@ -256,7 +256,10 @@ class Project extends Entity {
         check('class: registered under the name of its @schema', Schema.typeClass('Lamp') == game.Lamp.LampState);
         check('class: its name is found from its class', Schema.typeName('game.LampState') == 'Lamp');
         check('class: created by name', Std.isOfType(Schema.create('Lamp'), game.Lamp.LampState));
-        check('class: its @field fields in declaration order', Schema.fieldNames('Lamp').join(',') == 'power,range,tint,mood,neighbours');
+        check('class: its @field fields in declaration order', Schema.fieldNames('Lamp').join(',') == 'power,range,tint,mood,neighbours,source,channel');
+        final lamp = Schema.typeDescription('Lamp');
+        check('class: a field of a type of a schema file points to it by its name', lamp != null && lamp.indexOf('"source":{"type":"Ref","to":"Generator"') != -1);
+        check('class: a field of an enum of a schema file names it', lamp != null && lamp.indexOf('"channel":{"type":"Enum","enum":"Channel"}') != -1);
         check('class: a field that is not marked is not one of the schema', Schema.fieldType('Lamp', 'lit') == null);
         check('class: type of a Float field', Schema.fieldType('Lamp', 'power') == 'Float');
         check('class: type of a Color field', Schema.fieldType('Lamp', 'tint') == 'ceramic.Color');
@@ -358,10 +361,10 @@ class Project extends Entity {
             // Without a class marked @schema, the macro that reads them is not called
             && types.indexOf('SchemaMacro') == -1);
 
-        // The modules that hold classes marked @schema are given to the macro, with the names that are taken
+        // The modules that hold classes marked @schema are given to the macro, with the names that are taken and their classes
         final withClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" } } } } }' }], null, ['game.Lamp']);
         final listed = withClasses.files.get('schema/SchemaTypes.hx');
-        check('generator: modules of the classes', listed != null && listed.indexOf('ceramic.macros.SchemaMacro.register(["game.Lamp"], ["A"]);') != -1);
+        check('generator: modules of the classes', listed != null && listed.indexOf('ceramic.macros.SchemaMacro.register(["game.Lamp"], ["A"], ["schema.A"]);') != -1);
         // A project with classes and no schema file still gets its registry
         final onlyClasses = GenerateSchema.generate([], null, ['game.Lamp']);
         check('generator: classes without a schema file', onlyClasses.errors.length == 0 && onlyClasses.files.exists('schema/SchemaTypes.hx'));

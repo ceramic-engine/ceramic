@@ -20,6 +20,11 @@ class LampState extends Entity {
 
     @field public var neighbours:Array<LampState> = [];
 
+    /** A type and an enum of a schema file: the classes generated for them. */
+    @field public var source:schema.Generator;
+
+    @field public var channel:schema.Channel = schema.Channel.Red;
+
     /** State of the game: not a field of the schema. */
     public var lit:Bool = false;
 

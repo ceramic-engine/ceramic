@@ -34,14 +34,20 @@ class SchemaMacro {
      * @param modules Module paths (`game.model.DoorState`), as constant strings
      * @param taken Names of the types and enums of the `.schema` files, as constant
      *              strings: a class cannot have one of them
+     * @param paths The class generated for each name of `taken`, in the same order:
+     *              a field of a class whose type is one of them points to its name
      */
-    macro public static function register(modules:Expr, ?taken:Expr):Expr {
+    macro public static function register(modules:Expr, ?taken:Expr, ?paths:Expr):Expr {
 
         var pos = Context.currentPos();
         var exprs:Array<Expr> = [];
         var names:Map<String,String> = new Map();
-        for (name in strings(taken)) {
-            names.set(name, 'a schema file');
+        var takenNames = strings(taken);
+        var takenPaths = strings(paths);
+        generatedNames = new Map();
+        for (i in 0...takenNames.length) {
+            names.set(takenNames[i], 'a schema file');
+            if (i < takenPaths.length) generatedNames.set(takenPaths[i], takenNames[i]);
         }
 
         for (module in strings(modules)) {
@@ -126,6 +132,9 @@ class SchemaMacro {
 
     }
 
+    /** The name of the type or the enum of a schema file each generated class is the one of, by its path. */
+    static var generatedNames:Map<String,String> = new Map();
+
     static function pathOf(pack:Array<String>, name:String):String {
 
         return pack.length > 0 ? pack.join('.') + '.' + name : name;
@@ -187,6 +196,14 @@ class SchemaMacro {
             var typed = schemaTypeOf(field.type);
             if (typed == null) continue;
             var entry:Array<String> = typed.keys;
+            // A field given a collection holds a row of it, not an object placed somewhere
+            var collection = collectionOf(field);
+            if (collection != null) {
+                if (entry[0] == '"type":"Ref"') entry = ['"type":"Row"'];
+                else if (entry[0] == '"type":"Array"' && entry.length > 1 && entry[1].startsWith('"of":{"type":"Ref"')) {
+                    entry = ['"type":"Array"', '"of":{"type":"Row","collection":' + haxe.Json.stringify(collection) + '}'];
+                }
+            }
             if (typed.optional) entry.push('"optional":true');
             for (meta in field.meta.extract('field')) {
                 if (meta.params == null || meta.params.length == 0) continue;
@@ -195,6 +212,8 @@ class SchemaMacro {
                         for (option in options) {
                             // (said by the type of the field already)
                             if (option.field == 'type' || option.field == 'of' || option.field == 'enum' || option.field == 'to') continue;
+                            // (said with the items of a list of rows)
+                            if (option.field == 'collection' && entry[0] == '"type":"Array"') continue;
                             entry.push(haxe.Json.stringify(option.field) + ':' + jsonOf(option.expr));
                         }
                     default:
@@ -202,6 +221,27 @@ class SchemaMacro {
             }
             into.push(haxe.Json.stringify(field.name) + ':{' + entry.join(',') + '}');
         }
+
+    }
+
+    /** The collection the `@field` of a field names, or null. */
+    static function collectionOf(field:ClassField):Null<String> {
+
+        for (meta in field.meta.extract('field')) {
+            if (meta.params == null || meta.params.length == 0) continue;
+            switch meta.params[0].expr {
+                case EObjectDecl(options):
+                    for (option in options) {
+                        if (option.field != 'collection') continue;
+                        switch option.expr.expr {
+                            case EConst(CString(value)): return value;
+                            default:
+                        }
+                    }
+                default:
+            }
+        }
+        return null;
 
     }
 
@@ -228,6 +268,10 @@ class SchemaMacro {
                         if (named.length > 0 && abstractType.meta.has(':enum')) {
                             { keys: ['"type":"Enum"', '"enum":' + haxe.Json.stringify(nameOf(named[0], abstractType.name))], optional: false };
                         }
+                        // An enum of a schema file, by the class generated for it
+                        else if (generatedNames.exists(path)) {
+                            { keys: ['"type":"Enum"', '"enum":' + haxe.Json.stringify(generatedNames.get(path))], optional: false };
+                        }
                         else null;
                 }
             case TInst(ref, params):
@@ -243,7 +287,10 @@ class SchemaMacro {
                     default:
                         var named = classType.meta.extract('schema');
                         // A field that holds an object of a type of the schema points to it
-                        named.length > 0 ? { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(nameOf(named[0], classType.name))], optional: true } : null;
+                        if (named.length > 0) { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(nameOf(named[0], classType.name))], optional: true };
+                        // A type of a schema file, by the class generated for it
+                        else if (generatedNames.exists(path)) { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(generatedNames.get(path))], optional: true };
+                        else null;
                 }
             case TType(ref, params):
                 schemaTypeOf(Context.follow(type, true));
