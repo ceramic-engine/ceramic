@@ -34,6 +34,17 @@
         "anything": { "type": "Ref" }
       }
     },
+    "Lantern": {
+      "doc": "A type of a schema file that points to classes written by hand.",
+      "fields": {
+        "lamp": { "type": "Ref", "to": "Lamp" },
+        "lamps": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } },
+        "mood": { "type": "Enum", "enum": "Mood", "default": "Angry" },
+        "first": { "type": "Enum", "enum": "Mood" },
+        "maybe": { "type": "Enum", "enum": "Mood", "optional": true },
+        "moods": { "type": "Array", "of": { "type": "Enum", "enum": "Mood" }, "default": ["Calm", "Angry"] }
+      }
+    },
     "DoorState": {
       "model": true,
       "as": "game.model.DoorState",

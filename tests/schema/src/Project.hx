@@ -267,6 +267,20 @@ class Project extends Entity {
         check('class: a class of the module that is not marked is not registered', Schema.typeName('game.LampHelper') == null);
         check('class: an enum abstract marked @schema', Schema.enumValues('Mood') != null && Schema.enumValues('Mood').join(',') == 'Calm,Angry');
         check('class: its name is found from its type', Schema.enumName('game.Mood') == 'Mood');
+        // A type of a schema file whose fields point to classes written by hand: the compiler finds them by the name of their type
+        final lantern = new schema.Lantern();
+        final lit:game.Lamp.LampState = new game.Lamp.LampState();
+        lantern.lamp = lit;
+        lantern.lamps.push(lit);
+        check('class in a schema file: a reference is typed by the class', lantern.lamp == lit && lantern.lamps.length == 1);
+        check('class in a schema file: the default of an enum of a class', lantern.mood == game.Lamp.Mood.Angry);
+        check('class in a schema file: an enum without default starts on its first value', lantern.first == game.Lamp.Mood.Calm);
+        check('class in a schema file: an optional enum starts empty', lantern.maybe == null);
+        check('class in a schema file: a list of values of an enum of a class', lantern.moods.length == 2 && lantern.moods[1] == game.Lamp.Mood.Angry);
+        check('class in a schema file: type of a reference', Schema.fieldType('Lantern', 'lamp') == 'game.LampState');
+        check('class in a schema file: type of a list of references', Schema.fieldType('Lantern', 'lamps') == 'Array<game.LampState>');
+        check('class in a schema file: type of an enum', Schema.fieldType('Lantern', 'mood') == 'game.Mood');
+
         // The types of a schema file tell their fields the same way
         check('registry: fields of a generated type', Schema.fieldNames('Door').join(',') == 'generators,screen,key,spot,sign,target,anything');
         check('registry: type of a point field', Schema.fieldType('Door', 'spot') == 'ceramic.Point');
@@ -365,6 +379,21 @@ class Project extends Entity {
         final withClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" } } } } }' }], null, ['game.Lamp']);
         final listed = withClasses.files.get('schema/SchemaTypes.hx');
         check('generator: modules of the classes', listed != null && listed.indexOf('ceramic.macros.SchemaMacro.register(["game.Lamp"], ["A"], ["schema.A"]);') != -1);
+        // A field that points to a name no schema file has: a class of the project, when it has some, found by the compiler
+        final pointing = '{ "types": { "A": { "fields": { "b": { "type": "Ref", "to": "Lamp" }, "c": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } }, "m": { "type": "Enum", "enum": "Mood", "default": "Angry" } } } } }';
+        final toClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }], null, ['game.Lamp']);
+        final classA = toClasses.files.get('schema/A.hx');
+        check('generator: a reference to a class is left to the compiler', toClasses.errors.length == 0 && classA != null
+            && classA.indexOf('public var b:Null<ceramic.SchemaType<"Lamp">>;') != -1
+            && classA.indexOf('public var c:Array<ceramic.SchemaType<"Lamp">> = [];') != -1
+            && classA.indexOf('public var m:ceramic.SchemaType<"Mood"> = ceramic.macros.SchemaMacro.enumValue("Mood", "Angry");') != -1
+            && classA.indexOf('c: { type: ceramic.macros.SchemaMacro.typeString("Array<%>", "Lamp") }') != -1);
+        final typesOfClasses = toClasses.files.get('schema/SchemaTypes.hx');
+        check('generator: the modules are told to the compiler', typesOfClasses != null && typesOfClasses.indexOf('@:schemaModules("game.Lamp")\n@:keep\nclass SchemaTypes') != -1);
+        // Without a class in the project, or when the names of the classes are known and it is not one, it is an error
+        check('generator: a reference to nothing without classes', GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }]).errors.length > 0);
+        final known = GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }], null, ['game.Lamp'], ['Lamp']);
+        check('generator: a reference to a name that is not a class', known.errors.length == 1 && known.errors[0].indexOf('unknown enum ("Mood")') != -1);
         // A project with classes and no schema file still gets its registry
         final onlyClasses = GenerateSchema.generate([], null, ['game.Lamp']);
         check('generator: classes without a schema file', onlyClasses.errors.length == 0 && onlyClasses.files.exists('schema/SchemaTypes.hx'));

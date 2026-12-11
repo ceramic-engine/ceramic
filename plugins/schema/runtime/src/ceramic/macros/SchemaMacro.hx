@@ -110,6 +110,44 @@ class SchemaMacro {
 
     }
 
+    /**
+     * The text of a Haxe type that names a class of the project by the
+     * name of its type: `pattern` with its `%` replaced by the path of the
+     * class (`typeString("Array<%>", "Door")` is `"Array<game.DoorState>"`): the text the app
+     * knows the type by when it runs.
+     */
+    macro public static function typeString(pattern:Expr, name:Expr):Expr {
+
+        var found = classNamed(constant(name), Context.currentPos());
+        return macro $v{constant(pattern).replace('%', found.path)};
+
+    }
+
+    /** A value of an enum of the project, the enum told by the name of its type. */
+    macro public static function enumValue(name:Expr, value:Expr):Expr {
+
+        var pos = Context.currentPos();
+        var found = classNamed(constant(name), pos);
+        var wanted = constant(value);
+        if (found.values.indexOf(wanted) == -1) {
+            Context.error('Schema: the enum ' + constant(name) + ' (' + found.path + ') has no value ' + wanted, pos);
+        }
+        return Context.parse(found.reached + '.' + wanted, pos);
+
+    }
+
+    /** The first value of an enum of the project, the enum told by the name of its type. */
+    macro public static function firstValue(name:Expr):Expr {
+
+        var pos = Context.currentPos();
+        var found = classNamed(constant(name), pos);
+        if (found.values.length == 0) {
+            Context.error('Schema: ' + constant(name) + ' (' + found.path + ') is not an enum with values', pos);
+        }
+        return Context.parse(found.reached + '.' + found.values[0], pos);
+
+    }
+
 #if macro
 
     static function strings(expr:Null<Expr>):Array<String> {
@@ -129,6 +167,96 @@ class SchemaMacro {
                 Context.error('Schema: an array of constant strings is expected', expr.pos);
         }
         return result;
+
+    }
+
+    /** What `ceramic.SchemaType<"Name">` is: the class or the enum of the project of that name. */
+    public static function buildType():haxe.macro.Type {
+
+        var pos = Context.currentPos();
+        switch Context.getLocalType() {
+            case TInst(_, [TInst(_.get() => { kind: KExpr({ expr: EConst(CString(name)) }) }, _)]):
+                return classNamed(name, pos).type;
+            default:
+                Context.error('Schema: SchemaType takes the name of a type, as a constant string', pos);
+                return null;
+        }
+
+    }
+
+    static function constant(expr:Expr):String {
+
+        return switch expr.expr {
+            case EConst(CString(value)): value;
+            default: Context.error('Schema: a constant string is expected', expr.pos);
+        }
+
+    }
+
+    /** The classes and enums of the project marked `@schema`, by the name of their type. Null before they were looked for. */
+    static var classesByName:Map<String,{path:String, reached:String, type:Type, values:Array<String>}> = null;
+
+    /**
+     * The class or the enum of the project marked `@schema` under a name.
+     * They are looked for once, in the modules the generated
+     * `schema.SchemaTypes` lists.
+     */
+    static function classNamed(name:String, pos:Position):{path:String, reached:String, type:Type, values:Array<String>} {
+
+        if (classesByName == null) {
+            var byName = new Map<String,{path:String, reached:String, type:Type, values:Array<String>}>();
+            var modules:Array<String> = [];
+            try {
+                switch Context.getType('schema.SchemaTypes') {
+                    case TInst(ref, _):
+                        for (meta in ref.get().meta.extract(':schemaModules')) {
+                            for (param in meta.params) modules.push(constant(param));
+                        }
+                    default:
+                }
+            }
+            catch (e:Dynamic) {}
+            for (module in modules) {
+                var types:Array<Type> = try Context.getModule(module) catch (e:Dynamic) [];
+                for (type in types) {
+                    switch type {
+                        case TInst(ref, _):
+                            var classType = ref.get();
+                            var meta = classType.meta.extract('schema');
+                            if (meta.length == 0) continue;
+                            byName.set(nameOf(meta[0], classType.name), { path: pathOf(classType.pack, classType.name), reached: reachedPath(classType.module, classType.pack, classType.name), type: type, values: [] });
+                        case TAbstract(ref, _):
+                            var abstractType = ref.get();
+                            var meta = abstractType.meta.extract('schema');
+                            if (meta.length == 0) continue;
+                            var values:Array<String> = [];
+                            if (abstractType.impl != null) {
+                                for (field in abstractType.impl.get().statics.get()) {
+                                    if (field.meta.has(':enum') && field.meta.has(':impl')) values.push(field.name);
+                                }
+                            }
+                            byName.set(nameOf(meta[0], abstractType.name), { path: pathOf(abstractType.pack, abstractType.name), reached: reachedPath(abstractType.module, abstractType.pack, abstractType.name), type: type, values: values });
+                        default:
+                    }
+                }
+            }
+            classesByName = byName;
+            // (looked for again at the next compilation: a compilation server keeps what is static)
+            Context.onAfterTyping(_ -> classesByName = null);
+        }
+        var found = classesByName.get(name);
+        if (found == null) {
+            Context.error('Schema: no class of the project is marked @schema under the name "' + name + '" (a field of a schema file points to it)', pos);
+        }
+        return found;
+
+    }
+
+    /** The path a type is reached by in code: a type of a module that is not named after it is reached through the module. */
+    static function reachedPath(module:String, pack:Array<String>, name:String):String {
+
+        var path = pathOf(pack, name);
+        return module == path || module.endsWith('.' + name) || module == name ? module : module + '.' + name;
 
     }
 

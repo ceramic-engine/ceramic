@@ -107,6 +107,9 @@ class GenerateSchema {
 
     static var RE_INT = ~/^-?[0-9]+$/;
 
+    /** A class of the project named by its type of the schema, in a Haxe type (see `classType`). */
+    static var RE_CLASS_TYPE = ~/ceramic\.SchemaType<"([^"]+)">/;
+
     static var RE_HEX_COLOR = ~/^#?([0-9a-fA-F]{6})$/;
 
     static var RESERVED = [
@@ -120,6 +123,9 @@ class GenerateSchema {
     var result:GenerateSchemaResult = new GenerateSchemaResult();
 
     var modules:Array<String> = [];
+
+    /** The names of the types and enums the classes of the project are, when who generates knows them. */
+    var classNames:Null<Array<String>> = null;
 
     var typeFields:Map<String,Array<{name:String, type:String}>> = new Map();
 
@@ -152,11 +158,16 @@ class GenerateSchema {
      * @param modules Module paths of the source files of the project that hold classes
      *                marked `@schema` (`game.model.DoorState`): they are registered
      *                with the generated types (see `ceramic.macros.SchemaMacro`)
+     * @param classNames The names of the types and enums those classes are, when they are
+     *                   known (an editor that reads the classes): a field that points to
+     *                   another name is then an error here. Without them, any name that
+     *                   is not one of the schema files is left to the compiler to find.
      */
-    public static function generate(schemas:Array<GenerateSchemaSource>, ?collections:Array<GenerateSchemaSource>, ?modules:Array<String>):GenerateSchemaResult {
+    public static function generate(schemas:Array<GenerateSchemaSource>, ?collections:Array<GenerateSchemaSource>, ?modules:Array<String>, ?classNames:Array<String>):GenerateSchemaResult {
 
         var generator = new GenerateSchema();
         if (modules != null) generator.modules = modules;
+        generator.classNames = classNames;
         generator.run(schemas, collections != null ? collections : []);
         return generator.result;
 
@@ -408,7 +419,7 @@ class GenerateSchema {
             for (info in fieldTypes) {
                 buf.add(first ? '\n' : ',\n');
                 first = false;
-                buf.add('        ${info.name}: { type: ${quote(info.type)} }');
+                buf.add('        ${info.name}: { type: ${typeText(info.type)} }');
             }
             buf.add(fieldTypes.length > 0 ? '\n    };\n' : '};\n');
             if (isModel) buf.add('#end\n');
@@ -424,6 +435,35 @@ class GenerateSchema {
      * used to write a default value, `nullable` is true when the value is
      * filled later by a loader (reference, row).
      */
+    /**
+     * The Haxe type of a type or an enum that is not one of the schema
+     * files: a class of the project marked `@schema` under that name. The
+     * generator does not know where the class is, the compiler does:
+     * `ceramic.SchemaType<"Name">` is the class, found when the project
+     * is compiled (and an error there when no class has that name).
+     * Null when the project has no such class, or not one of that name.
+     */
+    function classType(name:String):String {
+
+        if (name == null || modules.length == 0) return null;
+        if (classNames != null && classNames.indexOf(name) == -1) return null;
+        return 'ceramic.SchemaType<' + quote(name) + '>';
+
+    }
+
+    /**
+     * A Haxe type as a text the app reads when it runs: the type itself,
+     * or for a type that names a class of the project, what gives its
+     * text once the compiler found the class.
+     */
+    static function typeText(type:String):String {
+
+        if (!RE_CLASS_TYPE.match(type)) return quote(type);
+        var name = RE_CLASS_TYPE.matched(1);
+        return 'ceramic.macros.SchemaMacro.typeString(' + quote(RE_CLASS_TYPE.replace(type, '%')) + ', ' + quote(name) + ')';
+
+    }
+
     function fieldType(field:SchemaJsonValue, where:String):{type:String, base:String, nullable:Bool} {
 
         var type = stringOf(get(field, 'type'));
@@ -444,7 +484,11 @@ class GenerateSchema {
             case 'Tile': { type: 'ceramic.SchemaTile', base: 'Tile', nullable: true };
             case 'Enum':
                 var enumName = stringOf(get(field, 'enum'));
-                if (enumName == null || !enumPaths.exists(enumName)) {
+                if (enumName != null && !enumPaths.exists(enumName) && classType(enumName) != null) {
+                    // An enum written by hand
+                    { type: classType(enumName), base: 'ClassEnum:' + enumName, nullable: false };
+                }
+                else if (enumName == null || !enumPaths.exists(enumName)) {
                     error('$where points to an unknown enum' + (enumName != null ? ' ("$enumName")' : ''));
                     null;
                 }
@@ -456,6 +500,10 @@ class GenerateSchema {
                 if (to == null) {
                     // Any type, or the types that have one of the tags of "toTags": nothing tells the class
                     { type: 'Any', base: 'Ref', nullable: true };
+                }
+                else if (!typePaths.exists(to) && classType(to) != null) {
+                    // A class written by hand
+                    { type: classType(to), base: 'Ref', nullable: true };
                 }
                 else if (!typePaths.exists(to)) {
                     error('$where points to an unknown type' + (to != null ? ' ("$to")' : ''));
@@ -474,6 +522,9 @@ class GenerateSchema {
                 else if (rowType == null) {
                     error('$where points to an unknown collection ("$collection")');
                     null;
+                }
+                else if (!typePaths.exists(rowType) && classType(rowType) != null) {
+                    { type: classType(rowType), base: 'Row', nullable: true };
                 }
                 else if (!typePaths.exists(rowType)) {
                     error('$where points to the collection "$collection", whose type "$rowType" is not in the schema');
@@ -524,7 +575,11 @@ class GenerateSchema {
                     case 'Array': '[]';
                     case 'String' | 'Ref' | 'Row' | 'Point' | 'Tile': null;
                     default:
-                        if (base.startsWith('Enum:')) {
+                        if (base.startsWith('ClassEnum:')) {
+                            // (its values are in its class: the compiler gives the first one)
+                            'ceramic.macros.SchemaMacro.firstValue(' + quote(base.substr(10)) + ')';
+                        }
+                        else if (base.startsWith('Enum:')) {
                             // Like the level editor does: a required enum starts on its first value
                             var enumName = base.substr(5);
                             var values = enumValues.get(enumName);
@@ -573,6 +628,8 @@ class GenerateSchema {
                     }
                     valid ? '[' + parts.join(', ') + ']' : null;
                 }
+            case [_, JString(v)] if (base.startsWith('ClassEnum:')):
+                isFieldName(v) ? 'ceramic.macros.SchemaMacro.enumValue(' + quote(base.substr(10)) + ', ' + quote(v) + ')' : null;
             case [_, JString(v)] if (base.startsWith('Enum:')):
                 var enumName = base.substr(5);
                 var values = enumValues.get(enumName);
@@ -607,6 +664,10 @@ class GenerateSchema {
         buf.add('package schema;\n\n');
         buf.add('// Generated from the schema files of the project. Do not edit: changes are overwritten.\n\n');
         buf.add('/**\n * Registers the enums and types of the schema, so that they can be found by name.\n */\n');
+        if (modules.length > 0) {
+            // Where the classes of the project marked `@schema` are: read by the compiler when a generated class names one
+            buf.add('@:schemaModules(${[for (module in modules) quote(module)].join(', ')})\n');
+        }
         buf.add('@:keep\nclass SchemaTypes {\n\n');
         buf.add('    public static function init():Void {\n\n');
         for (name in enumNames) {
@@ -615,7 +676,7 @@ class GenerateSchema {
         }
         for (name in typeNames) {
             var fields = typeFields.get(name);
-            var listed = fields != null ? [for (field in fields) '{ name: ${quote(field.name)}, type: ${quote(field.type)} }'] : [];
+            var listed = fields != null ? [for (field in fields) '{ name: ${quote(field.name)}, type: ${typeText(field.type)} }'] : [];
             // (with its entry of the schema: what places an entity of the type in a level, and what its fields are)
             var entry = typeEntries.get(name);
             buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)}, [${listed.join(', ')}], null, ${entry != null ? quote(jsonText(entry)) : 'null'});\n');
