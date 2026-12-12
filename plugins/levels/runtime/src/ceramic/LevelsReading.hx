@@ -701,7 +701,7 @@ class LevelsReading {
      * field can point to an entity of a layer that is not built yet. Null
      * when no entity of the document has that id.
      */
-    function entity(id:String):LevelEntity {
+    public function entity(id:String):LevelEntity {
 
         if (id == null) return null;
         final built = entities.get(id);

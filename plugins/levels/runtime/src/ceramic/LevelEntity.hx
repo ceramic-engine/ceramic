@@ -97,6 +97,16 @@ class LevelEntity {
      */
     public var components:haxe.DynamicAccess<Dynamic> = null;
 
+    /**
+     * The entities the components of this entity point to: by the name of
+     * the component, then of its field, a `LevelEntity` or an array of
+     * them. A field of a component that holds an object of a type of the
+     * schema is written as the id of an entity, like a field of an entity;
+     * the component gets the object created from it. Null when no
+     * component points to an entity.
+     */
+    public var componentReferences:Map<String,Map<String,Any>> = null;
+
     public function new(?levelsData:Levels, ?place:LevelsReading.LevelsEntityPlace, ?reading:LevelsReading) {
 
         this.levelsData = levelsData;
@@ -132,6 +142,9 @@ class LevelEntity {
 
             final attached = reading.object(node.get('components'));
             if (attached != null && attached.keys.length > 0) components = LevelsJson.toDynamic(attached);
+            #if plugin_schema
+            if (components != null) componentReferences = LevelsSpawner.componentReferences(components, reading);
+            #end
 
             final entered = reading.object(node.get('fields'));
             fieldInstances = [for (info in reading.fieldInfos.get(typeName)) {

@@ -243,6 +243,10 @@ class Project extends Entity {
             final bob:game.Bob = cast marker.component('bob');
             check('spawn: the entity attaches a component to its object', bob != null && Std.isOfType(bob, game.Bob));
             check('spawn: the component gets its fields from the entity', bob != null && bob.height == 4.0);
+            // A field of the component that holds an object: the entity writes the id of another entity
+            check('spawn: a component points to the object of another entity', bob != null && bob.keeper != null && Std.isOfType(bob.keeper, game.Keeper));
+            check('spawn: and to a list of them, in the order written', bob != null && bob.lamps.length == 2 && bob.lamps[0] == entityOf(first, LAMP_B).spawned && bob.lamps[1] == entityOf(first, LAMP_A).spawned);
+            check('levels: what a component points to is read as entities', entityOf(first, MARKER).componentReferences != null && Std.isOfType(entityOf(first, MARKER).componentReferences.get('bob').get('keeper'), ceramic.LevelEntity));
             check('spawn: it is attached once the fields of the object are there', bob != null && bob.speedWhenAttached == 2.0);
             check('spawn: and before spawn() is called', marker.componentAtSpawn);
             check('levels: the components of an entity are read as they are written', entityOf(first, MARKER).components != null && entityOf(first, MARKER).components.get('bob').type == 'Bob');

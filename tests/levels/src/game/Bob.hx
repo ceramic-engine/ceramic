@@ -14,6 +14,11 @@ class Bob extends Entity implements Component {
 
     @field public var height:Float = 1.0;
 
+    /** An object of another entity of the level: the entity names it by its id. */
+    @field public var keeper:Null<Keeper> = null;
+
+    @field public var lamps:Array<Lamp> = [];
+
     /** The speed of the object it is on, as it was when the component was attached. */
     public var speedWhenAttached:Float = -1;
 
