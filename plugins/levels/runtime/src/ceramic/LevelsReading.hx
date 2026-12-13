@@ -20,6 +20,12 @@ class LevelsFieldInfo {
 
     public var isArray:Bool;
 
+    /**
+     * A field the class of the type gets from a class of Ceramic and does
+     * not expose: an entity has it only when it gives it a value.
+     */
+    public var inherited:Bool = false;
+
     public var canBeNull:Bool;
 
     /** The values of the enum of an `Enum` field, or null. */
@@ -193,6 +199,26 @@ class LevelsReading {
                         if (name != null && !typeNodes.exists(name) && asked.indexOf(name) == -1) asked.push(name);
                     }
                 }
+            }
+        }
+        // A type the file describes itself whose class extends a class of Ceramic (a visual): the fields it gets
+        // from that class come with it, as they do for a type only the code describes
+        for (name in typeNames) {
+            final info = Schema.type(name);
+            if (info == null) continue;
+            final fromClass = object(nodeOf(info).get('fields'));
+            if (fromClass == null) continue;
+            final node = typeNodes.get(name);
+            var own = object(node.get('fields'));
+            for (fieldName in fromClass.keys) {
+                final known = info.field(fieldName);
+                if (known == null || known.owner == null || !StringTools.startsWith(known.owner, 'ceramic.')) continue;
+                if (own != null && own.exists(fieldName)) continue;
+                if (own == null) {
+                    own = new LevelsJsonObject();
+                    node.set('fields', own);
+                }
+                own.set(fieldName, fromClass.get(fieldName));
             }
         }
         for (name in asked) {
@@ -509,14 +535,18 @@ class LevelsReading {
         for (field in info.fields) {
             final kind = field.kind.toString();
             if (kind == null) continue;
-            // (the fields of a class of Ceramic a type extends are not fields of its entities: a level places an entity itself)
-            if (field.owner != null && StringTools.startsWith(field.owner, 'ceramic.')) continue;
+            // The fields of a class of Ceramic a type extends (a visual): a level places an entity itself, so where
+            // it is and its size are not fields. The others are fields of its entities when the class exposes them,
+            // and otherwise only for the entities that give them a value (`inherited`)
+            final fromCeramic = field.owner != null && StringTools.startsWith(field.owner, 'ceramic.');
+            if (fromCeramic && (field.name == 'x' || field.name == 'y' || field.name == 'width' || field.name == 'height' || field.name == 'depth')) continue;
             // (an asset is not something a level holds)
             if (field.kind == ASSET) continue;
             // (an entity is of a type of the schema: a field that holds an object of another class is not for a level)
             if (field.kind == REF && field.target != null && Schema.type(field.target) == null) continue;
             final item = new LevelsJsonObject();
             item.set('type', kind);
+            if (fromCeramic && info.exposed.indexOf(field.name) == -1) item.set('inherited', true);
             switch field.kind {
                 case ENUM: item.set('enum', field.target);
                 case REF: if (field.target != null) item.set('to', field.target);
@@ -607,6 +637,7 @@ class LevelsReading {
                 kind: kind,
                 typeName: isArray ? 'Array<$typeName>' : typeName,
                 isArray: isArray,
+                inherited: outer.get('inherited') == true,
                 canBeNull: outer.get('optional') == true,
                 enumValues: enumValues,
                 min: node.get('min') != null ? (node.get('min') : Float) : null,

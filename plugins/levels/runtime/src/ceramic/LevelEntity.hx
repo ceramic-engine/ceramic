@@ -134,7 +134,8 @@ class LevelEntity {
             if (attached != null && attached.keys.length > 0) components = LevelsJson.toDynamic(attached);
 
             final entered = reading.object(node.get('fields'));
-            fieldInstances = [for (info in reading.fieldInfos.get(typeName)) {
+            // (a field the class does not expose is one of this entity only when it gives it a value)
+            fieldInstances = [for (info in reading.fieldInfos.get(typeName)) if (!info.inherited || (entered != null && entered.exists(info.name))) {
                 new LevelField(levelsData, info, entered, gridSize, def != null ? def.fieldDef(info.name) : null, reading);
             }];
         }

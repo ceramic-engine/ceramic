@@ -30,9 +30,17 @@ class SchemaTypeInfo {
     /** Whether an object of the type is a `Component`. */
     public var isComponent(default, null):Bool;
 
+    /**
+     * The fields the class gets from a class of Ceramic it extends (a
+     * visual: `alpha`, `color`...) that it shows as its own where it is
+     * placed in a level: `@schema({ expose: ['alpha'] })`. The others are
+     * there too, and are only given a value entity by entity.
+     */
+    public var exposed(default, null):ReadOnlyArray<String>;
+
     var fieldsByName:Map<String,SchemaField> = new Map();
 
-    public function new(name:String, typeClass:Class<Dynamic>, fields:Array<SchemaField>, ?constructorArguments:Array<String>, ?editor:SchemaEditorInfo, isComponent:Bool = false) {
+    public function new(name:String, typeClass:Class<Dynamic>, fields:Array<SchemaField>, ?constructorArguments:Array<String>, ?editor:SchemaEditorInfo, isComponent:Bool = false, ?exposed:Array<String>) {
 
         this.name = name;
         this.typeClass = typeClass;
@@ -40,6 +48,7 @@ class SchemaTypeInfo {
         this.constructorArguments = constructorArguments != null ? constructorArguments : [];
         this.editor = editor;
         this.isComponent = isComponent;
+        this.exposed = exposed != null ? exposed : [];
         for (field in this.fields) fieldsByName.set(field.name, field);
 
     }

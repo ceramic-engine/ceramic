@@ -239,6 +239,12 @@ class Project extends Entity {
             check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
             check('spawn: its field', marker.speed == 2.0 && marker.spawned);
+            // The fields a visual has from Ceramic: the one its class exposes and one this entity alone gives
+            final markerEntity = entityOf(first, MARKER);
+            check('spawn: a field of Ceramic the class exposes', marker.alpha == 0.5 && markerEntity.def.fieldDef('alpha') != null);
+            check('spawn: a field of Ceramic this entity gives', marker.rotation == 90);
+            final names = [for (field in markerEntity.fieldInstances) field.def.identifier];
+            check('spawn: an entity has the fields of Ceramic it gives, not the others', names.indexOf('alpha') != -1 && names.indexOf('rotation') != -1 && names.indexOf('scaleX') == -1 && names.indexOf('x') == -1 && names.indexOf('skewX') == -1);
             check('spawn: the id of its entity, and no fragment', marker.cameFrom == MARKER && marker.fragment == null);
             // What the entity attaches to it: a component of the game, with its own field, there when spawn() is called
             final bob:game.Bob = cast marker.component('bob');

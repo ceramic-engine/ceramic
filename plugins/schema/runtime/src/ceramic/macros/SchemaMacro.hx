@@ -70,7 +70,24 @@ class SchemaMacro {
                         var typeExpr = Context.parse(reached, pos);
                         var editor = editorOf(meta[0]);
                         var isComponent = implementsInterface(classType, 'ceramic.Component');
-                        exprs.push(macro ceramic.Schema.registerType(new ceramic.SchemaTypeInfo($v{name}, $typeExpr, $a{fields}, $v{arguments}, $editor, $v{isComponent})));
+                        // The fields of a class of Ceramic it extends that it shows as its own in a level
+                        var exposed:Array<String> = [];
+                        var exposeExpr = meta[0].params != null && meta[0].params.length > 0 ? objectOf(meta[0].params[0]).get('expose') : null;
+                        if (exposeExpr != null) {
+                            switch exposeExpr.expr {
+                                case EArrayDecl(values):
+                                    for (value in values) {
+                                        var exposedName = textOf(value);
+                                        if (exposedName == null || !fieldNames.exists(exposedName)) {
+                                            Context.error('Schema: $path exposes ' + (exposedName != null ? exposedName : 'something that is not a name') + ', which is not a field marked @field of a class it extends', value.pos);
+                                        }
+                                        exposed.push(exposedName);
+                                    }
+                                default:
+                                    Context.error('Schema: expose is a list of field names, as in @schema({ expose: [\'alpha\'] })', exposeExpr.pos);
+                            }
+                        }
+                        exprs.push(macro ceramic.Schema.registerType(new ceramic.SchemaTypeInfo($v{name}, $typeExpr, $a{fields}, $v{arguments}, $editor, $v{isComponent}, $v{exposed})));
 
                     case TAbstract(ref, _):
                         var abstractType = ref.get();

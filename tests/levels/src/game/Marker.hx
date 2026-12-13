@@ -9,7 +9,7 @@ import ceramic.Spawn;
  * A visual created from the `Marker` entities of a level, with fields of
  * its own for where it comes from.
  */
-@schema
+@schema({ expose: ['alpha'] })
 class Marker extends Quad implements Spawn {
 
     @field public var speed:Float = 1.0;

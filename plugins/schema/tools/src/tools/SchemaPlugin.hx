@@ -50,17 +50,21 @@ class SchemaPlugin {
 
     public function transformAssets(assets:Array<tools.Asset>, transformedAssetsPath:String, changedPaths:Array<String>):Array<tools.Asset> {
 
-        // A fragments file of a format of before: an app would create nothing from it, without a word
+        // A fragments file saved by an older version of Ceramic: an app would show nothing of it, without a word
         var old:Array<String> = [];
         for (asset in assets) {
             if (!asset.name.toLowerCase().endsWith('.fragments')) continue;
             var content = try sys.io.File.getContent(asset.absolutePath) catch (e:Dynamic) null;
-            var reason = content != null ? ceramic.FragmentsFormat.oldFormat(content) : null;
-            if (reason != null) old.push('  ' + asset.name + ': ' + reason);
+            if (content != null && ceramic.FragmentsFormat.oldFormat(content) != null) old.push(asset.name);
         }
-        if (old.length > 0) {
-            fail((old.length == 1 ? 'This fragments file is' : 'These fragments files are') + ' of a format the app does not read anymore:\n' + old.join('\n')
-                + '\nOpen the project in the Ceramic editor: it offers to convert ' + (old.length == 1 ? 'it' : 'them') + '.');
+        if (old.length == 1) {
+            fail(old[0] + ' was saved by an older version of Ceramic and needs to be updated before the project can be built.\n'
+                + 'Open the project in the Ceramic editor: it will offer to update the file for you. Then build again.');
+        }
+        else if (old.length > 1) {
+            fail('These files were saved by an older version of Ceramic and need to be updated before the project can be built:\n'
+                + [for (name in old) '  ' + name].join('\n') + '\n'
+                + 'Open the project in the Ceramic editor: it will offer to update them for you. Then build again.');
         }
 
         return assets.filter(asset -> !asset.name.toLowerCase().endsWith('.schema'));
