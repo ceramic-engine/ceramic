@@ -43,8 +43,9 @@ enum abstract SchemaKind(Int) from Int to Int {
 
     /**
      * An asset, loaded from the name the data gives (`SchemaField.target`
-     * is what it is: `image`, `font`...). Its class is marked
-     * `@schemaAsset`, and has a converter (`App.converters`).
+     * is what it is: `image`, `font`...). Its class is marked `@asset`,
+     * which alone says so, and has a converter (`App.converters`) that
+     * loads it.
      */
     var ASSET = 11;
 

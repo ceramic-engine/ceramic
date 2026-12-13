@@ -162,7 +162,7 @@ class SchemaMacro {
                         }
                         if (isType) paths.push(macro $v{pathOf(classType.pack, classType.name)});
                         if (classType.meta.has('schema')) compileOnly(classType.meta, 'schema');
-                        if (classType.meta.has('schemaAsset')) compileOnly(classType.meta, 'schemaAsset');
+                        if (classType.meta.has('asset')) compileOnly(classType.meta, 'asset');
                     default:
                 }
             }
@@ -538,7 +538,7 @@ class SchemaMacro {
                         inner.isArray ? { kind: 0, isArray: false, optional: false, target: null } : { kind: inner.kind, isArray: true, optional: false, target: inner.target };
                     default:
                         // An asset, loaded from the name the data gives: its class says what it is
-                        var asset = marks(classType.meta, 'schemaAsset');
+                        var asset = marks(classType.meta, 'asset');
                         if (asset.length > 0) {
                             var what = asset[0].params != null && asset[0].params.length > 0 ? textOf(asset[0].params[0]) : null;
                             return { kind: 11, isArray: false, optional: true, target: what };
@@ -547,7 +547,7 @@ class SchemaMacro {
                         // A field that holds an object of a type of the schema points to it
                         if (named.length > 0) { kind: 7, isArray: false, optional: true, target: path };
                         // Any other class: an object of that class, named by its id where there is one (an item of a
-                        // fragment). A class that has a converter when the app runs is an asset instead (a texture, a font).
+                        // fragment). Only the mark `@asset` of a class makes its fields assets.
                         else if (!classType.isExtern && classType.kind.match(KNormal)) { kind: 7, isArray: false, optional: true, target: path };
                         else { kind: 0, isArray: false, optional: false, target: null };
                 }

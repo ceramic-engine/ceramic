@@ -27,7 +27,7 @@ using ceramic.Extensions;
  * sheet.addGridAnimation("walk", 0, 3, 0.1);
  * ```
  */
-@schemaAsset('sprite')
+@asset('sprite')
 class SpriteSheet extends Model {
 
     /**

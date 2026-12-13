@@ -48,7 +48,7 @@ using ceramic.Extensions;
  * @see Quad
  * @see TextureAtlas
  */
-@schemaAsset('image')
+@asset('image')
 class Texture extends Entity {
 
 /// Internal
