@@ -560,6 +560,22 @@ class GenerateSchema {
                 else {
                     { type: 'Array<${item.type}>', base: 'Array', nullable: false };
                 }
+            case 'Table':
+                // Values by key, written as an object: `key` is "String" (when it is not said) or "Int", `of` the kind of the values
+                var key = stringOf(get(field, 'key'));
+                if (key == null) key = 'String';
+                var of = stringOf(get(field, 'of'));
+                if (key != 'String' && key != 'Int') {
+                    error('$where has keys that are neither "String" nor "Int" ("$key")');
+                    null;
+                }
+                else if (of == null || ['Bool', 'Int', 'Float', 'String', 'Color'].indexOf(of) == -1) {
+                    error('$where needs an "of" (the kind of its values: Bool, Int, Float, String or Color)');
+                    null;
+                }
+                else {
+                    { type: 'Map<$key,${of == 'Color' ? 'ceramic.Color' : of}>', base: 'Table', nullable: true };
+                }
             default:
                 error('$where has an unknown type ("$type")');
                 null;
@@ -580,7 +596,7 @@ class GenerateSchema {
                     case 'Bool': 'false';
                     case 'Color': '0xFFFFFF';
                     case 'Array': '[]';
-                    case 'String' | 'Ref' | 'Row' | 'Point' | 'Tile': null;
+                    case 'String' | 'Ref' | 'Row' | 'Point' | 'Tile' | 'Table': null;
                     default:
                         if (base.startsWith('ClassEnum:')) {
                             // (its values are in its class: the compiler gives the first one)

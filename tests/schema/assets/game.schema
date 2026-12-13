@@ -30,6 +30,8 @@
         "key": { "type": "Row", "collection": "items" },
         "spot": { "type": "Point" },
         "sign": { "type": "Tile", "tileset": "Tiles" },
+        "locks": { "type": "Table", "key": "Int", "of": "Bool" },
+        "notes": { "type": "Table", "of": "String" },
         "target": { "type": "Ref", "toTags": ["Target"] },
         "anything": { "type": "Ref" }
       }

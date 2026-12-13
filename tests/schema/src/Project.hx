@@ -182,6 +182,13 @@ class Project extends Entity {
         check('point field starts empty', door.spot == null);
         door.spot = new ceramic.Point(12, 34);
         check('point field holds a point', door.spot.x == 12 && door.spot.y == 34);
+        // A table of a schema file: a Map in the class generated, filled like the one of a class written by hand
+        check('table field starts empty', door.locks == null && door.notes == null);
+        final doorType = Schema.type('schema.Door');
+        check('table field of a generated class is a table', doorType.field('locks').kind == TABLE && doorType.field('locks').keyKind == INT && doorType.field('locks').valueKind == BOOL && doorType.field('notes').keyKind == STRING && doorType.field('notes').valueKind == STRING);
+        final tabled:Door = Schema.create('schema.Door');
+        Schema.fill(tabled, 'schema.Door', { locks: { '2': true, '5': false }, notes: { a: 'hello' } });
+        check('table field of a generated class is filled', tabled.locks != null && tabled.locks.get(2) == true && tabled.locks.get(5) == false && tabled.notes.get('a') == 'hello');
         check('tile field starts empty', door.sign == null);
         door.sign = new ceramic.SchemaTile('Tiles', 16, 32, 16, 16);
         check('tile field holds a tile', door.sign.tileset == 'Tiles' && door.sign.y == 32 && door.sign.width == 16);
@@ -422,7 +429,7 @@ class Project extends Entity {
         check('class in a schema file: type of an enum', haxeTypeOf('schema.Lantern', 'mood') == 'game.Mood');
 
         // The types of a schema file tell their fields the same way
-        check('registry: fields of a generated type', [for (field in Schema.type('schema.Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,target,anything');
+        check('registry: fields of a generated type', [for (field in Schema.type('schema.Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,locks,notes,target,anything');
         check('registry: type of a point field', haxeTypeOf('schema.Door', 'spot') == 'ceramic.Point');
         check('registry: type of a tile field', haxeTypeOf('schema.Door', 'sign') == 'ceramic.SchemaTile');
         check('registry: type of a field of a generated type', haxeTypeOf('schema.Generator', 'delay') == 'Float');
@@ -592,6 +599,9 @@ class Project extends Entity {
         expectError('errors: not an object', '[1, 2]', 'must be a JSON object');
         expectError('errors: type name', '{ "types": { "door": {} } }', 'not a valid name');
         expectError('errors: field name', '{ "types": { "Door": { "fields": { "class": { "type": "Int" } } } } }', 'not a valid identifier');
+        expectError('errors: table without values', '{ "types": { "Door": { "fields": { "a": { "type": "Table" } } } } }', 'needs an "of"');
+        expectError('errors: table of lists', '{ "types": { "Door": { "fields": { "a": { "type": "Table", "of": "Array" } } } } }', 'needs an "of"');
+        expectError('errors: table with other keys', '{ "types": { "Door": { "fields": { "a": { "type": "Table", "key": "Float", "of": "Int" } } } } }', 'neither "String" nor "Int"');
         expectError('errors: missing type', '{ "types": { "Door": { "fields": { "a": {} } } } }', 'needs a "type"');
         expectError('errors: unknown type', '{ "types": { "Door": { "fields": { "a": { "type": "Vector" } } } } }', 'unknown type');
         expectError('errors: unknown enum', '{ "types": { "Door": { "fields": { "a": { "type": "Enum", "enum": "Nope" } } } } }', 'unknown enum');
