@@ -509,6 +509,8 @@ class LevelsReading {
         for (field in info.fields) {
             final kind = field.kind.toString();
             if (kind == null) continue;
+            // (an entity is of a type of the schema: a field that holds an object of another class is not for a level)
+            if (field.kind == REF && field.target != null && Schema.type(field.target) == null) continue;
             final item = new LevelsJsonObject();
             item.set('type', kind);
             switch field.kind {

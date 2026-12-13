@@ -41,8 +41,25 @@ class Fragment extends Layer {
     /**
      * Array of all entity instances created from fragment items.
      * This includes all types of entities: visuals, components, and other objects.
+     * An item whose class is not an `Entity` (a plain class of the schema)
+     * is not here: `get()` finds it by its id like the others.
      */
     public var entities(default,null):Array<Entity>;
+
+    /**
+     * The objects created from items whose class is not an `Entity` (a
+     * plain class of the schema), by the id of their item.
+     */
+    var plainObjects:Map<String,Dynamic> = new Map();
+
+    /** The items whose object was just created and has not been filled yet, by id. */
+    var freshItems:Map<String,Bool> = new Map();
+
+    /** Which items point to each item, through a field of theirs or of one of their components: by the id pointed to. */
+    var referrers:Map<String,Array<String>> = new Map();
+
+    /** True while the items of new fragment data are put one after the other. */
+    var loadingItems:Bool = false;
 
     /**
      * Array of fragment item definitions loaded from fragment data.
@@ -255,10 +272,16 @@ class Fragment extends Layer {
 
             if (fragmentData.items != null) {
                 // Add/Update items
+                // (every object exists before any is filled: an item can point to another one, whatever their order)
+                loadingItems = true;
+                for (item in fragmentData.items) {
+                    prepareItem(item);
+                }
                 for (item in fragmentData.items) {
                     putItem(item);
                     usedIds.set(item.id, true);
                 }
+                loadingItems = false;
             }
 
         }
@@ -270,6 +293,13 @@ class Fragment extends Layer {
                 if (toRemove == null)
                     toRemove = [];
                 toRemove.push(entity.id);
+            }
+        }
+        for (id in plainObjects.keys()) {
+            if (!usedIds.exists(id)) {
+                if (toRemove == null)
+                    toRemove = [];
+                toRemove.push(id);
             }
         }
         if (toRemove != null) {
@@ -343,6 +373,9 @@ class Fragment extends Layer {
 
         pendingLoads--;
         if (pendingLoads == 0) emitReady();
+
+        // Once everything is filled, the new objects are told (see `Spawn`)
+        spawnWhenReady();
 
         return fragmentData;
 
@@ -431,29 +464,19 @@ class Fragment extends Layer {
      * @return The created or updated entity instance,
      *         or null if the class of the item is not available
      */
-    public function putItem(item:FragmentItem):Entity {
+    public function putItem(item:FragmentItem):Dynamic {
 
-        var existing = get(item.id);
+        // (a class that changed gives another object: what the item was before does not count then)
+        prepareItem(item);
         var prevItem = getItem(item.id);
-
-        // Remove previous object if entity class is different
-        if (existing != null && item.entity != Type.getClassName(Type.getClass(existing))) {
-            destroyItem(item.id);
-            existing = null;
-            prevItem = null;
+        var object:Dynamic = _get(item.id);
+        if (object == null) {
+            log.error('Cannot create fragment item ${item.id}: class ${item.type} is not available');
+            if (prevItem != null) items.remove(prevItem);
+            return null;
         }
-
-        var isFragment = item.entity == 'ceramic.Fragment';
-        var instance:Entity = existing;
-        if (instance == null) {
-            instance = createItemInstance(item);
-            if (instance == null) {
-                log.error('Cannot create fragment item ${item.id}: class ${item.entity} is not available');
-                if (prevItem != null) items.remove(prevItem);
-                return null;
-            }
-        }
-        instance.id = item.id;
+        var isNew = freshItems.exists(item.id);
+        freshItems.remove(item.id);
 
         // Keep the list of items up to date
         var itemIndex = prevItem != null ? items.indexOf(prevItem) : -1;
@@ -463,6 +486,22 @@ class Fragment extends Layer {
         else {
             items.push(item);
         }
+
+        if (!Std.isOfType(object, Entity)) {
+            // A plain object of a type of the schema: its fields, and nothing an entity has
+            fillSchemaFields(item, object);
+            indexReferences(item);
+            if (isNew) {
+                queueSpawn(item, object);
+                refreshReferrers(item.id);
+            }
+            if (!loadingItems) spawnWhenReady();
+            return object;
+        }
+
+        var isFragment = item.type == 'ceramic.Fragment';
+        var instance:Entity = object;
+        var existing:Entity = isNew ? null : instance;
 
         #if ceramic_entity_data
         // Set name
@@ -477,34 +516,40 @@ class Fragment extends Layer {
         #end
 
         // Properties the item had before and doesn't have anymore get their default value back
-        if (prevItem != null && prevItem.props != null) {
-            for (field in Reflect.fields(prevItem.props)) {
-                if (item.props == null || !Reflect.hasField(item.props, field)) {
+        if (prevItem != null && prevItem.fields != null) {
+            for (field in Reflect.fields(prevItem.fields)) {
+                if (item.fields == null || !Reflect.hasField(item.fields, field)) {
                     resetItemField(isFragment, item, instance, field);
                 }
             }
         }
 
         // Copy item properties
-        if (item.props != null) {
+        if (item.fields != null) {
             // Size is applied last: some properties change it
             // when they are assigned (the texture of a quad).
             var hasWidth = false;
             var hasHeight = false;
-            for (field in Reflect.fields(item.props)) {
+            for (field in Reflect.fields(item.fields)) {
                 if (field == 'width') {
                     hasWidth = true;
                 }
                 else if (field == 'height') {
                     hasHeight = true;
                 }
+                else if (schemaKnows(item.type, field)) {
+                    // A field of a type of the schema: filled with the others below
+                }
                 else {
-                    applyItemField(isFragment, item, instance, field, Reflect.field(item.props, field));
+                    applyItemField(isFragment, item, instance, field, Reflect.field(item.fields, field));
                 }
             }
-            if (hasWidth) applyItemField(isFragment, item, instance, 'width', Reflect.field(item.props, 'width'));
-            if (hasHeight) applyItemField(isFragment, item, instance, 'height', Reflect.field(item.props, 'height'));
+            if (hasWidth) applyItemField(isFragment, item, instance, 'width', Reflect.field(item.fields, 'width'));
+            if (hasHeight) applyItemField(isFragment, item, instance, 'height', Reflect.field(item.fields, 'height'));
         }
+
+        // The fields the schema knows of its class: plain values, and the other items it points to
+        fillSchemaFields(item, instance);
 
         // Components
         if (item.components != null && Reflect.fields(item.components).length > 0) {
@@ -534,8 +579,13 @@ class Fragment extends Layer {
                 instance.setProperty('assets', assets);
             }
 
-            // Add instance (if new)
-            entities.push(instance);
+        }
+
+        // Who it points to, and who was waiting for it
+        indexReferences(item);
+        if (existing == null) {
+            queueSpawn(item, instance);
+            refreshReferrers(item.id);
         }
 
         // Add it to display tree if it is a visual (new, or moved to another parent)
@@ -548,7 +598,7 @@ class Fragment extends Layer {
             for (i in 0...items.length) {
                 var other = items[i];
                 if (other.parent == item.id && other.id != item.id) {
-                    var otherInstance = get(other.id);
+                    var otherInstance = _entity(other.id);
                     if (otherInstance != null) {
                         attachItem(other, otherInstance);
                     }
@@ -575,18 +625,252 @@ class Fragment extends Layer {
             putTracksForItem(item.id);
         }
 
+        if (!loadingItems) spawnWhenReady();
+
         return instance;
 
     }
 
-    function createItemInstance(item:FragmentItem):Entity {
+    /**
+     * Makes sure an item has its object, created from its class and not
+     * filled yet: the object it had is replaced when its class changed.
+     * Returns true when an object was created.
+     */
+    function prepareItem(item:FragmentItem):Bool {
 
-        var entityClass = Type.resolveClass(item.entity);
+        var existing:Dynamic = _get(item.id);
+
+        // Remove previous object if its class is different
+        if (existing != null && item.type != Type.getClassName(Type.getClass(existing))) {
+            destroyItem(item.id);
+            existing = null;
+        }
+        if (existing != null) return false;
+
+        var created:Dynamic = createItemInstance(item);
+        if (created == null) return false;
+        if (Std.isOfType(created, Entity)) {
+            var entity:Entity = created;
+            entity.id = item.id;
+            entities.push(entity);
+        }
+        else {
+            plainObjects.set(item.id, created);
+        }
+        freshItems.set(item.id, true);
+        return true;
+
+    }
+
+/// Types of the schema
+
+    /** Whether the class of an item is a type of the schema that has a field of that name. */
+    function schemaKnows(type:String, field:String):Bool {
+
+        #if plugin_schema
+        var info = Schema.type(type);
+        return info != null && info.field(field) != null;
+        #else
+        return false;
+        #end
+
+    }
+
+    #if plugin_schema
+    var _schemaContext:SchemaContext = null;
+
+    /**
+     * What fills an object from the data of this fragment: an id is the
+     * one of an item, and stands for its object when it is of the class
+     * the field holds.
+     */
+    function schemaContext():SchemaContext {
+
+        if (_schemaContext == null) {
+            var context = new SchemaContext(assets);
+            context.reference = function(field:SchemaField, id:String):Dynamic {
+                var found:Dynamic = _get(id);
+                if (found == null) {
+                    log.warning('Fragment item ${field.name}: no item has the id $id');
+                    return null;
+                }
+                var wanted:Class<Dynamic> = field.target != null ? Type.resolveClass(field.target) : null;
+                if (wanted != null && !Std.isOfType(found, wanted)) {
+                    log.warning('Fragment item ${field.name}: item $id is not a ${field.target}');
+                    return null;
+                }
+                return found;
+            };
+            _schemaContext = context;
+        }
+        _schemaContext.assets = assets;
+        return _schemaContext;
+
+    }
+    #end
+
+    /** Gives the object of an item the fields the schema knows of its class (see `Schema.fill()`). */
+    function fillSchemaFields(item:FragmentItem, object:Dynamic):Void {
+
+        #if plugin_schema
+        var info = Schema.type(item.type);
+        if (info == null || item.fields == null) return;
+        pendingLoads++;
+        // (what the constructor took is not given again)
+        Schema.fill(object, item.type, item.fields, schemaContext(), cast info.constructorArguments, function() {
+            pendingLoads--;
+            if (destroyed) return;
+            if (pendingLoads == 0) emitReady();
+        });
+        #end
+
+    }
+
+    /** Keeps `referrers` up to date for an item: the items its fields and the fields of its components point to. */
+    function indexReferences(item:FragmentItem):Void {
+
+        #if plugin_schema
+        for (holders in referrers) holders.remove(item.id);
+        function found(field:SchemaField, id:String):Void {
+            var holders = referrers.get(id);
+            if (holders == null) {
+                holders = [];
+                referrers.set(id, holders);
+            }
+            if (holders.indexOf(item.id) == -1) holders.push(item.id);
+        }
+        Schema.eachReference(item.type, item.fields, found);
+        Schema.eachComponentReference(item.components, found);
+        #end
+
+    }
+
+    /**
+     * Gives again their references to the items that point to the one of
+     * the given id: called when its object appears, is replaced or goes
+     * away, so that what points to it holds the object there is now.
+     */
+    function refreshReferrers(itemId:String):Void {
+
+        #if plugin_schema
+        var holders = referrers.get(itemId);
+        if (holders == null || loadingItems) return;
+        for (holderId in holders.copy()) {
+            if (holderId == itemId) continue;
+            var holderItem = getItem(holderId);
+            var holder:Dynamic = _get(holderId);
+            if (holderItem == null || holder == null) continue;
+            Schema.fill(holder, holderItem.type, Schema.referenceData(holderItem.type, holderItem.fields), schemaContext());
+            if (holderItem.components == null || !Std.isOfType(holder, Entity)) continue;
+            var holderEntity:Entity = holder;
+            for (name in Reflect.fields(holderItem.components)) {
+                var entry:Dynamic = Reflect.field(holderItem.components, name);
+                if (entry == null || Std.isOfType(entry, String)) continue;
+                var typeName:Dynamic = Reflect.field(entry, 'type');
+                var attached:Dynamic = holderEntity.component(name);
+                if (attached == null || typeName == null || !Std.isOfType(typeName, String)) continue;
+                var data:Dynamic = Reflect.hasField(entry, 'fields') ? Reflect.field(entry, 'fields') : Reflect.field(entry, 'props');
+                Schema.fill(attached, typeName, Schema.referenceData(typeName, data), schemaContext());
+            }
+        }
+        #end
+
+    }
+
+/// Spawn
+
+    #if plugin_schema
+    var pendingSpawns:Array<{item:FragmentItem, object:Dynamic}> = null;
+
+    var spawnScheduled:Bool = false;
+    #end
+
+    /** Remembers a new object that wants to be told when everything is filled (see `Spawn`). */
+    function queueSpawn(item:FragmentItem, object:Dynamic):Void {
+
+        #if plugin_schema
+        if (!Std.isOfType(object, Spawn)) return;
+        if (pendingSpawns == null) pendingSpawns = [];
+        pendingSpawns.push({ item: item, object: object });
+        #end
+
+    }
+
+    /**
+     * Calls `spawn()` on the new objects once the fragment is ready: their
+     * fields, their references and their components are there by then.
+     */
+    function spawnWhenReady():Void {
+
+        #if plugin_schema
+        if (pendingSpawns == null) return;
+        if (pendingLoads == 0) {
+            flushSpawns();
+        }
+        else if (!spawnScheduled) {
+            spawnScheduled = true;
+            onceReady(this, function() {
+                spawnScheduled = false;
+                flushSpawns();
+            });
+        }
+        #end
+
+    }
+
+    #if plugin_schema
+    function flushSpawns():Void {
+
+        if (pendingSpawns == null) return;
+        var spawns = pendingSpawns;
+        pendingSpawns = null;
+        // Where each one comes from, then `spawn()`, each for every object before the next
+        for (entry in spawns) {
+            var from = new SpawnContext();
+            from.id = entry.item.id;
+            if (Std.isOfType(entry.object, Visual)) {
+                var visual:Visual = entry.object;
+                from.x = visual.x;
+                from.y = visual.y;
+                from.width = visual.width;
+                from.height = visual.height;
+            }
+            else {
+                var item:Dynamic = entry.item;
+                if (Reflect.hasField(item, 'x')) from.x = Reflect.field(item, 'x');
+                if (Reflect.hasField(item, 'y')) from.y = Reflect.field(item, 'y');
+                if (Reflect.hasField(item, 'width')) from.width = Reflect.field(item, 'width');
+                if (Reflect.hasField(item, 'height')) from.height = Reflect.field(item, 'height');
+            }
+            from.source = entry.item;
+            from.container = this;
+            var spawned:Spawn = entry.object;
+            spawned._spawnContext(from);
+        }
+        for (entry in spawns) {
+            if (Std.isOfType(entry.object, Entity) && (entry.object : Entity).destroyed) continue;
+            var spawned:Spawn = entry.object;
+            spawned.spawn();
+        }
+
+    }
+    #end
+
+/// Items
+
+    function createItemInstance(item:FragmentItem):Dynamic {
+
+        #if plugin_schema
+        // A type of the schema: created by the schema, the arguments of its constructor taken from its fields
+        if (Schema.type(item.type) != null) return Schema.create(item.type, item.fields);
+        #end
+
+        var entityClass = Type.resolveClass(item.type);
         if (entityClass == null)
             return null;
 
         var newArgs:Array<Dynamic> = [];
-        if (item.entity == 'ceramic.Fragment') {
+        if (item.type == 'ceramic.Fragment') {
             newArgs.push(assets);
             #if ceramic_debug_fragments
             log.info('load item (fragment) ${item.id}');
@@ -595,10 +879,10 @@ class Fragment extends Layer {
 
         var instance:Entity = cast Type.createInstance(entityClass, newArgs);
         if (instance == null) {
-            throw 'Failed to create instance of ${item.entity}';
+            throw 'Failed to create instance of ${item.type}';
         }
 
-        if (item.entity == 'ceramic.Fragment') {
+        if (item.type == 'ceramic.Fragment') {
             var frag:ceramic.Fragment = cast instance;
             frag.depthRange = 1;
             frag.ownerFragment = this;
@@ -621,7 +905,7 @@ class Fragment extends Layer {
         var target:Visual = this;
 
         if (item.parent != null) {
-            var parentEntity = get(item.parent);
+            var parentEntity = _entity(item.parent);
             if (parentEntity != null && parentEntity != instance && Std.isOfType(parentEntity, Visual)) {
                 target = cast parentEntity;
 
@@ -656,23 +940,23 @@ class Fragment extends Layer {
             return;
         }
 
-        var forClass = defaultValues.get(item.entity);
+        var forClass = defaultValues.get(item.type);
         if (forClass == null) {
             forClass = new Map();
-            defaultValues.set(item.entity, forClass);
+            defaultValues.set(item.type, forClass);
         }
 
         if (!forClass.exists(field)) {
             // The default value is the one a new instance has
             var value:Dynamic = null;
-            var fresh = createItemInstance(item);
+            var fresh:Dynamic = createItemInstance(item);
             if (fresh != null) {
-                value = fresh.getProperty(field);
+                value = Reflect.getProperty(fresh, field);
                 // Only plain values are kept: anything else belongs to that instance
                 if (!(Std.isOfType(value, Bool) || Std.isOfType(value, Float) || Std.isOfType(value, String) || Reflect.isEnumValue(value))) {
                     value = null;
                 }
-                fresh.destroy();
+                if (Std.isOfType(fresh, Entity)) (fresh : Entity).destroy();
             }
             forClass.set(field, value);
         }
@@ -781,7 +1065,7 @@ class Fragment extends Layer {
     function createComponents(description:Dynamic, done:Map<String,Component>->Void):Void {
 
         #if plugin_schema
-        Schema.createComponents(description, new SchemaContext(assets), done);
+        Schema.createComponents(description, schemaContext(), done);
         #else
         if (description != null && Reflect.fields(description).length > 0) {
             log.warning('Components described in a fragment need the schema plugin');
@@ -798,7 +1082,7 @@ class Fragment extends Layer {
             Reflect.field(item.schema, field);
         }
         else {
-            typeOfClassField(item.entity, field);
+            typeOfClassField(item.type, field);
         }
 
     }
@@ -842,12 +1126,12 @@ class Fragment extends Layer {
                     // The size given by the item wins over the one
                     // a property brings when it is assigned
                     var currentItem = getItem(item.id);
-                    if (currentItem != null && currentItem.props != null && field != 'width' && field != 'height') {
-                        if (Reflect.hasField(currentItem.props, 'width') && typeOfItemField(currentItem, 'width') == 'Float') {
-                            instance.setProperty('width', Reflect.field(currentItem.props, 'width'));
+                    if (currentItem != null && currentItem.fields != null && field != 'width' && field != 'height') {
+                        if (Reflect.hasField(currentItem.fields, 'width') && typeOfItemField(currentItem, 'width') == 'Float') {
+                            instance.setProperty('width', Reflect.field(currentItem.fields, 'width'));
                         }
-                        if (Reflect.hasField(currentItem.props, 'height') && typeOfItemField(currentItem, 'height') == 'Float') {
-                            instance.setProperty('height', Reflect.field(currentItem.props, 'height'));
+                        if (Reflect.hasField(currentItem.fields, 'height') && typeOfItemField(currentItem, 'height') == 'Float') {
+                            instance.setProperty('height', Reflect.field(currentItem.fields, 'height'));
                         }
                     }
                 }
@@ -859,31 +1143,44 @@ class Fragment extends Layer {
     }
 
     /**
-     * Get an entity by its ID.
-     * 
-     * @param itemId The ID of the entity to retrieve
-     * @return The entity instance, or null if not found
+     * Get the object of an item by its ID: an entity, or a plain object
+     * of a type of the schema.
+     *
+     * @param itemId The ID of the item
+     * @return The object created from the item, or null if not found
      */
-    public extern inline overload function get(itemId:String):Entity {
+    public extern inline overload function get(itemId:String):Dynamic {
         return _get(itemId);
     }
 
     /**
-     * Get an entity by its ID with type casting.
-     * 
-     * @param itemId The ID of the entity to retrieve
-     * @param type The expected entity type
-     * @return The typed entity instance, or null if not found
+     * Get the object of an item by its ID, as an object of the given class.
+     *
+     * @param itemId The ID of the item
+     * @param type The expected class
+     * @return The object, or null if not found or not of that class
      */
-    public extern inline overload function get<T:Entity>(itemId:String, type:Class<T>):T {
+    public extern inline overload function get<T>(itemId:String, type:Class<T>):T {
         return _getWithType(itemId, type);
     }
 
-    function _get(itemId:String):Entity {
+    function _get(itemId:String):Dynamic {
 
         for (entity in entities) {
             if (entity.id == itemId) {
+                return entity;
+            }
+        }
 
+        return plainObjects.get(itemId);
+
+    }
+
+    /** The object of an item when it is an entity, null otherwise. */
+    function _entity(itemId:String):Entity {
+
+        for (entity in entities) {
+            if (entity.id == itemId) {
                 return entity;
             }
         }
@@ -892,13 +1189,14 @@ class Fragment extends Layer {
 
     }
 
-    function _getWithType<T:Entity>(itemId:String, type:Class<T>):T {
-        final entity:Entity = _get(itemId);
-        if (entity != null) {
-            return cast entity;
+    function _getWithType<T>(itemId:String, type:Class<T>):T {
+        final found:Dynamic = _get(itemId);
+        if (found != null && Std.isOfType(found, type)) {
+            return cast found;
         }
         return null;
     }
+
 
     @:noCompletion @:deprecated
     public function getItemInstanceByName(name:String):Entity {
@@ -969,7 +1267,7 @@ class Fragment extends Layer {
 
         var item = getItem(itemId);
         if (item != null) {
-            return item.entity;
+            return item.type;
         }
         else {
             log.warning('Failed to resolve entity type for item $itemId');
@@ -1037,6 +1335,9 @@ class Fragment extends Layer {
             }
         }
 
+        plainObjects.remove(itemId);
+        freshItems.remove(itemId);
+
         for (item in items) {
             if (item.id == itemId) {
 
@@ -1045,6 +1346,10 @@ class Fragment extends Layer {
                 break;
             }
         }
+
+        // It points to nothing anymore, and what pointed to it holds nothing
+        for (holders in referrers) holders.remove(itemId);
+        refreshReferrers(itemId);
 
     }
 
@@ -1066,6 +1371,10 @@ class Fragment extends Layer {
             items.remove(item);
 
         }
+
+        plainObjects = new Map();
+        freshItems = new Map();
+        referrers = new Map();
 
     }
 
@@ -1246,7 +1555,7 @@ class Fragment extends Layer {
                 return;
             }
             var trackItem = getItem(track.entity);
-            var entityFieldType = trackItem != null && trackItem.entity == entityType
+            var entityFieldType = trackItem != null && trackItem.type == entityType
                 ? typeOfItemField(trackItem, field)
                 : typeOfClassField(entityType, field);
             if (entityFieldType == null) {

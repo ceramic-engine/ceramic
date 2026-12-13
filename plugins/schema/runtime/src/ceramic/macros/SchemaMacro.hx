@@ -407,6 +407,9 @@ class SchemaMacro {
                         var named = classType.meta.extract('schema');
                         // A field that holds an object of a type of the schema points to it
                         if (named.length > 0) { kind: 7, isArray: false, optional: true, target: path };
+                        // Any other class: an object of that class, named by its id where there is one (an item of a
+                        // fragment). A class that has a converter when the app runs is an asset instead (a texture, a font).
+                        else if (!classType.isExtern && classType.kind.match(KNormal)) { kind: 7, isArray: false, optional: true, target: path };
                         else { kind: 0, isArray: false, optional: false, target: null };
                 }
             case TType(ref, params):

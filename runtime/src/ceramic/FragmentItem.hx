@@ -1,29 +1,30 @@
 package ceramic;
 
 /**
- * Defines an entity instance within a fragment.
- * Each FragmentItem describes what type of entity to create
- * and how to configure it with properties and components.
- * 
- * FragmentItems are the building blocks of fragments, allowing
- * data-driven instantiation of any Entity subclass with:
- * - Initial property values
- * - Component attachments
- * - Unique identification
- * - Custom metadata
- * 
+ * Defines an object of a fragment: what to create, and what to give it.
+ *
+ * An item is written the way an entity of a level is: an `id`, a `type`,
+ * the values of its `fields`, the `components` it attaches. Its type is
+ * the path of a class: a visual of Ceramic, or a class of the project (a
+ * type of the schema, see `Schema`), visual or not.
+ *
  * @see Fragment
  * @see FragmentData
- * @see Entity
+ * @see Schema
  */
 typedef FragmentItem = {
 
     /**
-     * Fully qualified class name of the entity to instantiate.
-     * Examples: "ceramic.Quad", "ceramic.Text", "ceramic.Fragment"
-     * The class must extend ceramic.Entity.
+     * The path of the class of the object to create.
+     * Examples: "ceramic.Quad", "ceramic.Text", "ceramic.Fragment", "game.Lamp"
+     *
+     * A class of Ceramic extends `ceramic.Entity` and has a constructor
+     * without argument. A class of the project that is a type of the
+     * schema (marked `@schema`, or generated from a schema file) can be
+     * anything: the arguments of its constructor are taken from the
+     * fields they are named after.
      */
-    var entity:String;
+    var type:String;
 
     /**
      * Unique identifier for this entity instance within the fragment.
@@ -42,7 +43,7 @@ typedef FragmentItem = {
     /**
      * Components to attach to this entity after creation.
      * Keys are component names, values describe the component to create:
-     * `{ "type": "Hover", "props": { ... } }` (see `Schema.createComponents()`).
+     * `{ "type": "game.Hover", "fields": { ... } }` (see `Schema.createComponents()`).
      * Components are processed after all other properties are set.
      */
     var components:Dynamic<Dynamic>;
@@ -54,14 +55,32 @@ typedef FragmentItem = {
     @:optional var name:String;
 
     /**
-     * Property values to set on the entity after instantiation.
-     * Keys are property names, values are the property values.
-     * `width` and `height` are always set last.
+     * The values to give the fields of the object once it is created, by
+     * name. `width` and `height` are always given last.
+     *
+     * A field that holds another object of the fragment is written as the
+     * id of its item (a list of them, as a list of ids): every item is
+     * created before any is filled, so two items can point to each other.
+     * It works for a field marked `@field` of a class of the project, and
+     * for the fields of its components.
      *
      * For an item of class `ceramic.Fragment`, `fragmentData` is either
      * the data of the fragment or the id of another fragment.
      */
-    var props:Dynamic<Dynamic>;
+    var fields:Dynamic<Dynamic>;
+
+    /**
+     * Where an object that is not a visual is placed, in pixels: a visual
+     * has its place in its fields. Given to the object through `Spawn`
+     * (`@spawnX`, `@spawnY`, `@spawnWidth`, `@spawnHeight`).
+     */
+    @:optional var x:Float;
+
+    @:optional var y:Float;
+
+    @:optional var width:Float;
+
+    @:optional var height:Float;
 
     /**
      * Optional arbitrary data attached to this item.

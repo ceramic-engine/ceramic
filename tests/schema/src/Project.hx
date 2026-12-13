@@ -86,16 +86,16 @@ class Project extends Entity {
             components: {},
             items: [{
                 id: 'QUAD',
-                entity: 'ceramic.Quad',
+                type: 'ceramic.Quad',
                 schema: { width: 'Float', height: 'Float' },
-                props: { width: 10, height: 20 },
+                fields: { width: 10, height: 20 },
                 components: {
                     hover: {
                         type: 'Hover',
-                        props: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
+                        fields: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
                     },
                     plain: 'Hover',
-                    glow: { type: 'game.GlowEffect', props: { strength: 2.5, tint: '#00FF00' } },
+                    glow: { type: 'game.GlowEffect', fields: { strength: 2.5, tint: '#00FF00' } },
                     broken: { type: 'does.not.Exist' }
                 }
             }]

@@ -182,9 +182,10 @@ class Schema {
             if (skip != null && skip.indexOf(fieldName) != -1) continue;
             var raw:Dynamic = Reflect.field(data, fieldName);
             switch field.kind {
-                case REF | ROW:
+                case REF | ROW if (!hasConverter(field)):
                     Reflect.setProperty(object, fieldName, resolve(field, raw, context));
-                case OTHER:
+                case OTHER | REF | ROW:
+                    // (a class that has a converter is an asset loaded from what the data names, not an object of the file)
                     var converter = field.haxeType != null ? ceramic.App.app.converters.get(field.haxeType) : null;
                     if (converter != null && Std.isOfType(object, Entity)) {
                         pending++;
@@ -327,7 +328,7 @@ class Schema {
         var info = types.get(name);
         if (info == null || data == null) return;
         for (field in info.fields) {
-            if (field.kind != SchemaKind.REF || !Reflect.hasField(data, field.name)) continue;
+            if (field.kind != SchemaKind.REF || hasConverter(field) || !Reflect.hasField(data, field.name)) continue;
             var raw:Dynamic = Reflect.field(data, field.name);
             if (raw == null) continue;
             if (Std.isOfType(raw, String)) {
@@ -338,6 +339,30 @@ class Schema {
                 for (id in ids) if (id != null && Std.isOfType(id, String)) found(field, id);
             }
         }
+
+    }
+
+    /** Whether the Haxe type of a field has a converter: the field is then an asset, loaded from what the data names. */
+    static function hasConverter(field:SchemaField):Bool {
+
+        return field.haxeType != null && ceramic.App.app.converters.exists(field.haxeType);
+
+    }
+
+    /**
+     * What `data` gives for the fields of kind `REF` of a type, and nothing
+     * else: to give an object its references again (see `fill()`).
+     */
+    public static function referenceData(name:String, data:Dynamic):Dynamic {
+
+        var result:haxe.DynamicAccess<Dynamic> = {};
+        var info = types.get(name);
+        if (info == null || data == null) return result;
+        for (field in info.fields) {
+            if (field.kind != SchemaKind.REF || hasConverter(field) || !Reflect.hasField(data, field.name)) continue;
+            result.set(field.name, Reflect.field(data, field.name));
+        }
+        return result;
 
     }
 

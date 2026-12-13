@@ -24,7 +24,12 @@ enum abstract SchemaKind(Int) from Int to Int {
     /** A value of an enum of the schema (`SchemaField.target` names it). */
     var ENUM = 6;
 
-    /** An object created from the same file, named by its id (`SchemaField.target` is its type, or null for any). */
+    /**
+     * An object created from the same file, named by its id
+     * (`SchemaField.target` is the path of its class, or null for any). A
+     * class that has a converter (`App.converters`) is an asset instead,
+     * loaded from what the data names.
+     */
     var REF = 7;
 
     /** A row of a collection, named by its id (`SchemaField.target` is the collection). */
