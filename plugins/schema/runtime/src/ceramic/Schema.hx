@@ -224,6 +224,25 @@ class Schema {
             if (!Reflect.hasField(data, fieldName)) continue;
             if (skip != null && skip.indexOf(fieldName) != -1) continue;
             var raw:Dynamic = Reflect.field(data, fieldName);
+            // A field that names its converter is given its value by it, whatever its kind
+            var named:ConvertField<Dynamic,Dynamic> = null;
+            if (field.convert != null) {
+                named = cast ceramic.App.app.converters.get(field.convert);
+                if (named == null) ceramic.Shortcuts.log.warning('Schema: no converter is registered as ${field.convert} (field $fieldName of $name)');
+                else if (!Std.isOfType(object, Entity)) {
+                    ceramic.Shortcuts.log.warning('Schema: the converter ${field.convert} needs an entity (field $fieldName of $name)');
+                    named = null;
+                }
+            }
+            if (named != null) {
+                pending++;
+                var entity:Entity = object;
+                named.basicToField(entity, fieldName, context.assets, raw, function(converted:Dynamic) {
+                    if (!entity.destroyed) Reflect.setProperty(entity, fieldName, converted);
+                    release();
+                });
+                continue;
+            }
             switch field.kind {
                 case REF | ROW:
                     Reflect.setProperty(object, fieldName, resolve(field, raw, context));

@@ -487,7 +487,9 @@ class Spine extends Visual {
      * Map of slot indices to hide (blacklist).
      * Slots in this map will not be rendered.
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
+     * A file writes the slots by their name: `{ "sword": true }`.
      */
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
     public var hiddenSlots(default, set):IntBoolMap = null;
     function set_hiddenSlots(hiddenSlots:IntBoolMap):IntBoolMap {
         if (this.hiddenSlots == hiddenSlots) return hiddenSlots;
@@ -500,7 +502,9 @@ class Spine extends Visual {
      * Map of slot indices to show (whitelist).
      * When set, only slots in this map will be rendered.
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
+     * A file writes the slots by their name: `{ "sword": true }`.
      */
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
     public var visibleSlots(default, set):IntBoolMap = null;
     function set_visibleSlots(visibleSlots:IntBoolMap):IntBoolMap {
         if (this.visibleSlots == visibleSlots) return visibleSlots;
@@ -513,7 +517,9 @@ class Spine extends Visual {
      * Map of slot indices that are completely disabled.
      * Disabled slots are skipped entirely during rendering.
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
+     * A file writes the slots by their name: `{ "sword": true }`.
      */
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
     public var disabledSlots(default, set):IntBoolMap = null;
     function set_disabledSlots(disabledSlots:IntBoolMap):IntBoolMap {
         if (this.disabledSlots == disabledSlots) return disabledSlots;
@@ -2737,6 +2743,19 @@ class Spine extends Visual {
             _globalSlotIndexes.set(slotName, _nextGlobalSlotIndex++);
         }
         return _globalSlotIndexes.get(slotName);
+
+    }
+
+    /**
+     * The name of the slot that was given this global index by
+     * `globalSlotIndexForName()`, or null when no slot has it.
+     */
+    static public function globalSlotNameForIndex(index:Int):String {
+
+        for (slotName => slotIndex in _globalSlotIndexes) {
+            if (slotIndex == index) return slotName;
+        }
+        return null;
 
     }
 

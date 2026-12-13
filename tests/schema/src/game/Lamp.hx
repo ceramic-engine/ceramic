@@ -25,6 +25,12 @@ class LampState extends Entity {
 
     @field public var channel:schema.Channel = schema.Channel.Red;
 
+    /** A field that names the converter that makes its value (registered by the test as `test-shout`). */
+    @field({ convert: 'test-shout' }) public var motto:String = null;
+
+    /** One whose converter nobody registered: it is filled the way its type is. */
+    @field({ convert: 'test-nobody' }) public var lost:String = 'kept';
+
     /** State of the game: not a field of the schema. */
     public var lit:Bool = false;
 

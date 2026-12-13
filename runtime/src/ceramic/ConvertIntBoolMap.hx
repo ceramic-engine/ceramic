@@ -7,8 +7,6 @@ import ceramic.Shortcuts.*;
  * 
  * This converter handles IntBoolMap instances by converting between
  * object representations and the specialized integer-to-boolean map.
- * Includes special handling for Spine plugin's hiddenSlots field where
- * slot names are converted to indices.
  * 
  * Note: The fieldToBasic conversion is currently not implemented and
  * will log a warning if used.
@@ -28,8 +26,7 @@ class ConvertIntBoolMap implements ConvertField<Dynamic,IntBoolMap> {
      * Convert a basic object to an IntBoolMap instance.
      * 
      * The basic object should have string keys (representing integers)
-     * mapped to boolean values. Special handling is provided for Spine
-     * plugin's hiddenSlots field where slot names are converted to indices.
+     * mapped to boolean values.
      * 
      * @param instance The entity that owns this field
      * @param field The name of the field being converted
@@ -45,23 +42,8 @@ class ConvertIntBoolMap implements ConvertField<Dynamic,IntBoolMap> {
         }
 
         var value = new IntBoolMap();
-        
-        #if plugin_spine
-        // Specific case for Spine's hiddenSlots field
-        // Converts slot names to slot indices
-        if (Std.isOfType(instance, Spine) && field == 'hiddenSlots') {
-            var spine:Spine = cast instance;
-            for (key in Reflect.fields(basic)) {
-                var boolVal:Bool = Reflect.field(basic, key);
-                var slotIndex = Spine.globalSlotIndexForName(key);
-                value.set(slotIndex, boolVal);
-            }
-            done(value);
-            return;
-        }
-        #end
-        
-        // Standard conversion: parse string keys as integers
+
+        // Parse string keys as integers
         for (key in Reflect.fields(basic)) {
             value.set(Std.parseInt(key), Reflect.field(basic, key));
         }

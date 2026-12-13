@@ -30,6 +30,9 @@ typedef SchemaFieldOptions = {
     /** `'save'` when the field keeps its value when its object comes back from a save. */
     @:optional var restore:String;
 
+    /** The name of the converter that makes the value of the field from what a file writes (see `SchemaField.convert`). */
+    @:optional var convert:String;
+
 }
 
 /**
@@ -88,6 +91,15 @@ class SchemaField {
     /** The field keeps its value when its object comes back from a save (see `Spawn`). */
     public var keptOnRestore(default, null):Bool = false;
 
+    /**
+     * The name of a converter of `App.converters` that makes the value of
+     * the field from what a file writes, or null. Said by
+     * `@field({ convert: 'spine-slots' })`: it comes before the converter
+     * of the type of the field. What gives the converter (a plugin, the
+     * project) registers it under that name.
+     */
+    public var convert(default, null):String = null;
+
     public function new(name:String, kind:SchemaKind, isArray:Bool, optional:Bool, ?target:String, ?haxeType:String, ?options:SchemaFieldOptions) {
 
         this.name = name;
@@ -109,6 +121,7 @@ class SchemaField {
             if (options.toc == true) toc = true;
             if (options.restore == 'save') keptOnRestore = true;
             if (options.owner != null) owner = options.owner;
+            if (options.convert != null) convert = options.convert;
         }
 
     }

@@ -52,6 +52,7 @@ class Project extends Entity {
             registry();
             collection();
             filling();
+        namedConverter();
             generatorOutput();
             generatorErrors();
         }
@@ -310,6 +311,23 @@ class Project extends Entity {
 
     }
 
+/// A converter named by a field
+
+    function namedConverter():Void {
+
+        ceramic.App.app.converters.set('test-shout', new Shout());
+        final lamp:game.Lamp.LampState = Schema.create('game.LampState');
+        var done = false;
+        Schema.fill(lamp, 'game.LampState', { motto: 'light', lost: 'given', power: 7 }, null, null, () -> done = true);
+        check('convert: the field says the converter it wants', Schema.type('game.LampState').field('motto').convert == 'test-shout' && Schema.type('game.LampState').field('power').convert == null);
+        check('convert: the converter named by the field makes its value', lamp.motto == 'LIGHT!' && done);
+        check('convert: it is told the object and the field', Shout.lastField == 'motto' && Shout.lastInstance == lamp);
+        check('convert: without the converter it names, the field is filled the way its type is', lamp.lost == 'given');
+        check('convert: the other fields are filled as usual', lamp.power == 7);
+        lamp.destroy();
+
+    }
+
 /// Registry
 
     static function haxeTypeOf(type:String, field:String):String {
@@ -329,7 +347,7 @@ class Project extends Entity {
         check('class: registered under the name of its @schema', Schema.typeClass('game.LampState') == game.Lamp.LampState);
         check('class: named by the path of its class', Schema.type('game.LampState') != null && Schema.type('game.LampState').name == 'game.LampState' && Schema.type('Lamp') == null);
         check('class: created by name', Std.isOfType(Schema.create('game.LampState'), game.Lamp.LampState));
-        check('class: its @field fields in declaration order', [for (field in Schema.type('game.LampState').fields) field.name].join(',') == 'power,range,tint,mood,neighbours,source,channel');
+        check('class: its @field fields in declaration order', [for (field in Schema.type('game.LampState').fields) field.name].join(',') == 'power,range,tint,mood,neighbours,source,channel,motto,lost');
         final lampSource = Schema.type('game.LampState').field('source');
         check('class: a field of a type of a schema file points to it by its name', lampSource != null && lampSource.kind == REF && lampSource.target == 'schema.Generator' && !lampSource.isArray);
         final lampChannel = Schema.type('game.LampState').field('channel');
@@ -607,6 +625,27 @@ class Project extends Entity {
         js.Node.process.exit(failures == 0 ? 0 : 1);
         #end
 
+    }
+
+}
+
+/** A converter a field asks for by name: the text it is given, in capitals. */
+class Shout implements ceramic.ConvertField<String,String> {
+
+    public static var lastField:String = null;
+
+    public static var lastInstance:ceramic.Entity = null;
+
+    public function new() {}
+
+    public function basicToField(instance:ceramic.Entity, field:String, assets:ceramic.Assets, basic:String, done:String->Void):Void {
+        lastField = field;
+        lastInstance = instance;
+        done(basic != null ? basic.toUpperCase() + '!' : null);
+    }
+
+    public function fieldToBasic(instance:ceramic.Entity, field:String, value:String):String {
+        return value;
     }
 
 }

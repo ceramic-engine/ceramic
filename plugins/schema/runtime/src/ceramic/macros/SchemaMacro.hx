@@ -717,7 +717,7 @@ class SchemaMacro {
                     var kept:Array<ObjectField> = [];
                     var defaultValue = options.exists('default') ? options.get('default') : options.get('defaultValue');
                     if (defaultValue != null) kept.push({ field: 'defaultValue', expr: macro ($defaultValue : Dynamic) });
-                    for (key in ['min', 'max', 'multiline', 'asset', 'tileset']) {
+                    for (key in ['min', 'max', 'multiline', 'asset', 'tileset', 'convert']) {
                         var value = options.get(key);
                         if (value != null) kept.push({ field: key, expr: value });
                     }
