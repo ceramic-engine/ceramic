@@ -885,8 +885,12 @@ class Fragment extends Layer {
         #end
 
         var entityClass = Type.resolveClass(item.type);
-        if (entityClass == null)
+        if (entityClass == null) {
+            // (said once an item: nothing is created for it, which is not something to keep quiet)
+            if (item.type == null) log.warning('Fragment item ${item.id} names no class (key `type`): nothing is created for it');
+            else log.warning('Fragment item ${item.id}: no class ${item.type} in this app, nothing is created for it');
             return null;
+        }
 
         var newArgs:Array<Dynamic> = [];
         if (item.type == 'ceramic.Fragment') {

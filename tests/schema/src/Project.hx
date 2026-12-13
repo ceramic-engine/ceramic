@@ -541,6 +541,14 @@ class Project extends Entity {
         expectError('errors: array without items', '{ "types": { "Door": { "fields": { "a": { "type": "Array" } } } } }', 'needs an "of"');
         expectError('errors: model and row', '{ "types": { "Door": { "model": true, "row": true } } }', 'both');
         expectError('errors: class path', '{ "types": { "Game.door": {} } }', 'not a valid name');
+        // A fragments file of a format of before is told apart, with why: the build stops on it
+        check('fragments: the format of today', ceramic.FragmentsFormat.oldFormat('{ "menu": { "width": 1, "items": [{ "id": "a", "type": "ceramic.Quad", "fields": { "x": 1 } }], "tracks": [{ "entity": "a", "field": "x" }] } }') == null);
+        check('fragments: entity and props', ceramic.FragmentsFormat.oldFormat('{ "menu": { "items": [{ "id": "a", "entity": "ceramic.Quad", "props": { "x": 1 } }] } }') != null
+            && ceramic.FragmentsFormat.oldFormat('{ "menu": { "items": [{ "id": "a", "entity": "ceramic.Quad", "props": { "x": 1 } }] } }').indexOf('"entity"') != -1);
+        check('fragments: props alone', ceramic.FragmentsFormat.oldFormat('{ "menu": { "items": [{ "id": "a", "type": "ceramic.Quad", "props": { "x": 1 } }] } }') != null);
+        check('fragments: a schema block', ceramic.FragmentsFormat.oldFormat('{ "menu": { "schema": { "ceramic.Quad": { "x": "Float" } }, "items": [] } }') != null);
+        check('fragments: the first format of the editor', ceramic.FragmentsFormat.oldFormat('{ "version": 1, "fragments": [] }') != null);
+        check('fragments: not a fragments file', ceramic.FragmentsFormat.oldFormat('not json') == null && ceramic.FragmentsFormat.oldFormat('[1, 2]') == null);
         // A type without package is a class without package
         final rootType = GenerateSchema.generate([{ path: 'assets/a.schema', content: '{ "types": { "Door": { "fields": { "a": { "type": "Int" } } } } }' }]);
         check('generator: a class without package', rootType.errors.length == 0 && rootType.files.exists('Door.hx') && rootType.files.get('Door.hx').indexOf('package') == -1);

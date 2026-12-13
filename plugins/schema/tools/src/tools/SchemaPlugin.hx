@@ -50,6 +50,19 @@ class SchemaPlugin {
 
     public function transformAssets(assets:Array<tools.Asset>, transformedAssetsPath:String, changedPaths:Array<String>):Array<tools.Asset> {
 
+        // A fragments file of a format of before: an app would create nothing from it, without a word
+        var old:Array<String> = [];
+        for (asset in assets) {
+            if (!asset.name.toLowerCase().endsWith('.fragments')) continue;
+            var content = try sys.io.File.getContent(asset.absolutePath) catch (e:Dynamic) null;
+            var reason = content != null ? ceramic.FragmentsFormat.oldFormat(content) : null;
+            if (reason != null) old.push('  ' + asset.name + ': ' + reason);
+        }
+        if (old.length > 0) {
+            fail((old.length == 1 ? 'This fragments file is' : 'These fragments files are') + ' of a format the app does not read anymore:\n' + old.join('\n')
+                + '\nOpen the project in the Ceramic editor: it offers to convert ' + (old.length == 1 ? 'it' : 'them') + '.');
+        }
+
         return assets.filter(asset -> !asset.name.toLowerCase().endsWith('.schema'));
 
     }
