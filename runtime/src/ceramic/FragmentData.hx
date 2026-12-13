@@ -104,21 +104,5 @@ typedef FragmentData = {
      */
     @:optional public var items:Array<FragmentItem>;
 
-    /**
-     * Types of the properties used by the items of this fragment:
-     * for each entity class name, the type of each property.
-     *
-     * ```json
-     * "schema": {
-     *   "ceramic.Quad": { "x": "Float", "color": "ceramic.Color", "texture": "ceramic.Texture" }
-     * }
-     * ```
-     *
-     * With a schema, a fragment can be loaded in an app that was not
-     * compiled with `ceramic_entity_field_info`. A class that is listed
-     * must list every property its items and tracks use.
-     */
-    @:optional public var schema:Dynamic<Dynamic<String>>;
-
 }
 

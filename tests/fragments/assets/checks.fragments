@@ -2,20 +2,6 @@
     "menu": {
         "width": 320,
         "height": 240,
-        "schema": {
-            "ceramic.Quad": {
-                "x": "Float",
-                "y": "Float",
-                "width": "Float",
-                "height": "Float",
-                "alpha": "Float"
-            },
-            "ceramic.Fragment": {
-                "x": "Float",
-                "y": "Float",
-                "fragmentData": "ceramic.FragmentData"
-            }
-        },
         "items": [
             {
                 "id": "panel",
@@ -75,12 +61,6 @@
     "card": {
         "width": 60,
         "height": 80,
-        "schema": {
-            "ceramic.Quad": {
-                "width": "Float",
-                "height": "Float"
-            }
-        },
         "items": [
             {
                 "id": "back",

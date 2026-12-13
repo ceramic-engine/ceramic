@@ -89,14 +89,5 @@ typedef FragmentItem = {
      */
     @:optional var data:Dynamic<Dynamic>;
 
-    /**
-     * Optional type information for entity properties.
-     * Maps property names to their type strings.
-     * Used by the fragment system to properly convert values.
-     * If not provided, types come from the `schema` of the fragment,
-     * then from reflection (`ceramic_entity_field_info`).
-     */
-    @:optional var schema:Dynamic<String>;
-
 }
 

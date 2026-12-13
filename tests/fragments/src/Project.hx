@@ -264,13 +264,13 @@ class Project extends Entity {
         final fragment = new Fragment(App.app.assets);
         // (listed so that each one points to an item that comes after it)
         fragment.fragmentData = data('schemaItems', [
-            { id: 'tip', type: 'game.Tooltip', schema: QUAD_SCHEMA, fields: { x: 30, width: 20, pointsAt: 'title', targets: ['ok', 'nobody', 'cancel'], label: 'hello' },
+            { id: 'tip', type: 'game.Tooltip', fields: { x: 30, width: 20, pointsAt: 'title', targets: ['ok', 'nobody', 'cancel'], label: 'hello' },
                 components: { follow: { type: 'game.Follow', fields: { target: 'ok', distance: 4 } } } },
             { id: 'other', type: 'game.Tooltip', fields: { pointsAt: 'tip', targets: ['title'] } },
             { id: 'count', type: 'game.Counter', x: 12, y: 34, width: 8, fields: { start: 5, name: 'main', tooltip: 'tip' } },
-            { id: 'title', type: 'ceramic.Visual', schema: QUAD_SCHEMA, fields: { x: 5 } },
-            { id: 'ok', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 1 } },
-            { id: 'cancel', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 2 } }
+            { id: 'title', type: 'ceramic.Visual', fields: { x: 5 } },
+            { id: 'ok', type: 'ceramic.Quad', fields: { x: 1 } },
+            { id: 'cancel', type: 'ceramic.Quad', fields: { x: 2 } }
         ]);
 
         final tip:game.Tooltip = fragment.get('tip', game.Tooltip);
@@ -305,12 +305,12 @@ class Project extends Entity {
 
         // The same data again: nothing is created again, nothing is told again
         fragment.fragmentData = data('schemaItems', [
-            { id: 'tip', type: 'game.Tooltip', schema: QUAD_SCHEMA, fields: { x: 31, width: 20, pointsAt: 'ok', targets: ['ok'], label: 'again' },
+            { id: 'tip', type: 'game.Tooltip', fields: { x: 31, width: 20, pointsAt: 'ok', targets: ['ok'], label: 'again' },
                 components: { follow: { type: 'game.Follow', fields: { target: 'ok', distance: 4 } } } },
             { id: 'other', type: 'game.Tooltip', fields: { pointsAt: 'tip', targets: ['title'] } },
             { id: 'count', type: 'game.Counter', x: 12, y: 34, width: 8, fields: { start: 6, name: 'main', tooltip: 'other' } },
-            { id: 'title', type: 'ceramic.Visual', schema: QUAD_SCHEMA, fields: { x: 5 } },
-            { id: 'ok', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 1 } }
+            { id: 'title', type: 'ceramic.Visual', fields: { x: 5 } },
+            { id: 'ok', type: 'ceramic.Quad', fields: { x: 1 } }
         ]);
         check('update: the objects are kept', fragment.get('tip') == tip && fragment.get('count') == count && fragment.get('title') == title);
         check('update: their fields follow', tip != null && tip.label == 'again' && tip.x == 31 && tip.pointsAt == ok && tip.targets.length == 1 && count.start == 6 && count.tooltip == other);
@@ -325,10 +325,10 @@ class Project extends Entity {
         fragment.removeItem('ok');
         check('references: the item pointed to is removed', tip != null && tip.pointsAt == null && tip.targets.length == 0 && followNow != null && followNow.target == null);
         // It comes back: what pointed to it holds the new object
-        final back:Quad = fragment.putItem({ id: 'ok', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 9 }, components: null });
+        final back:Quad = fragment.putItem({ id: 'ok', type: 'ceramic.Quad', fields: { x: 9 }, components: null });
         check('references: the item comes back', back != null && back != ok && tip.pointsAt == back && tip.targets.length == 1 && tip.targets[0] == back && followNow.target == back);
         // It is replaced by an object of a class the fields do not hold
-        fragment.putItem({ id: 'ok', type: 'ceramic.Visual', schema: QUAD_SCHEMA, fields: { x: 9 }, components: null });
+        fragment.putItem({ id: 'ok', type: 'ceramic.Visual', fields: { x: 9 }, components: null });
         check('references: the item is replaced by another class', fragment.get('ok') != back && tip.pointsAt == fragment.get('ok') && tip.targets.length == 0 && followNow.target == fragment.get('ok'));
         // A new item is told once it is filled
         final late:game.Tooltip = fragment.putItem({ id: 'late', type: 'game.Tooltip', fields: { pointsAt: 'title' }, components: null });
@@ -342,10 +342,6 @@ class Project extends Entity {
 
     }
 
-    static final QUAD_SCHEMA:Dynamic = {
-        x: 'Float', y: 'Float', width: 'Float', height: 'Float', alpha: 'Float', depth: 'Float'
-    };
-
     function fragmentItems():Void {
 
         var fragment = new Fragment();
@@ -354,8 +350,8 @@ class Project extends Entity {
 
         fragment = new Fragment(App.app.assets);
         fragment.fragmentData = data('items', [
-            { id: 'a', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 10, width: 40, height: 20, alpha: 0.5 } },
-            { id: 'b', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 60 } }
+            { id: 'a', type: 'ceramic.Quad', fields: { x: 10, width: 40, height: 20, alpha: 0.5 } },
+            { id: 'b', type: 'ceramic.Quad', fields: { x: 60 } }
         ]);
 
         final a:Quad = fragment.get('a', Quad);
@@ -365,8 +361,8 @@ class Project extends Entity {
 
         // Same class: the instance is kept, the item is replaced
         fragment.fragmentData = data('items', [
-            { id: 'a', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 12, width: 40, height: 20 } },
-            { id: 'b', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 60 } }
+            { id: 'a', type: 'ceramic.Quad', fields: { x: 12, width: 40, height: 20 } },
+            { id: 'b', type: 'ceramic.Quad', fields: { x: 60 } }
         ]);
         check('items: instance kept', fragment.get('a') == a && a.x == 12);
         check('items: item replaced', fragment.getItem('a') != null && fragment.getItem('a').fields.x == 12);
@@ -375,8 +371,8 @@ class Project extends Entity {
 
         // Another class: a new instance, still listed and displayed
         fragment.fragmentData = data('items', [
-            { id: 'a', type: 'ceramic.Visual', schema: QUAD_SCHEMA, fields: { x: 14 } },
-            { id: 'b', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 60 } }
+            { id: 'a', type: 'ceramic.Visual', fields: { x: 14 } },
+            { id: 'b', type: 'ceramic.Quad', fields: { x: 60 } }
         ]);
         final a2 = fragment.get('a', Visual);
         check('items: class changed', a2 != null && (a2:Entity) != (a:Entity) && !Std.isOfType(a2, Quad) && a2.x == 14);
@@ -387,7 +383,7 @@ class Project extends Entity {
 
         // An item that is not in the data anymore goes away
         fragment.fragmentData = data('items', [
-            { id: 'b', type: 'ceramic.Quad', schema: QUAD_SCHEMA, fields: { x: 60 } }
+            { id: 'b', type: 'ceramic.Quad', fields: { x: 60 } }
         ]);
         check('items: a removed', fragment.get('a') == null && fragment.getItem('a') == null && fragment.items.length == 1);
 
@@ -461,19 +457,6 @@ class Project extends Entity {
 
 /// Schema, tracks and labels
 
-    static final SCHEMA:Dynamic = {
-        'ceramic.Quad': {
-            x: 'Float', y: 'Float', width: 'Float', height: 'Float', alpha: 'Float', rotation: 'Float', visible: 'Bool', color: 'ceramic.Color',
-            blending: 'ceramic.Blending'
-        },
-        'ceramic.Visual': {
-            x: 'Float', y: 'Float', width: 'Float', height: 'Float'
-        },
-        'ceramic.Fragment': {
-            x: 'Float', y: 'Float', fragmentData: 'ceramic.FragmentData'
-        }
-    };
-
     function schemaAndTracks():Void {
 
         final fragment = new Fragment();
@@ -482,7 +465,6 @@ class Project extends Entity {
         var d = data('anim', [
             { id: 'q', type: 'ceramic.Quad', fields: { x: 0, width: 10, height: 10, color: 0xFF0000 } }
         ]);
-        d.schema = SCHEMA;
         d.fps = 60;
         d.tracks = [
             track('q', 'x', [0, 10], [0, 100], ['LINEAR', 'LINEAR']),
@@ -506,7 +488,6 @@ class Project extends Entity {
             { id: 'byNumber', type: 'ceramic.Quad', fields: { width: 10, height: 10, blending: 8 } },
             { id: 'unknown', type: 'ceramic.Quad', fields: { width: 10, height: 10, blending: 'NOPE' } }
         ]);
-        b.schema = SCHEMA;
         blended.fragmentData = b;
         check('blending: by name', blended.get('byName', Quad) != null && blended.get('byName', Quad).blending == Blending.ADD);
         check('blending: name in lower case', blended.get('lower', Quad) != null && blended.get('lower', Quad).blending == Blending.SCREEN);
@@ -529,7 +510,6 @@ class Project extends Entity {
         d = data('anim', [
             { id: 'q', type: 'ceramic.Quad', fields: { x: 0, width: 10, height: 10 } }
         ]);
-        d.schema = SCHEMA;
         d.tracks = [
             track('q', 'x', [0, 20], [0, 100], ['LINEAR', 'LINEAR']),
             track('q', 'alpha', [], [], [])
@@ -546,7 +526,6 @@ class Project extends Entity {
         d = data('anim', [
             { id: 'q', type: 'ceramic.Quad', fields: { x: 0, width: 10, height: 10 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         check('tracks: all removed', fragment.timeline.tracks.length == 0 && fragment.tracks.length == 0);
         check('tracks: labels all removed', fragment.timeline.labels.length == 0);
@@ -580,7 +559,6 @@ class Project extends Entity {
             { id: 'box', type: 'ceramic.Quad', fields: { x: 3 } },
             { id: 'alone', type: 'ceramic.Quad', parent: 'missing', fields: { x: 4 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
 
         final box = fragment.get('box', Quad);
@@ -597,7 +575,6 @@ class Project extends Entity {
             { id: 'child', type: 'ceramic.Quad', fields: { x: 2 } },
             { id: 'box', type: 'ceramic.Quad', fields: { x: 3 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         check('parents: child moved to the fragment', child.parent == fragment && fragment.get('child') == child);
         check('parents: grandchild followed', grandchild.parent == child);
@@ -607,7 +584,6 @@ class Project extends Entity {
             { id: 'child', type: 'ceramic.Quad', parent: 'box', fields: { x: 2 } },
             { id: 'box', type: 'ceramic.Quad', fields: { x: 3 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         check('parents: child back in box', child.parent == box);
 
@@ -617,7 +593,6 @@ class Project extends Entity {
             { id: 'child', type: 'ceramic.Quad', parent: 'box', fields: { x: 2 } },
             { id: 'box', type: 'ceramic.Visual', fields: { x: 3 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         final box2 = fragment.get('box', Visual);
         check('parents: parent replaced', box.destroyed && box2 != null && !box2.destroyed);
@@ -628,7 +603,6 @@ class Project extends Entity {
             { id: 'grandchild', type: 'ceramic.Quad', parent: 'child', fields: { x: 1 } },
             { id: 'child', type: 'ceramic.Quad', parent: 'box', fields: { x: 2 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         check('parents: parent removed', box2.destroyed && fragment.get('box') == null);
         check('parents: child survives its parent', !child.destroyed && child.parent == fragment && !grandchild.destroyed);
@@ -638,7 +612,6 @@ class Project extends Entity {
             { id: 'a', type: 'ceramic.Quad', parent: 'b', fields: { x: 1 } },
             { id: 'b', type: 'ceramic.Quad', parent: 'a', fields: { x: 2 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         final a = fragment.get('a', Quad);
         final b = fragment.get('b', Quad);
@@ -651,7 +624,6 @@ class Project extends Entity {
             { id: 'grandchild', type: 'ceramic.Quad', parent: 'child', fields: { x: 1 } },
             { id: 'other', type: 'ceramic.Quad', fields: { x: 1 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         fragment.removeItem('box');
         check('parents: removeItem takes the children', fragment.items.length == 1 && fragment.entities.length == 1 && fragment.get('other') != null);
@@ -667,7 +639,6 @@ class Project extends Entity {
         var card = data('cached-card', [
             { id: 'back', type: 'ceramic.Quad', fields: { width: 60, height: 80 } }
         ]);
-        card.schema = SCHEMA;
         card.width = 60;
         card.height = 80;
         Fragment.cacheData(card);
@@ -678,7 +649,6 @@ class Project extends Entity {
             { id: 'inline', type: 'ceramic.Fragment', fields: { x: 70, fragmentData: card } },
             { id: 'unknown', type: 'ceramic.Fragment', fields: { fragmentData: 'nope' } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
 
         final byId = fragment.get('byId', Fragment);
@@ -692,7 +662,6 @@ class Project extends Entity {
         d = data('outer', [
             { id: 'byId', type: 'ceramic.Fragment', fields: { x: 5 } }
         ]);
-        d.schema = SCHEMA;
         fragment.fragmentData = d;
         check('nested: emptied', fragment.get('byId') == byId && byId.fragmentData == null && byId.entities.length == 0);
         fragment.destroy();
@@ -701,11 +670,9 @@ class Project extends Entity {
         var first = data('first', [
             { id: 'second', type: 'ceramic.Fragment', fields: { fragmentData: 'second' } }
         ]);
-        first.schema = SCHEMA;
         var second = data('second', [
             { id: 'first', type: 'ceramic.Fragment', fields: { fragmentData: 'first' } }
         ]);
-        second.schema = SCHEMA;
         Fragment.cacheData(first);
         Fragment.cacheData(second);
         final looping = new Fragment();
@@ -724,11 +691,9 @@ class Project extends Entity {
             { id: 'button', type: 'ceramic.Quad', fields: { x: 10, width: 80, height: 30 } },
             { id: 'card', type: 'ceramic.Fragment', fields: { fragmentData: 'card' } }
         ]);
-        menu.schema = SCHEMA;
         var card = data('card', [
             { id: 'back', type: 'ceramic.Quad', fields: { width: 60 } }
         ]);
-        card.schema = SCHEMA;
 
         // A fragment with the same id in the cache: the asset comes first
         var cachedCard = data('card', []);
@@ -754,11 +719,9 @@ class Project extends Entity {
             { id: 'title', type: 'ceramic.Quad', fields: { x: 0 } },
             { id: 'card', type: 'ceramic.Fragment', fields: { fragmentData: 'card' } }
         ]);
-        menu2.schema = SCHEMA;
         var card2 = data('card', [
             { id: 'back', type: 'ceramic.Quad', fields: { width: 90 } }
         ]);
-        card2.schema = SCHEMA;
         asset.fragments = cast { menu: menu2, card: card2 };
 
         check('asset: reloaded', fragment.fragmentData == menu2 && fragment.get('title') != null);

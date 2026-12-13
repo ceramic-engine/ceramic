@@ -1096,25 +1096,11 @@ class Fragment extends Layer {
 
     private function typeOfItemField(item:FragmentItem, field:String):String {
 
-        return if (item.schema != null) {
-            // Use type provided by the item
-            Reflect.field(item.schema, field);
-        }
-        else {
-            typeOfClassField(item.type, field);
-        }
+        return typeOfClassField(item.type, field);
 
     }
 
     private function typeOfClassField(entityType:String, field:String):String {
-
-        // Use type provided by fragment data
-        if (fragmentData != null && fragmentData.schema != null) {
-            var classSchema:Dynamic = Reflect.field(fragmentData.schema, entityType);
-            if (classSchema != null) {
-                return Reflect.field(classSchema, field);
-            }
-        }
 
         // A type of the schema knows the type of its fields: a visual of Ceramic, or a class of the project
         #if plugin_schema
@@ -1125,8 +1111,7 @@ class Fragment extends Layer {
         }
         #end
 
-        // Try to resolve type from reflection if we
-        // don't have the info from the fragment data
+        // A class that is no type of the schema: from reflection, when the app has it
         #if ceramic_entity_field_info
         return FieldInfo.typeOf(entityType, field);
         #else

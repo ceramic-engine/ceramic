@@ -412,9 +412,9 @@ class Project extends Entity {
         assets.levelsAsset('things').destroy();
         check('asset: its objects are destroyed with it', one != null && one.destroyed);
 
-        // A class of a plugin that is a type of the schema is registered by that plugin, not by a list the schema plugin holds
+        // A class of a plugin marked @schema is a type of the schema like any other: nothing lists it
         final tilemap = ceramic.Schema.type('ceramic.Tilemap');
-        check('schema: a plugin registers its own class', tilemap != null && tilemap.typeClass == ceramic.Tilemap && tilemap.field('tileScale') != null
+        check('schema: a class of a plugin is a type of the schema', tilemap != null && tilemap.typeClass == ceramic.Tilemap && tilemap.field('tileScale') != null
             && tilemap.field('x') != null && tilemap.field('x').owner == 'ceramic.Visual');
 
     }

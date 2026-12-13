@@ -87,7 +87,6 @@ class Project extends Entity {
             items: [{
                 id: 'QUAD',
                 type: 'ceramic.Quad',
-                schema: { width: 'Float', height: 'Float' },
                 fields: { width: 10, height: 20 },
                 components: {
                     hover: {
