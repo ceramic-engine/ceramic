@@ -267,6 +267,11 @@ class Project extends Entity {
             // An id no entity has: a list leaves it out, a field keeps what the class gives it
             final lost:game.Bob = cast marker.component('lost');
             check('spawn: a component that points to an entity that is gone gets nothing', lost != null && lost.height == 2.0 && lost.keeper == null);
+            // A definition has the id its file gives it, and is found by its name or by that id
+            final someLayer = first.layerInstances[0].def;
+            check('defs: a layer definition has its id and is found by it', someLayer.id != null && StringTools.startsWith(someLayer.id, 'def-') && levels.findLayerDef(someLayer.id) == someLayer && levels.findLayerDef(someLayer.name) == someLayer && levels.findLayerDef('nope') == null);
+            final someTileset = levels.defs.tilesets.length > 0 ? levels.defs.tilesets[0] : null;
+            check('defs: a tileset too', someTileset == null || (someTileset.id != null && levels.findTilesetDef(someTileset.id) == someTileset && levels.findTilesetDef(someTileset.name) == someTileset));
             check('levels: an entity is found by its id in the whole file', levels.entity(KEEPER) == entityOf(second, KEEPER) && levels.entity('nope') == null);
             check('spawn: it is attached once the fields of the object are there', bob != null && bob.speedWhenAttached == 2.0);
             check('spawn: and before spawn() is called', marker.componentAtSpawn);

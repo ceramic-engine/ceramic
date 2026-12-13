@@ -227,8 +227,8 @@ class LevelLayer {
             }
 
             if (levelsData != null) {
-                def = levelsData.findLayerDef(reading.layerUids.get(node.get('layer')));
-                tileset = tilesetNode != null ? levelsData.findTilesetDef(reading.tilesetUid(tilesetId)) : null;
+                def = levelsData._findLayerDefWithUid(reading.layerUids.get(node.get('layer')));
+                tileset = tilesetNode != null ? levelsData._findTilesetDefWithUid(reading.tilesetUid(tilesetId)) : null;
             }
             if (def == null)
                 log.warning('Missing definition for layer instance with name: ${defNode.get('name')}');

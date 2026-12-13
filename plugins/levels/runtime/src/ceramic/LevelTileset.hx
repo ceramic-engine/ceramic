@@ -82,7 +82,8 @@ class LevelTileset {
     /**
      * Optional Enum definition UID used for this tileset meta-data
      */
-    public var tagsSourceEnumUid:Int;
+    @:allow(ceramic)
+    var tagsSourceEnumUid:Int;
 
     /**
      * The size of a tile in this tileset
@@ -90,9 +91,16 @@ class LevelTileset {
     public var tileGridSize:Int;
 
     /**
+     * The identifier of the definition in its file (`"def-0001"`): what
+     * the levels and the other definitions designate it by.
+     */
+    public var id:String = null;
+
+    /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * Array of colors (with alpha) for this tileset tiles.
@@ -144,6 +152,7 @@ class LevelTileset {
             tags = [];
             tagsSourceEnumUid = reading.uidOf('enum', reading.enumUids, node.get('tagsEnum'));
             tileGridSize = Std.int(node.get('tileSize'));
+            id = node.get('id');
             uid = reading.tilesetUid(node.get('id'));
         }
 

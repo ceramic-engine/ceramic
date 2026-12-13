@@ -369,7 +369,7 @@ class LevelsReading {
     function tilesetOf(id:Dynamic):LevelTileset {
 
         if (id == null) return null;
-        return levels.findTilesetDef(tilesetUid(id));
+        return levels._findTilesetDefWithUid(tilesetUid(id));
 
     }
 
@@ -800,7 +800,7 @@ class LevelsReading {
             case 'Tile':
                 final rect = new LevelTilesetRectangle();
                 final uid:Dynamic = Reflect.field(plain, 'tilesetUid');
-                rect.tileset = levels.findTilesetDef(uid != null ? Std.int(uid) : 0);
+                rect.tileset = levels._findTilesetDefWithUid(uid != null ? Std.int(uid) : 0);
                 rect.x = Reflect.field(plain, 'x');
                 rect.y = Reflect.field(plain, 'y');
                 rect.w = Reflect.field(plain, 'w');

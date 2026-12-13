@@ -127,7 +127,8 @@ class LevelAutoLayerRule {
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * X cell coord modulo

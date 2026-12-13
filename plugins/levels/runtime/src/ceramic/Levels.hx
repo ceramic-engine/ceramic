@@ -307,11 +307,8 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findLayerDef(name:String):LevelLayerDef {
-        return _findLayerDefWithName(name);
-    }
-
-    private function _findLayerDefWithName(name:String):LevelLayerDef {
+    /** The definition of a layer, by its name or else by its id. Null when there is none. */
+    public function findLayerDef(name:String):LevelLayerDef {
 
         var layers = defs.layers;
         for (i in 0...layers.length) {
@@ -321,15 +318,20 @@ class Levels extends Entity {
             }
         }
 
+        for (i in 0...layers.length) {
+            var layer = layers[i];
+            if (layer.id == name) {
+                return layer;
+            }
+        }
+
         return null;
 
     }
 
-    public extern inline overload function findLayerDef(uid:Int):LevelLayerDef {
-        return _findLayerDefWithUid(uid);
-    }
-
-    private function _findLayerDefWithUid(uid:Int):LevelLayerDef {
+    /** By its internal number: for the plugin itself. */
+    @:allow(ceramic)
+    function _findLayerDefWithUid(uid:Int):LevelLayerDef {
 
         var layers = defs.layers;
         for (i in 0...layers.length) {
@@ -343,11 +345,8 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findTilesetDef(name:String):LevelTileset {
-        return _findTilesetDefWithName(name);
-    }
-
-    private function _findTilesetDefWithName(name:String):LevelTileset {
+    /** A tileset, by its name or else by its id. Null when there is none. */
+    public function findTilesetDef(name:String):LevelTileset {
 
         var tilesets = defs.tilesets;
         for (i in 0...tilesets.length) {
@@ -357,15 +356,20 @@ class Levels extends Entity {
             }
         }
 
+        for (i in 0...tilesets.length) {
+            var tileset = tilesets[i];
+            if (tileset.id == name) {
+                return tileset;
+            }
+        }
+
         return null;
 
     }
 
-    public extern inline overload function findTilesetDef(uid:Int):LevelTileset {
-        return _findTilesetDefWithUid(uid);
-    }
-
-    private function _findTilesetDefWithUid(uid:Int):LevelTileset {
+    /** By its internal number: for the plugin itself. */
+    @:allow(ceramic)
+    function _findTilesetDefWithUid(uid:Int):LevelTileset {
 
         var tilesets = defs.tilesets;
         for (i in 0...tilesets.length) {
@@ -379,11 +383,8 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findEntityDef(name:String):LevelEntityDef {
-        return _findEntityDefWithName(name);
-    }
-
-    private function _findEntityDefWithName(name:String):LevelEntityDef {
+    /** The type of an entity, by its name (the path of its class). Null when there is none. */
+    public function findEntityDef(name:String):LevelEntityDef {
 
         var entitys = defs.entities;
         for (i in 0...entitys.length) {
@@ -397,11 +398,9 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findEntityDef(uid:Int):LevelEntityDef {
-        return _findEntityDefWithUid(uid);
-    }
-
-    private function _findEntityDefWithUid(uid:Int):LevelEntityDef {
+    /** By its internal number: for the plugin itself. */
+    @:allow(ceramic)
+    function _findEntityDefWithUid(uid:Int):LevelEntityDef {
 
         var entitys = defs.entities;
         for (i in 0...entitys.length) {

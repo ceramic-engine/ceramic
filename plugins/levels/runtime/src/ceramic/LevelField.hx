@@ -17,7 +17,8 @@ class LevelField {
     /**
      * Reference of the field definition uid
      */
-    public var defUid:Int = -1;
+    @:allow(ceramic)
+    var defUid:Int = -1;
 
     /**
      * The related field definition

@@ -128,7 +128,7 @@ class LevelEntity {
             height = Std.int(node.exists('height') ? node.get('height') : editor.get('height'));
 
             if (levelsData != null) {
-                def = levelsData.findEntityDef(reading.entityUids.get(typeName));
+                def = levelsData._findEntityDefWithUid(reading.entityUids.get(typeName));
             }
             if (def == null)
                 log.warning('Missing definition for entity instance with name: $typeName / levelsData null? ${levelsData == null}');

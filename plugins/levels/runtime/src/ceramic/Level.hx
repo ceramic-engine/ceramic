@@ -90,7 +90,8 @@ class Level {
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * Index that represents the "depth" of the level in the world. Default is 0, greater means "above", lower means "below".

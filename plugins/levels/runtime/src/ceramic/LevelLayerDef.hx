@@ -30,7 +30,8 @@ class LevelLayerDef {
     /**
      * Only auto-layers
      */
-    public var autoSourceLayerDefUid:Int;
+    @:allow(ceramic)
+    var autoSourceLayerDefUid:Int;
 
     /**
      * Opacity of the layer (0 to 1.0)
@@ -84,12 +85,20 @@ class LevelLayerDef {
      * WARNING: some layer instances might use a different tileset. So most of the time, you should probably use the `tilesetDefUid` value found in layer instances.
      * Note: since version 1.0.0, the old `autoTilesetDefUid` was removed and merged into this value.
      */
-    public var tilesetDefUid:Int;
+    @:allow(ceramic)
+    var tilesetDefUid:Int;
+
+    /**
+     * The identifier of the definition in its file (`"def-0001"`): what
+     * the levels and the other definitions designate it by.
+     */
+    public var id:String = null;
 
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * Contains all the auto-layer rule definitions.
@@ -112,12 +121,14 @@ class LevelLayerDef {
      * Uid of the level custom field (an enum) used as biome to filter rule groups, or -1 if none
      * (added in LDtk 1.5.0)
      */
-    public var biomeFieldUid:Int = -1;
+    @:allow(ceramic)
+    var biomeFieldUid:Int = -1;
 
     /**
      * Uid of a Tiles layer: auto tiles are not rendered where that layer has a tile, or -1 if none
      */
-    public var autoTilesKilledByOtherLayerUid:Int = -1;
+    @:allow(ceramic)
+    var autoTilesKilledByOtherLayerUid:Int = -1;
 
     /**
      * This layer definition as used by the LDtk rule engine (`ldtk.rules`).
@@ -143,6 +154,7 @@ class LevelLayerDef {
             pxOffsetX = reading.int(node, 'offsetX', 0);
             pxOffsetY = reading.int(node, 'offsetY', 0);
             tilesetDefUid = reading.tilesetUid(node.get('tileset'));
+            id = node.get('id');
             uid = reading.layerUids.get(node.get('id'));
             autoRuleGroups = [for (group in LevelsFormat.items(node.get('ruleGroups'))) new LevelAutoLayerRuleGroup(group, reading)];
             tilePivotX = reading.float(node, 'tilePivotX', 0);

@@ -26,7 +26,8 @@ class LevelIntGridValue {
     /**
      * Parent group name (0 if none)
      */
-    public var groupUid:Int = 0;
+    @:allow(ceramic)
+    var groupUid:Int = 0;
 
     public function new(?node:LevelsJsonObject) {
 

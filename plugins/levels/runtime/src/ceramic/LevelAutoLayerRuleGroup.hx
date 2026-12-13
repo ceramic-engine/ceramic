@@ -16,7 +16,14 @@ class LevelAutoLayerRuleGroup {
 
     public var rules:Array<LevelAutoLayerRule>;
 
-    public var uid:Int;
+    /**
+     * The identifier of the definition in its file (`"def-0001"`): what
+     * the levels and the other definitions designate it by.
+     */
+    public var id:String = null;
+
+    @:allow(ceramic)
+    var uid:Int;
 
     public var usesWizard:Bool;
 
@@ -42,6 +49,7 @@ class LevelAutoLayerRuleGroup {
             isOptional = reading.bool(node, 'optional', false);
             name = node.get('name');
             rules = [for (rule in LevelsFormat.items(node.get('rules'))) new LevelAutoLayerRule(rule, reading)];
+            id = node.get('id');
             uid = reading.groupUids.get(node.get('id'));
             usesWizard = false;
             requiredBiomeValues = [for (value in reading.list(node.get('requiredBiomeValues'))) Std.string(value)];

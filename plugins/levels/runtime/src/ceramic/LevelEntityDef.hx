@@ -81,7 +81,8 @@ class LevelEntityDef {
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * An array of strings that classifies this entity

@@ -21,7 +21,8 @@ class LevelEnumDef {
     /**
      * Tileset UID if provided
      */
-    public var iconTilesetUid:Int;
+    @:allow(ceramic)
+    var iconTilesetUid:Int;
 
     /**
      * User defined unique name
@@ -36,7 +37,8 @@ class LevelEnumDef {
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * All possible enum values, with their optional Tile infos.

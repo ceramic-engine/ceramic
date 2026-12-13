@@ -25,7 +25,8 @@ class LevelFieldDef {
     /**
      * Unique Int name
      */
-    public var uid:Int;
+    @:allow(ceramic)
+    var uid:Int;
 
     /**
      * `true` if the value is an array of multiple values
