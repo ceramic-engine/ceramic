@@ -59,6 +59,7 @@ class Project extends Entity {
             nestedFragments();
             assetReload();
             schemaItems();
+        idsAndNames();
             engineTypes();
         }
         catch (e:Dynamic) {
@@ -339,6 +340,52 @@ class Project extends Entity {
 
         fragment.destroy();
         check('schema items: destroyed with the fragment', tip != null && tip.destroyed && late.destroyed);
+
+    }
+
+    /**
+     * An item has an id, which the file designates it by, and can have a
+     * name, which code finds it by.
+     */
+    function idsAndNames():Void {
+
+        final TITLE = '7c000000-0000-11ee-0000-000000000001';
+        final TIP = '7c000000-0000-11ee-0000-000000000002';
+        final items:Array<Dynamic> = [
+            { id: TITLE, name: 'title', type: 'ceramic.Quad', fields: { x: 4 }, components: null },
+            // (a reference is written with an id; one written by hand with a name is accepted)
+            { id: TIP, name: 'tip', type: 'game.Tooltip', fields: { pointsAt: TITLE, targets: ['title'] }, components: null },
+            { id: 'plain', type: 'ceramic.Quad', fields: {}, components: null }
+        ];
+        final fragment = new Fragment();
+        fragment.fragmentData = data('named', items);
+        final title:Quad = fragment.get('title');
+        final tip:game.Tooltip = fragment.get('tip', game.Tooltip);
+        check('names: an item is found by its name', title != null && title.x == 4 && tip != null);
+        check('names: and by its id', fragment.get(TITLE) == title && fragment.get(TIP, game.Tooltip) == tip);
+        check('names: an item without a name is found by its id', fragment.get('plain') != null && fragment.get('nope') == null);
+        check('names: the item itself, by id or by name', fragment.getItem(TITLE) != null && fragment.getItemByName('title') == fragment.getItem(TITLE) && fragment.getItem('title') == null);
+        check('names: a reference by id, and one by name', tip != null && tip.pointsAt == title && tip.targets.length == 1 && tip.targets[0] == title);
+        check('names: the object keeps the id of its item', title != null && title.id == TITLE);
+        check('names: fields marked @spawnId and @spawnName', tip != null && tip.cameFrom == TIP && tip.named == 'tip');
+        #if plugin_schema
+        check('ids: the object of an item is found from anywhere', ceramic.Schema.spawned(TITLE) == title && ceramic.Schema.spawnedAll(TITLE).length == 1);
+        // The same fragment displayed twice: each has its own objects, from the same items
+        final twin = new Fragment();
+        twin.fragmentData = data('named', items);
+        final twinTitle:Quad = twin.get('title');
+        check('ids: displayed twice, the last one created is given', twinTitle != null && twinTitle != title && ceramic.Schema.spawned(TITLE) == twinTitle);
+        final all = ceramic.Schema.spawnedAll(TITLE);
+        check('ids: and all of them on demand', all.length == 2 && all[0] == title && all[1] == twinTitle);
+        twin.destroy();
+        check('ids: one of them goes away', ceramic.Schema.spawned(TITLE) == title && ceramic.Schema.spawnedAll(TITLE).length == 1);
+        fragment.removeItem(TIP);
+        check('ids: an item removed is not found anymore', ceramic.Schema.spawned(TIP) == null && ceramic.Schema.spawned(TITLE) == title);
+        fragment.destroy();
+        check('ids: nothing is left of a fragment that is destroyed', ceramic.Schema.spawned(TITLE) == null && ceramic.Schema.spawnedAll(TITLE).length == 0 && ceramic.Schema.spawned('plain') == null);
+        #else
+        fragment.destroy();
+        #end
 
     }
 

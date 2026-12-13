@@ -505,9 +505,6 @@ class Fragment extends Layer {
         var existing:Entity = isNew ? null : instance;
 
         #if ceramic_entity_data
-        // Set name
-        if (instance.data.name == null && item.name != null) instance.data.name = item.name;
-
         // Copy item data
         if (item.data != null && instance.data != null) {
             for (key in Reflect.fields(item.data)) {
@@ -659,6 +656,9 @@ class Fragment extends Layer {
             plainObjects.set(item.id, created);
         }
         freshItems.set(item.id, true);
+        #if plugin_schema
+        Schema.registerSpawned(item.id, created);
+        #end
         return true;
 
     }
@@ -690,9 +690,11 @@ class Fragment extends Layer {
         if (_schemaContext == null) {
             var context = new SchemaContext(assets);
             context.reference = function(field:SchemaField, id:String):Dynamic {
+                // (by id, or by the name of an item for a reference written by hand)
                 var found:Dynamic = _get(id);
+                if (found == null) found = _getByName(id);
                 if (found == null) {
-                    log.warning('Fragment item ${field.name}: no item has the id $id');
+                    log.warning('Fragment item ${field.name}: no item has the id or the name $id');
                     return null;
                 }
                 var wanted:Class<Dynamic> = field.target != null ? Type.resolveClass(field.target) : null;
@@ -846,6 +848,7 @@ class Fragment extends Layer {
         for (entry in spawns) {
             var from = new SpawnContext();
             from.id = entry.item.id;
+            from.name = entry.item.name;
             if (Std.isOfType(entry.object, Visual)) {
                 var visual:Visual = entry.object;
                 from.x = visual.x;
@@ -1160,25 +1163,50 @@ class Fragment extends Layer {
     }
 
     /**
-     * Get the object of an item by its ID: an entity, or a plain object
-     * of a type of the schema.
+     * Get the object of an item by its name: an entity, or a plain object
+     * of a type of the schema. The id of the item is accepted too.
      *
-     * @param itemId The ID of the item
+     * ```haxe
+     * var title:Text = fragment.get('title');
+     * ```
+     *
+     * @param name The name of the item (or its id)
      * @return The object created from the item, or null if not found
      */
-    public extern inline overload function get(itemId:String):Dynamic {
-        return _get(itemId);
+    public extern inline overload function get(name:String):Dynamic {
+        return _find(name);
     }
 
     /**
-     * Get the object of an item by its ID, as an object of the given class.
+     * Get the object of an item by its name (or its id), as an object of the given class.
      *
-     * @param itemId The ID of the item
+     * @param name The name of the item (or its id)
      * @param type The expected class
      * @return The object, or null if not found or not of that class
      */
-    public extern inline overload function get<T>(itemId:String, type:Class<T>):T {
-        return _getWithType(itemId, type);
+    public extern inline overload function get<T>(name:String, type:Class<T>):T {
+        return _getWithType(name, type);
+    }
+
+    function _find(key:String):Dynamic {
+
+        var found:Dynamic = _getByName(key);
+        return found != null ? found : _get(key);
+
+    }
+
+    function _getByName(name:String):Dynamic {
+
+        if (items != null && name != null) {
+            for (item in items) {
+                if (item.name == name) {
+                    return _get(item.id);
+                }
+            }
+        }
+
+        return null;
+
     }
 
     function _get(itemId:String):Dynamic {
@@ -1206,8 +1234,8 @@ class Fragment extends Layer {
 
     }
 
-    function _getWithType<T>(itemId:String, type:Class<T>):T {
-        final found:Dynamic = _get(itemId);
+    function _getWithType<T>(key:String, type:Class<T>):T {
+        final found:Dynamic = _find(key);
         if (found != null && Std.isOfType(found, type)) {
             return cast found;
         }
@@ -1218,21 +1246,8 @@ class Fragment extends Layer {
     @:noCompletion @:deprecated
     public function getItemInstanceByName(name:String):Entity {
 
-        for (entity in entities) {
-            #if ceramic_entity_data
-            if (entity.data.name == name) {
-
-                return entity;
-
-            }
-            else #end if (entity.id == name) {
-
-                return entity;
-
-            }
-        }
-
-        return null;
+        var found:Dynamic = _find(name);
+        return found != null && Std.isOfType(found, Entity) ? cast found : null;
 
     }
 
@@ -1330,6 +1345,11 @@ class Fragment extends Layer {
      */
     function destroyItem(itemId:String):Void {
 
+        #if plugin_schema
+        var gone:Dynamic = _get(itemId);
+        if (gone != null) Schema.unregisterSpawned(itemId, gone);
+        #end
+
         for (entity in entities) {
             if (entity.id == itemId) {
 
@@ -1375,6 +1395,11 @@ class Fragment extends Layer {
      * All entities will be destroyed.
      */
     public function removeAllItems():Void {
+
+        #if plugin_schema
+        for (entity in entities) Schema.unregisterSpawned(entity.id, entity);
+        for (itemId => object in plainObjects) Schema.unregisterSpawned(itemId, object);
+        #end
 
         for (entity in [].concat(entities)) {
 

@@ -3,8 +3,8 @@ package ceramic;
 /**
  * Defines an object of a fragment: what to create, and what to give it.
  *
- * An item is written the way an entity of a level is: an `id`, a `type`,
- * the values of its `fields`, the `components` it attaches. Its type is
+ * An item is written the way an entity of a level is: an `id`, a `name`,
+ * a `type`, the values of its `fields`, the `components` it attaches. Its type is
  * the path of a class: a visual of Ceramic, or a class of the project (a
  * type of the schema, see `Schema`), visual or not.
  *
@@ -27,10 +27,23 @@ typedef FragmentItem = {
     var type:String;
 
     /**
-     * Unique identifier for this entity instance within the fragment.
-     * Used to reference the entity in timeline tracks and from code.
+     * The identifier of the item, unique in its fragment. It is what
+     * the rest of the file designates the item by: the `parent` of
+     * another item, a timeline track, a field that holds this object.
+     *
+     * The editor writes an identifier that is unique in the whole
+     * project and never changes, so that renaming the item breaks
+     * nothing (see `Schema.spawned()`). A fragment written by hand or
+     * built in code can use any text.
      */
     var id:String;
+
+    /**
+     * The name given to the item, unique in its fragment: the one it is
+     * found by from code, with `fragment.get('title')`. Optional: an item
+     * without a name is found by its id.
+     */
+    @:optional var name:String;
 
     /**
      * Optional id of another item of the same fragment. When both items
@@ -49,17 +62,11 @@ typedef FragmentItem = {
     var components:Dynamic<Dynamic>;
 
     /**
-     * Optional human-readable name for this entity.
-     * Can be used for debugging or as an alternative way to find entities.
-     */
-    @:optional var name:String;
-
-    /**
      * The values to give the fields of the object once it is created, by
      * name. `width` and `height` are always given last.
      *
      * A field that holds another object of the fragment is written as the
-     * id of its item (a list of them, as a list of ids): every item is
+     * id of its item, or its name (a list of them, as a list of ids): every item is
      * created before any is filled, so two items can point to each other.
      * It works for a field marked `@field` of a class of the project, and
      * for the fields of its components.

@@ -22,6 +22,8 @@ class Tooltip extends Quad implements Spawn {
 
     @spawnId public var cameFrom:String = null;
 
+    @spawnName public var named:String = null;
+
     @spawnFragment public var fragment:Fragment = null;
 
     @spawnX public var placedX:Float = -1;
