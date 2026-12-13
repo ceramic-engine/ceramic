@@ -1,17 +1,17 @@
 {
   "version": 1,
   "enums": {
-    "Channel": { "doc": "The colour of a power line.", "values": ["White", "Red", "Blue"] },
-    "Rarity": ["common", "rare"]
+    "schema.Channel": { "doc": "The colour of a power line.", "values": ["White", "Red", "Blue"] },
+    "schema.Rarity": ["common", "rare"]
   },
   "types": {
-    "Generator": {
+    "schema.Generator": {
       "doc": "Powers the doors that point to it.",
       "editor": { "width": 16, "height": 16 },
       "fields": {
-        "channel": { "type": "Enum", "enum": "Channel", "default": "Red" },
-        "fallback": { "type": "Enum", "enum": "Channel" },
-        "maybe": { "type": "Enum", "enum": "Channel", "optional": true },
+        "channel": { "type": "Enum", "enum": "schema.Channel", "default": "Red" },
+        "fallback": { "type": "Enum", "enum": "schema.Channel" },
+        "maybe": { "type": "Enum", "enum": "schema.Channel", "optional": true },
         "delay": { "type": "Float", "default": 0.4, "min": 0, "max": 5, "doc": "Seconds before the power comes." },
         "count": { "type": "Int", "default": 3 },
         "enabled": { "type": "Bool", "default": true },
@@ -23,10 +23,10 @@
         "limit": { "type": "Int", "optional": true }
       }
     },
-    "Door": {
+    "schema.Door": {
       "fields": {
-        "generators": { "type": "Array", "of": { "type": "Ref", "to": "Generator" } },
-        "screen": { "type": "Ref", "to": "Generator" },
+        "generators": { "type": "Array", "of": { "type": "Ref", "to": "schema.Generator" } },
+        "screen": { "type": "Ref", "to": "schema.Generator" },
         "key": { "type": "Row", "collection": "items" },
         "spot": { "type": "Point" },
         "sign": { "type": "Tile", "tileset": "Tiles" },
@@ -34,34 +34,33 @@
         "anything": { "type": "Ref" }
       }
     },
-    "Lantern": {
+    "schema.Lantern": {
       "doc": "A type of a schema file that points to classes written by hand.",
       "fields": {
-        "lamp": { "type": "Ref", "to": "Lamp" },
-        "lamps": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } },
-        "mood": { "type": "Enum", "enum": "Mood", "default": "Angry" },
-        "first": { "type": "Enum", "enum": "Mood" },
-        "maybe": { "type": "Enum", "enum": "Mood", "optional": true },
-        "moods": { "type": "Array", "of": { "type": "Enum", "enum": "Mood" }, "default": ["Calm", "Angry"] }
+        "lamp": { "type": "Ref", "to": "game.LampState" },
+        "lamps": { "type": "Array", "of": { "type": "Ref", "to": "game.LampState" } },
+        "mood": { "type": "Enum", "enum": "game.Mood", "default": "Angry" },
+        "first": { "type": "Enum", "enum": "game.Mood" },
+        "maybe": { "type": "Enum", "enum": "game.Mood", "optional": true },
+        "moods": { "type": "Array", "of": { "type": "Enum", "enum": "game.Mood" }, "default": ["Calm", "Angry"] }
       }
     },
-    "DoorState": {
+    "game.model.DoorState": {
       "model": true,
-      "as": "game.model.DoorState",
       "fields": {
         "opened": { "type": "Bool" },
         "progress": { "type": "Float", "track": "observe" },
         "cache": { "type": "Int", "track": "none" }
       }
     },
-    "Item": {
+    "schema.Item": {
       "row": true,
       "fields": {
         "id": { "type": "String" },
         "name": { "type": "String" },
         "price": { "type": "Int" },
         "weight": { "type": "Float", "default": 1.5 },
-        "rarity": { "type": "Enum", "enum": "Rarity" },
+        "rarity": { "type": "Enum", "enum": "schema.Rarity" },
         "stackable": { "type": "Bool" },
         "sizes": { "type": "Array", "of": "Int" }
       }

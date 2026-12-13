@@ -95,7 +95,7 @@ class Project extends Entity {
                         props: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
                     },
                     plain: 'Hover',
-                    glow: { type: 'Glow', props: { strength: 2.5, tint: '#00FF00' } },
+                    glow: { type: 'game.GlowEffect', props: { strength: 2.5, tint: '#00FF00' } },
                     broken: { type: 'does.not.Exist' }
                 }
             }]
@@ -249,8 +249,8 @@ class Project extends Entity {
     function filling():Void {
 
         // An object of a type, from what a file writes for its fields
-        final first:Generator = Schema.create('Generator');
-        final second:Generator = Schema.create('Generator', { count: 9 });
+        final first:Generator = Schema.create('schema.Generator');
+        final second:Generator = Schema.create('schema.Generator', { count: 9 });
         check('fill: created with the defaults of the class', first != null && first.count == 3 && second.count == 3);
         final objects:Map<String,Dynamic> = ['g1' => first, 'g2' => second];
         final context = new ceramic.SchemaContext();
@@ -259,9 +259,9 @@ class Project extends Entity {
             asked.push(field.name + ':' + id);
             return objects.get(id);
         };
-        final door:Door = Schema.create('Door');
+        final door:Door = Schema.create('schema.Door');
         var done = false;
-        Schema.fill(door, 'Door', {
+        Schema.fill(door, 'schema.Door', {
             generators: ['g2', 'nope', 'g1'],
             screen: 'g1',
             key: 'COIN',
@@ -278,7 +278,7 @@ class Project extends Entity {
         check('fill: a point', door.spot != null && door.spot.x == 12 && door.spot.y == 34);
         check('fill: a tile, with the tileset of its field', door.sign != null && door.sign.tileset == 'Tiles' && door.sign.x == 16 && door.sign.width == 8);
 
-        Schema.fill(first, 'Generator', {
+        Schema.fill(first, 'schema.Generator', {
             channel: 'blue',
             delay: '1,5',
             count: '12',
@@ -296,18 +296,18 @@ class Project extends Entity {
         check('fill: a field the data does not name keeps its value', first.note == null && second.count == 3);
 
         // Fields left as they are
-        Schema.fill(second, 'Generator', { count: 7, delay: 2 }, null, ['count']);
+        Schema.fill(second, 'schema.Generator', { count: 7, delay: 2 }, null, ['count']);
         check('fill: a field to skip', second.count == 3 && second.delay == 2);
 
         // What the data of an object points to
         final found:Array<String> = [];
-        Schema.eachReference('Door', { generators: ['a', 'b'], screen: 'c', key: 'KEY', anything: null }, (field, id) -> found.push(field.name + ':' + id));
+        Schema.eachReference('schema.Door', { generators: ['a', 'b'], screen: 'c', key: 'KEY', anything: null }, (field, id) -> found.push(field.name + ':' + id));
         check('references: every id of the fields that point to objects', found.join(',') == 'generators:a,generators:b,screen:c');
         final ofComponents:Array<String> = [];
-        Schema.eachComponentReference({ glow: 'Glow', other: { type: 'Nope', fields: { x: 'y' } } }, (field, id) -> ofComponents.push(id));
+        Schema.eachComponentReference({ glow: 'game.GlowEffect', other: { type: 'Nope', fields: { x: 'y' } } }, (field, id) -> ofComponents.push(id));
         check('references: components that point to nothing', ofComponents.length == 0);
 
-        check('fill: nothing to fill', { Schema.fill(null, 'Door', {}); Schema.fill(door, 'Nope', {}); Schema.fill(door, 'Door', null); true; });
+        check('fill: nothing to fill', { Schema.fill(null, 'schema.Door', {}); Schema.fill(door, 'Nope', {}); Schema.fill(door, 'schema.Door', null); true; });
 
     }
 
@@ -322,29 +322,28 @@ class Project extends Entity {
 
     function registry():Void {
 
-        check('registry: type class', Schema.typeClass('Generator') == Generator);
-        check('registry: type with a custom class path', Schema.typeClass('DoorState') == DoorState);
+        check('registry: type class', Schema.typeClass('schema.Generator') == Generator);
+        check('registry: type with a custom class path', Schema.typeClass('game.model.DoorState') == DoorState);
         check('registry: unknown type', Schema.typeClass('Nope') == null);
 
         // Hand written classes marked `@schema`
-        check('class: registered under the name of its @schema', Schema.typeClass('Lamp') == game.Lamp.LampState);
-        check('class: its name is found from its class', Schema.typeName('game.LampState') == 'Lamp');
-        check('class: created by name', Std.isOfType(Schema.create('Lamp'), game.Lamp.LampState));
-        check('class: its @field fields in declaration order', [for (field in Schema.type('Lamp').fields) field.name].join(',') == 'power,range,tint,mood,neighbours,source,channel');
-        final lampSource = Schema.type('Lamp').field('source');
-        check('class: a field of a type of a schema file points to it by its name', lampSource != null && lampSource.kind == REF && lampSource.target == 'Generator' && !lampSource.isArray);
-        final lampChannel = Schema.type('Lamp').field('channel');
-        check('class: a field of an enum of a schema file names it', lampChannel != null && lampChannel.kind == ENUM && lampChannel.target == 'Channel');
-        final lampNeighbours = Schema.type('Lamp').field('neighbours');
-        check('class: a list of references is a list of the kind of its items', lampNeighbours != null && lampNeighbours.kind == REF && lampNeighbours.isArray && lampNeighbours.target == 'Lamp');
-        check('class: the kinds of plain fields', Schema.type('Lamp').field('power').kind == FLOAT && Schema.type('Lamp').field('range').kind == INT && Schema.type('Lamp').field('tint').kind == COLOR);
-        check('class: a field that is not marked is not one of the schema', haxeTypeOf('Lamp', 'lit') == null);
-        check('class: type of a Float field', haxeTypeOf('Lamp', 'power') == 'Float');
-        check('class: type of a Color field', haxeTypeOf('Lamp', 'tint') == 'ceramic.Color');
-        check('class: type of an array of references', haxeTypeOf('Lamp', 'neighbours') == 'Array<game.LampState>');
-        check('class: a class of the module that is not marked is not registered', Schema.typeName('game.LampHelper') == null);
-        check('class: an enum abstract marked @schema', Schema.enumValues('Mood') != null && Schema.enumValues('Mood').join(',') == 'Calm,Angry');
-        check('class: its name is found from its type', Schema.enumName('game.Mood') == 'Mood');
+        check('class: registered under the name of its @schema', Schema.typeClass('game.LampState') == game.Lamp.LampState);
+        check('class: named by the path of its class', Schema.type('game.LampState') != null && Schema.type('game.LampState').name == 'game.LampState' && Schema.type('Lamp') == null);
+        check('class: created by name', Std.isOfType(Schema.create('game.LampState'), game.Lamp.LampState));
+        check('class: its @field fields in declaration order', [for (field in Schema.type('game.LampState').fields) field.name].join(',') == 'power,range,tint,mood,neighbours,source,channel');
+        final lampSource = Schema.type('game.LampState').field('source');
+        check('class: a field of a type of a schema file points to it by its name', lampSource != null && lampSource.kind == REF && lampSource.target == 'schema.Generator' && !lampSource.isArray);
+        final lampChannel = Schema.type('game.LampState').field('channel');
+        check('class: a field of an enum of a schema file names it', lampChannel != null && lampChannel.kind == ENUM && lampChannel.target == 'schema.Channel');
+        final lampNeighbours = Schema.type('game.LampState').field('neighbours');
+        check('class: a list of references is a list of the kind of its items', lampNeighbours != null && lampNeighbours.kind == REF && lampNeighbours.isArray && lampNeighbours.target == 'game.LampState');
+        check('class: the kinds of plain fields', Schema.type('game.LampState').field('power').kind == FLOAT && Schema.type('game.LampState').field('range').kind == INT && Schema.type('game.LampState').field('tint').kind == COLOR);
+        check('class: a field that is not marked is not one of the schema', haxeTypeOf('game.LampState', 'lit') == null);
+        check('class: type of a Float field', haxeTypeOf('game.LampState', 'power') == 'Float');
+        check('class: type of a Color field', haxeTypeOf('game.LampState', 'tint') == 'ceramic.Color');
+        check('class: type of an array of references', haxeTypeOf('game.LampState', 'neighbours') == 'Array<game.LampState>');
+        check('class: a class of the module that is not marked is not registered', Schema.type('game.LampHelper') == null);
+        check('class: an enum abstract marked @schema', Schema.enumValues('game.Mood') != null && Schema.enumValues('game.Mood').join(',') == 'Calm,Angry');
         // A type of a schema file whose fields point to classes written by hand: the compiler finds them by the name of their type
         final lantern = new schema.Lantern();
         final lit:game.Lamp.LampState = new game.Lamp.LampState();
@@ -355,46 +354,43 @@ class Project extends Entity {
         check('class in a schema file: an enum without default starts on its first value', lantern.first == game.Lamp.Mood.Calm);
         check('class in a schema file: an optional enum starts empty', lantern.maybe == null);
         check('class in a schema file: a list of values of an enum of a class', lantern.moods.length == 2 && lantern.moods[1] == game.Lamp.Mood.Angry);
-        check('class in a schema file: type of a reference', haxeTypeOf('Lantern', 'lamp') == 'game.LampState');
-        check('class in a schema file: type of a list of references', haxeTypeOf('Lantern', 'lamps') == 'Array<game.LampState>');
-        check('class in a schema file: type of an enum', haxeTypeOf('Lantern', 'mood') == 'game.Mood');
+        check('class in a schema file: type of a reference', haxeTypeOf('schema.Lantern', 'lamp') == 'game.LampState');
+        check('class in a schema file: type of a list of references', haxeTypeOf('schema.Lantern', 'lamps') == 'Array<game.LampState>');
+        check('class in a schema file: type of an enum', haxeTypeOf('schema.Lantern', 'mood') == 'game.Mood');
 
         // The types of a schema file tell their fields the same way
-        check('registry: fields of a generated type', [for (field in Schema.type('Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,target,anything');
-        check('registry: type of a point field', haxeTypeOf('Door', 'spot') == 'ceramic.Point');
-        check('registry: type of a tile field', haxeTypeOf('Door', 'sign') == 'ceramic.SchemaTile');
-        check('registry: type of a field of a generated type', haxeTypeOf('Generator', 'delay') == 'Float');
-        check('registry: type name', Schema.typeName('schema.Door') == 'Door');
-        check('registry: type name of a custom class path', Schema.typeName('game.model.DoorState') == 'DoorState');
+        check('registry: fields of a generated type', [for (field in Schema.type('schema.Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,target,anything');
+        check('registry: type of a point field', haxeTypeOf('schema.Door', 'spot') == 'ceramic.Point');
+        check('registry: type of a tile field', haxeTypeOf('schema.Door', 'sign') == 'ceramic.SchemaTile');
+        check('registry: type of a field of a generated type', haxeTypeOf('schema.Generator', 'delay') == 'Float');
 
         // What a schema file says of a type and of its fields is kept the same way
-        final generator = Schema.type('Generator');
+        final generator = Schema.type('schema.Generator');
         check('registry: what places a type of a schema file in a level', generator.editor != null && generator.editor.width == 16 && generator.editor.height == 16);
-        check('registry: a type that says nothing of it has none', Schema.type('Door').editor == null);
+        check('registry: a type that says nothing of it has none', Schema.type('schema.Door').editor == null);
         final delay = generator.field('delay');
         check('registry: the default and the limits of a field', delay.kind == FLOAT && delay.hasDefault && delay.defaultValue == 0.4 && delay.min == 0 && delay.max == 5);
         check('registry: a field without default', !generator.field('note').hasDefault && generator.field('note').min == null);
         check('registry: the default of an enum, of a color and of a list', generator.field('channel').defaultValue == 'Red' && generator.field('tint').defaultValue == '#ff8800'
             && (generator.field('steps').defaultValue : Array<Dynamic>).length == 3 && generator.field('steps').isArray && generator.field('steps').kind == INT);
         check('registry: an optional field', generator.field('limit').optional && !generator.field('count').optional);
-        final door = Schema.type('Door');
+        final door = Schema.type('schema.Door');
         check('registry: a row of a collection', door.field('key').kind == ROW && door.field('key').target == 'items');
         check('registry: a reference to an object of any type', door.field('anything').kind == REF && door.field('anything').target == null && door.field('target').kind == REF);
-        check('registry: a list of references of a generated type', door.field('generators').kind == REF && door.field('generators').isArray && door.field('generators').target == 'Generator');
+        check('registry: a list of references of a generated type', door.field('generators').kind == REF && door.field('generators').isArray && door.field('generators').target == 'schema.Generator');
         check('registry: a point and a tile', door.field('spot').kind == POINT && door.field('sign').kind == TILE && door.field('sign').tileset == 'Tiles');
         check('registry: a type that is not a component', !door.isComponent);
         check('registry: no type of that name', Schema.type('Nope') == null && Schema.type(null) == null);
 
-        final created:Dynamic = Schema.create('Generator');
+        final created:Dynamic = Schema.create('schema.Generator');
         check('registry: create', Std.isOfType(created, Generator) && (created : Generator).count == 3);
         check('registry: create unknown', Schema.create('Nope') == null);
 
-        final values = Schema.enumValues('Channel');
+        final values = Schema.enumValues('schema.Channel');
         check('registry: enum values', values != null && values.length == 3 && values[1] == 'Red');
-        check('registry: enum name', Schema.enumName('schema.Channel') == 'Channel');
-        check('registry: enum value', Schema.enumValue('Channel', 'Blue') == 'Blue');
-        check('registry: enum value, other case', Schema.enumValue('Channel', 'blue') == 'Blue');
-        check('registry: enum value, unknown', Schema.enumValue('Channel', 'Green') == null);
+        check('registry: enum value', Schema.enumValue('schema.Channel', 'Blue') == 'Blue');
+        check('registry: enum value, other case', Schema.enumValue('schema.Channel', 'blue') == 'Blue');
+        check('registry: enum value, unknown', Schema.enumValue('schema.Channel', 'Green') == null);
 
     }
 
@@ -433,14 +429,14 @@ class Project extends Entity {
         final result = GenerateSchema.generate([{
             path: 'assets/demo.schema',
             content: '{
-                "enums": { "Mode": { "values": ["Off", "On"] } },
+                "enums": { "schema.Mode": { "values": ["Off", "On"] } },
                 "types": {
-                    "Lamp": { "fields": {
+                    "schema.Lamp": { "fields": {
                         "zeta": { "type": "Int" },
-                        "alpha": { "type": "Enum", "enum": "Mode" },
+                        "alpha": { "type": "Enum", "enum": "schema.Mode" },
                         "mid": { "type": "String", "default": "a\\nb" }
                     } },
-                    "Shelf": { "as": "demo.things.Shelf", "fields": { "lamp": { "type": "Ref", "to": "Lamp" } } }
+                    "demo.things.Shelf": { "fields": { "lamp": { "type": "Ref", "to": "schema.Lamp" } } }
                 }
             }'
         }]);
@@ -470,44 +466,44 @@ class Project extends Entity {
             && types.indexOf('ceramic.macros.SchemaMacro.register(["schema.Mode", ') != -1
             && types.indexOf('"demo.things.Shelf"') != -1
             && types.indexOf('registerType(') == -1 && types.indexOf('registerEnum(') == -1);
-        check('generator: a generated class is marked with the name of its type', shelf != null && shelf.indexOf('@:keep\n@schema({ name: "Shelf" })\nclass Shelf') != -1);
-        check('generator: a generated enum is marked too', result.files.get('schema/Mode.hx') != null && result.files.get('schema/Mode.hx').indexOf('@schema({ name: "Mode" })\nenum abstract Mode') != -1);
+        check('generator: a generated class is marked like a class written by hand', shelf != null && shelf.indexOf('@:keep\n@schema\nclass Shelf') != -1);
+        check('generator: a generated enum is marked too', result.files.get('schema/Mode.hx') != null && result.files.get('schema/Mode.hx').indexOf('@schema\nenum abstract Mode') != -1);
         check('generator: a field is marked', shelf != null && shelf.indexOf('    @field\n    public var lamp:Null<schema.Lamp>;') != -1);
-        final marked = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "editor": { "width": 8, "height": 4 }, "fields": { "b": { "type": "Float", "default": 0.5, "min": 0, "max": 1 }, "r": { "type": "Ref" }, "k": { "type": "Row", "collection": "loot" } } }, "Item": { "row": true } } }' }],
-            [{ path: 'assets/loot.collection', content: '{ "type": "Item", "rows": [] }' }]);
+        final marked = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "schema.A": { "editor": { "width": 8, "height": 4 }, "fields": { "b": { "type": "Float", "default": 0.5, "min": 0, "max": 1 }, "r": { "type": "Ref" }, "k": { "type": "Row", "collection": "loot" } } }, "schema.Item": { "row": true } } }' }],
+            [{ path: 'assets/loot.collection', content: '{ "type": "schema.Item", "rows": [] }' }]);
         final markedA = marked.files.get('schema/A.hx');
-        check('generator: what places a type in a level is in its mark', markedA != null && markedA.indexOf('@schema({ name: "A", editor: {"width":8,"height":4} })') != -1);
+        check('generator: what places a type in a level is in its mark', markedA != null && markedA.indexOf('@schema({ editor: {"width":8,"height":4} })') != -1);
         check('generator: the default and the limits of a field are in its mark', markedA != null && markedA.indexOf('@field({"default": 0.5, "min": 0, "max": 1})') != -1);
         check('generator: a reference to an object of any type says it is one', markedA != null && markedA.indexOf('@field({"type": "Ref"})\n    public var r:Null<Any>;') != -1);
         check('generator: a row says its collection', markedA != null && markedA.indexOf('@field({"collection": "loot"})') != -1);
 
         // The modules that hold classes marked @schema are given to the macro after the generated ones
-        final withClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" } } } } }' }], null, ['game.Lamp']);
+        final withClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "schema.A": { "fields": { "b": { "type": "Int" } } } } }' }], null, ['game.Lamp']);
         final listed = withClasses.files.get('schema/SchemaTypes.hx');
         check('generator: modules of the classes', listed != null && listed.indexOf('ceramic.macros.SchemaMacro.register(["schema.A", "game.Lamp"]);') != -1
             && listed.indexOf('@:schemaModules("game.Lamp")') != -1);
         // A field that points to a name no schema file has: a class of the project, when it has some, found by the compiler
-        final pointing = '{ "types": { "A": { "fields": { "b": { "type": "Ref", "to": "Lamp" }, "c": { "type": "Array", "of": { "type": "Ref", "to": "Lamp" } }, "m": { "type": "Enum", "enum": "Mood", "default": "Angry" } } } } }';
+        final pointing = '{ "types": { "schema.A": { "fields": { "b": { "type": "Ref", "to": "game.LampState" }, "c": { "type": "Array", "of": { "type": "Ref", "to": "game.LampState" } }, "m": { "type": "Enum", "enum": "game.Mood", "default": "Angry" } } } } }';
         final toClasses = GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }], null, ['game.Lamp']);
         final classA = toClasses.files.get('schema/A.hx');
         check('generator: a reference to a class is left to the compiler', toClasses.errors.length == 0 && classA != null
-            && classA.indexOf('public var b:Null<ceramic.SchemaType<"Lamp">>;') != -1
-            && classA.indexOf('public var c:Array<ceramic.SchemaType<"Lamp">> = [];') != -1
-            && classA.indexOf('public var m:ceramic.SchemaType<"Mood"> = ceramic.macros.SchemaMacro.enumValue("Mood", "Angry");') != -1
-            && classA.indexOf('c: { type: ceramic.macros.SchemaMacro.typeString("Array<%>", "Lamp") }') != -1);
+            && classA.indexOf('public var b:Null<ceramic.SchemaType<"game.LampState">>;') != -1
+            && classA.indexOf('public var c:Array<ceramic.SchemaType<"game.LampState">> = [];') != -1
+            && classA.indexOf('public var m:ceramic.SchemaType<"game.Mood"> = ceramic.macros.SchemaMacro.enumValue("game.Mood", "Angry");') != -1
+            && classA.indexOf('c: { type: "Array<game.LampState>" }') != -1);
         final typesOfClasses = toClasses.files.get('schema/SchemaTypes.hx');
         check('generator: the modules are told to the compiler', typesOfClasses != null && typesOfClasses.indexOf('@:schemaModules("game.Lamp")\n@:keep\nclass SchemaTypes') != -1);
         // Without a class in the project, or when the names of the classes are known and it is not one, it is an error
         check('generator: a reference to nothing without classes', GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }]).errors.length > 0);
-        final known = GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }], null, ['game.Lamp'], ['Lamp']);
-        check('generator: a reference to a name that is not a class', known.errors.length == 1 && known.errors[0].indexOf('unknown enum ("Mood")') != -1);
+        final known = GenerateSchema.generate([{ path: 'assets/demo.schema', content: pointing }], null, ['game.Lamp'], ['game.LampState']);
+        check('generator: a reference to a name that is not a class', known.errors.length == 1 && known.errors[0].indexOf('unknown enum ("game.Mood")') != -1);
         // A project with classes and no schema file still gets its registry
         final onlyClasses = GenerateSchema.generate([], null, ['game.Lamp']);
         check('generator: classes without a schema file', onlyClasses.errors.length == 0 && onlyClasses.files.exists('schema/SchemaTypes.hx'));
 
         // Same input, same output
-        final again = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
-        final again2 = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
+        final again = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "schema.A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
+        final again2 = GenerateSchema.generate([{ path: 'assets/demo.schema', content: '{ "types": { "schema.A": { "fields": { "b": { "type": "Int" }, "a": { "type": "Int" } } } } }' }]);
         check('generator: stable output', again.files.get('schema/A.hx') == again2.files.get('schema/A.hx'));
 
         // Nothing declared, nothing generated
@@ -534,7 +530,11 @@ class Project extends Entity {
         expectError('errors: same enum value twice', '{ "enums": { "M": ["A", "A"] } }', 'twice');
         expectError('errors: array without items', '{ "types": { "Door": { "fields": { "a": { "type": "Array" } } } } }', 'needs an "of"');
         expectError('errors: model and row', '{ "types": { "Door": { "model": true, "row": true } } }', 'both');
-        expectError('errors: class path', '{ "types": { "Door": { "as": "Game.door" } } }', 'not a valid class path');
+        expectError('errors: class path', '{ "types": { "Game.door": {} } }', 'not a valid name');
+        expectError('errors: a name of its own', '{ "types": { "Door": { "as": "game.Door" } } }', 'named by the path of its class');
+        // A type without package is a class without package
+        final rootType = GenerateSchema.generate([{ path: 'assets/a.schema', content: '{ "types": { "Door": { "fields": { "a": { "type": "Int" } } } } }' }]);
+        check('generator: a class without package', rootType.errors.length == 0 && rootType.files.exists('Door.hx') && rootType.files.get('Door.hx').indexOf('package') == -1);
 
         // The same name in two files
         final result = GenerateSchema.generate([
@@ -546,8 +546,8 @@ class Project extends Entity {
         // A row field resolved through a collection file
         final withRow = GenerateSchema.generate([{
             path: 'assets/a.schema',
-            content: '{ "types": { "Item": { "row": true }, "Chest": { "fields": { "content": { "type": "Row", "collection": "loot" } } } } }'
-        }], [{ path: 'assets/data/loot.collection', content: '{ "type": "Item", "rows": [] }' }]);
+            content: '{ "types": { "schema.Item": { "row": true }, "schema.Chest": { "fields": { "content": { "type": "Row", "collection": "loot" } } } } }'
+        }], [{ path: 'assets/data/loot.collection', content: '{ "type": "schema.Item", "rows": [] }' }]);
         check('generator: row through its collection', withRow.errors.length == 0
             && withRow.files.get('schema/Chest.hx').indexOf('var content:Null<schema.Item>;') != -1);
 

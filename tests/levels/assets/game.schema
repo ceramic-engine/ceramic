@@ -1,6 +1,6 @@
 {
   "types": {
-    "Crate": {
+    "schema.Crate": {
       "doc": "A type of a schema file: the levels file places its entities without describing it.",
       "editor": { "width": 16, "height": 8, "pivotX": 0.5, "pivotY": 0.5 },
       "fields": {

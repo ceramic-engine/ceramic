@@ -9,7 +9,7 @@ package ceramic;
 @:keep
 class SchemaTypeInfo {
 
-    /** The name of the type in data files. */
+    /** The name of the type in data files: the path of its class (`game.Lamp`). */
     public var name(default, null):String;
 
     /** The class an object of the type is. */

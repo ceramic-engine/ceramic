@@ -175,9 +175,9 @@ class CollectionEntry {
                             }
                         }
                         #if plugin_schema
-                        else if (Schema.enumName(type) != null) {
+                        else if (Schema.enumValues(type) != null) {
                             // Enum of the schema: an abstract over its value name
-                            value = Schema.enumValue(Schema.enumName(type), (''+rawValue).trim());
+                            value = Schema.enumValue(type, (''+rawValue).trim());
                         }
                         #end
                         else {

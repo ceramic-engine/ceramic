@@ -55,7 +55,7 @@ class SchemaMacro {
                         var meta = classType.meta.extract('schema');
                         if (meta.length == 0) continue;
                         var path = pathOf(classType.pack, classType.name);
-                        var name = nameOf(meta[0], classType.name);
+                        var name = nameOf(meta[0], path);
                         claim(names, name, path, classType.pos);
                         // The fields are given their values by name: none of them can be removed as unused
                         if (!classType.meta.has(':keep')) classType.meta.add(':keep', [], classType.pos);
@@ -77,7 +77,7 @@ class SchemaMacro {
                         var meta = abstractType.meta.extract('schema');
                         if (meta.length == 0) continue;
                         var path = pathOf(abstractType.pack, abstractType.name);
-                        var name = nameOf(meta[0], abstractType.name);
+                        var name = nameOf(meta[0], path);
                         claim(names, name, path, abstractType.pos);
                         if (!abstractType.meta.has(':enum')) {
                             Context.error('Schema: $path is marked @schema but is not an enum abstract', abstractType.pos);
@@ -90,7 +90,7 @@ class SchemaMacro {
                                 }
                             }
                         }
-                        exprs.push(macro ceramic.Schema.registerEnum($v{name}, $v{path}, $a{values}));
+                        exprs.push(macro ceramic.Schema.registerEnum($v{name}, $a{values}));
 
                     default:
                 }
@@ -98,19 +98,6 @@ class SchemaMacro {
         }
 
         return macro $b{exprs};
-
-    }
-
-    /**
-     * The text of a Haxe type that names a class of the project by the
-     * name of its type: `pattern` with its `%` replaced by the path of the
-     * class (`typeString("Array<%>", "Door")` is `"Array<game.DoorState>"`): the text the app
-     * knows the type by when it runs.
-     */
-    macro public static function typeString(pattern:Expr, name:Expr):Expr {
-
-        var found = classNamed(constant(name), Context.currentPos());
-        return macro $v{constant(pattern).replace('%', found.path)};
 
     }
 
@@ -215,7 +202,7 @@ class SchemaMacro {
                             var classType = ref.get();
                             var meta = classType.meta.extract('schema');
                             if (meta.length == 0) continue;
-                            byName.set(nameOf(meta[0], classType.name), { path: pathOf(classType.pack, classType.name), reached: reachedPath(classType.module, classType.pack, classType.name), type: type, values: [] });
+                            byName.set(pathOf(classType.pack, classType.name), { path: pathOf(classType.pack, classType.name), reached: reachedPath(classType.module, classType.pack, classType.name), type: type, values: [] });
                         case TAbstract(ref, _):
                             var abstractType = ref.get();
                             var meta = abstractType.meta.extract('schema');
@@ -226,7 +213,7 @@ class SchemaMacro {
                                     if (field.meta.has(':enum') && field.meta.has(':impl')) values.push(field.name);
                                 }
                             }
-                            byName.set(nameOf(meta[0], abstractType.name), { path: pathOf(abstractType.pack, abstractType.name), reached: reachedPath(abstractType.module, abstractType.pack, abstractType.name), type: type, values: values });
+                            byName.set(pathOf(abstractType.pack, abstractType.name), { path: pathOf(abstractType.pack, abstractType.name), reached: reachedPath(abstractType.module, abstractType.pack, abstractType.name), type: type, values: values });
                         default:
                     }
                 }
@@ -237,7 +224,7 @@ class SchemaMacro {
         }
         var found = classesByName.get(name);
         if (found == null) {
-            Context.error('Schema: no class of the project is marked @schema under the name "' + name + '" (a field of a schema file points to it)', pos);
+            Context.error('Schema: no class of the project marked @schema has the path "' + name + '" (a field of a schema file points to it)', pos);
         }
         return found;
 
@@ -401,7 +388,7 @@ class SchemaMacro {
                     default:
                         var named = abstractType.meta.extract('schema');
                         if (named.length > 0 && abstractType.meta.has(':enum')) {
-                            { kind: 6, isArray: false, optional: false, target: nameOf(named[0], abstractType.name) };
+                            { kind: 6, isArray: false, optional: false, target: path };
                         }
                         else { kind: 0, isArray: false, optional: false, target: null };
                 }
@@ -419,7 +406,7 @@ class SchemaMacro {
                     default:
                         var named = classType.meta.extract('schema');
                         // A field that holds an object of a type of the schema points to it
-                        if (named.length > 0) { kind: 7, isArray: false, optional: true, target: nameOf(named[0], classType.name) };
+                        if (named.length > 0) { kind: 7, isArray: false, optional: true, target: path };
                         else { kind: 0, isArray: false, optional: false, target: null };
                 }
             case TType(ref, params):
@@ -457,24 +444,25 @@ class SchemaMacro {
 
     }
 
-    static function nameOf(meta:MetadataEntry, fallback:String):String {
+    /**
+     * The name of a type in data files: the path of its class
+     * (`game.model.DoorState`). A `@schema` cannot give another one.
+     */
+    static function nameOf(meta:MetadataEntry, path:String):String {
 
         if (meta.params != null && meta.params.length > 0) {
             switch meta.params[0].expr {
                 case EObjectDecl(fields):
                     for (field in fields) {
                         if (field.field == 'name') {
-                            switch field.expr.expr {
-                                case EConst(CString(text, _)): return text;
-                                default: Context.error('Schema: the name of a type must be a constant string', field.expr.pos);
-                            }
+                            Context.error('Schema: a type is named by the path of its class ($path): remove the name of its @schema', field.expr.pos);
                         }
                     }
                 default:
-                    Context.error('Schema: the parameter of @schema must be an object, as in @schema({ name: \'Door\' })', meta.params[0].pos);
+                    Context.error('Schema: the parameter of @schema must be an object, as in @schema({ editor: { width: 16, height: 16 } })', meta.params[0].pos);
             }
         }
-        return fallback;
+        return path;
 
     }
 

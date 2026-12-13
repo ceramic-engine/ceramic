@@ -11,11 +11,7 @@ class Schema {
 
     static var types:Map<String,SchemaTypeInfo> = new Map();
 
-    static var typeNamesByClassPath:Map<String,String> = new Map();
-
     static var enumValuesByName:Map<String,Array<String>> = new Map();
-
-    static var enumNamesByClassPath:Map<String,String> = new Map();
 
     static var noArguments:Array<String> = [];
 
@@ -28,7 +24,6 @@ class Schema {
     public static function registerType(info:SchemaTypeInfo):Void {
 
         types.set(info.name, info);
-        typeNamesByClassPath.set(Type.getClassName(info.typeClass), info.name);
 
     }
 
@@ -73,14 +68,12 @@ class Schema {
 
     /**
      * Register an enum of the schema.
-     * @param name Name of the enum in data files
-     * @param classPath Class path of the Haxe `enum abstract` that holds its values
+     * @param name Name of the enum in data files: the path of the Haxe `enum abstract` that holds its values
      * @param values Its values, in declaration order
      */
-    public static function registerEnum(name:String, classPath:String, values:Array<String>):Void {
+    public static function registerEnum(name:String, values:Array<String>):Void {
 
         enumValuesByName.set(name, values);
-        enumNamesByClassPath.set(classPath, name);
 
     }
 
@@ -95,30 +88,11 @@ class Schema {
     }
 
     /**
-     * The name of the schema type implemented by the given class path, or `null`.
-     */
-    public static function typeName(classPath:String):String {
-
-        return typeNamesByClassPath.get(classPath);
-
-    }
-
-    /**
      * The values of the enum with the given name, or `null` if there is none.
      */
     public static function enumValues(name:String):ReadOnlyArray<String> {
 
         return cast enumValuesByName.get(name);
-
-    }
-
-    /**
-     * The name of the schema enum whose values are held by the given class path
-     * (as written by field info: `schema.Channel`), or `null`.
-     */
-    public static function enumName(classPath:String):String {
-
-        return enumNamesByClassPath.get(classPath);
 
     }
 

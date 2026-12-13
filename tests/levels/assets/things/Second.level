@@ -12,8 +12,8 @@
       "id": "ee000000-0000-11ee-0000-0000000000a2",
       "seed": 3665677,
       "entities": [
-        { "id": "1a000000-0000-11ee-0000-000000000003", "type": "Lamp", "x": 16, "y": 16, "fields": { "power": 9, "label": "third" } },
-        { "id": "0b000000-0000-11ee-0000-000000000001", "type": "Keeper", "x": 40, "y": 40, "fields": { "name": "Ada", "age": 40 } }
+        { "id": "1a000000-0000-11ee-0000-000000000003", "type": "game.Lamp", "x": 16, "y": 16, "fields": { "power": 9, "label": "third" } },
+        { "id": "0b000000-0000-11ee-0000-000000000001", "type": "game.Keeper", "x": 40, "y": 40, "fields": { "name": "Ada", "age": 40 } }
       ]
     },
     {

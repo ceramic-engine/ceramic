@@ -63,24 +63,28 @@ enum SchemaJsonValue {
 /**
  * Generates Haxe classes from `.schema` files.
  *
- * A `.schema` file is a JSON file that declares enums and types:
+ * A `.schema` file is a JSON file that declares enums and types. Each one
+ * is named by the path of the class generated for it:
  *
  * ```json
  * {
  *   "version": 1,
  *   "enums": {
- *     "Channel": { "values": ["White", "Red"] }
+ *     "game.Channel": { "values": ["White", "Red"] }
  *   },
  *   "types": {
- *     "Generator": {
+ *     "game.Generator": {
  *       "fields": {
- *         "channel": { "type": "Enum", "enum": "Channel" },
+ *         "channel": { "type": "Enum", "enum": "game.Channel" },
  *         "delay": { "type": "Float", "default": 0.4 }
  *       }
  *     }
  *   }
  * }
  * ```
+ *
+ * A field points to a type, an enum or a class of the project marked
+ * `@schema` the same way: by the path of its class.
  *
  * This class has no dependency on the file system nor on the runtime:
  * it is in the `lib/src` directory of the plugin, which is shared by its
@@ -90,7 +94,8 @@ enum SchemaJsonValue {
 class GenerateSchema {
 
     /**
-     * Package of the generated classes when a type does not set `as`.
+     * The package an editor proposes for a new type: a type is named by
+     * the path of its class, whatever its package.
      */
     public static inline var DEFAULT_PACKAGE:String = 'schema';
 
@@ -99,7 +104,6 @@ class GenerateSchema {
      */
     public static inline var TYPES_FILE:String = 'schema/SchemaTypes.hx';
 
-    static var RE_TYPE_NAME = ~/^[A-Z][A-Za-z0-9_]*$/;
 
     static var RE_IDENTIFIER = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -268,8 +272,8 @@ class GenerateSchema {
 
     function declare(name:String, path:String):Bool {
 
-        if (!RE_TYPE_NAME.match(name)) {
-            error('$path: "$name" is not a valid name (it must start with an uppercase letter and only use letters, digits and _)');
+        if (!RE_CLASS_PATH.match(name)) {
+            error('$path: "$name" is not a valid name: a type or an enum is named by the path of its class (game.Door, or Door for a class without package)');
             return false;
         }
         if (declaredIn.exists(name)) {
@@ -281,17 +285,18 @@ class GenerateSchema {
 
     }
 
+    /**
+     * The class of a type or of an enum: its name is the path of its
+     * class. (`as` named the class when a type had a name of its own.)
+     */
     function classPath(name:String, node:SchemaJsonValue, path:String):String {
 
-        var custom = stringOf(get(node, 'as'));
-        if (custom == null) {
-            return DEFAULT_PACKAGE + '.' + name;
-        }
-        if (!RE_CLASS_PATH.match(custom)) {
-            error('$path: "$custom" is not a valid class path for "$name"');
+        var custom = isObject(node) ? stringOf(get(node, 'as')) : null;
+        if (custom != null) {
+            error('$path: "$name" has an "as": a type is named by the path of its class now (name it "$custom")');
             return null;
         }
-        return custom;
+        return name;
 
     }
 
@@ -333,7 +338,7 @@ class GenerateSchema {
         header(buf, path, where);
         doc(buf, stringOf(get(node, 'doc')), '');
         // (marked like an enum written by hand: the compiler registers both the same way)
-        buf.add('@schema({ name: ${quote(name)} })\n');
+        buf.add('@schema\n');
         buf.add('enum abstract ${shortName(path)}(String) from String to String {\n');
         for (value in values) {
             buf.add('\n    var $value = ${quote(value)};\n');
@@ -363,7 +368,7 @@ class GenerateSchema {
 
         // (marked like a class written by hand: the compiler registers both the same way, from the real types of the fields)
         var editor = get(node, 'editor');
-        buf.add('@schema({ name: ${quote(name)}' + (editor != null && isObject(editor) ? ', editor: ' + jsonText(editor) : '') + ' })\n');
+        buf.add(editor != null && isObject(editor) ? '@schema({ editor: ' + jsonText(editor) + ' })\n' : '@schema\n');
 
         var parent = if (isRow) 'ceramic.CollectionEntry' else if (isModel) 'tracker.Model' else 'ceramic.SchemaData';
         buf.add('class ${shortName(path)} extends $parent {\n');
@@ -465,9 +470,9 @@ class GenerateSchema {
      */
     static function typeText(type:String):String {
 
-        if (!RE_CLASS_TYPE.match(type)) return quote(type);
-        var name = RE_CLASS_TYPE.matched(1);
-        return 'ceramic.macros.SchemaMacro.typeString(' + quote(RE_CLASS_TYPE.replace(type, '%')) + ', ' + quote(name) + ')';
+        var text = type;
+        while (RE_CLASS_TYPE.match(text)) text = RE_CLASS_TYPE.replace(text, '$1');
+        return quote(text);
 
     }
 
