@@ -188,7 +188,18 @@ class LevelsSpawner {
             var level = levelOf(entity);
             if (Std.isOfType(object, Spawn)) {
                 var spawned:Spawn = object;
-                spawned._spawnContext(entity, level, restored[i]);
+                var from = new SpawnContext();
+                from.id = entity.iid;
+                from.x = entity.pxX;
+                from.y = entity.pxY;
+                from.width = entity.width;
+                from.height = entity.height;
+                from.col = entity.gridX;
+                from.row = entity.gridY;
+                from.restored = restored[i];
+                from.source = entity;
+                from.container = level;
+                spawned._spawnContext(from);
             }
             if (Std.isOfType(object, Visual)) {
                 var visual:Visual = object;

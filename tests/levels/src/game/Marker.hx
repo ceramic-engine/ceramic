@@ -16,6 +16,10 @@ class Marker extends Quad implements Spawn {
 
     @spawnEntity var source:LevelEntity;
 
+    @spawnId public var cameFrom:String = null;
+
+    @spawnFragment public var fragment:ceramic.Fragment = null;
+
     @spawnCol public var col:Int = -1;
 
     @spawnRow public var row:Int = -1;

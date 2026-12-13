@@ -239,6 +239,7 @@ class Project extends Entity {
             check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
             check('spawn: its field', marker.speed == 2.0 && marker.spawned);
+            check('spawn: the id of its entity, and no fragment', marker.cameFrom == MARKER && marker.fragment == null);
             // What the entity attaches to it: a component of the game, with its own field, there when spawn() is called
             final bob:game.Bob = cast marker.component('bob');
             check('spawn: the entity attaches a component to its object', bob != null && Std.isOfType(bob, game.Bob));

@@ -6,16 +6,16 @@ import haxe.macro.Expr;
 /**
  * Build macro of the classes that implement `ceramic.Spawn`.
  *
- * It adds `spawnEntity`, `spawnLevel` and `spawnRestored` to the class
- * (unless a field of the class is marked to stand for them), and writes
- * `_spawnContext()`, which gives every field marked `@spawnEntity`,
- * `@spawnLevel`, `@spawnRestored`, `@spawnX`,
- * `@spawnY`, `@spawnCol`, `@spawnRow`, `@spawnWidth` or `@spawnHeight` its
- * value.
+ * It adds `spawnRestored` to the class, and with the `levels` plugin
+ * `spawnEntity` and `spawnLevel` (unless a field of the class is marked
+ * to stand for them), and writes `_spawnContext()`, which gives every
+ * field marked `@spawnId`, `@spawnX`, `@spawnY`, `@spawnWidth`,
+ * `@spawnHeight`, `@spawnRestored`, `@spawnEntity`, `@spawnLevel`,
+ * `@spawnCol`, `@spawnRow` or `@spawnFragment` its value.
  */
 class SpawnMacro {
 
-    static final ROLES:Array<String> = ['spawnEntity', 'spawnLevel', 'spawnRestored', 'spawnX', 'spawnY', 'spawnCol', 'spawnRow', 'spawnWidth', 'spawnHeight'];
+    static final ROLES:Array<String> = ['spawnId', 'spawnEntity', 'spawnLevel', 'spawnFragment', 'spawnRestored', 'spawnX', 'spawnY', 'spawnCol', 'spawnRow', 'spawnWidth', 'spawnHeight'];
 
     macro static public function build():Array<Field> {
 
@@ -57,27 +57,39 @@ class SpawnMacro {
         }
         if (hasContext) return fields;
 
+        var inLevels = Context.defined('plugin_levels');
         var assigns:Array<Expr> = [];
         var standsFor = new Map<String,Bool>();
         for (entry in marked) {
             var name = entry.field.name;
             standsFor.set(entry.role, true);
+            if (!inLevels && (entry.role == 'spawnEntity' || entry.role == 'spawnLevel')) {
+                Context.error('@${entry.role} needs the levels plugin', entry.field.pos);
+            }
+            // (a place is a number of pixels: a field that counts them as an Int gets one)
+            var isInt = switch entry.field.kind {
+                case FVar(TPath({ name: 'Int', pack: [] }), _) | FProp(_, _, TPath({ name: 'Int', pack: [] }), _): true;
+                default: false;
+            };
+            inline function number(value:Expr):Expr return isInt ? macro Std.int($value) : value;
             assigns.push(switch entry.role {
-                case 'spawnEntity': macro this.$name = entity;
-                case 'spawnLevel': macro this.$name = cast level;
-                case 'spawnRestored': macro this.$name = restored;
-                case 'spawnX': macro this.$name = entity.pxX;
-                case 'spawnY': macro this.$name = entity.pxY;
-                case 'spawnCol': macro this.$name = entity.gridX;
-                case 'spawnRow': macro this.$name = entity.gridY;
-                case 'spawnWidth': macro this.$name = entity.width;
-                default: macro this.$name = entity.height;
+                case 'spawnId': macro this.$name = context.id;
+                case 'spawnEntity': macro this.$name = (Std.isOfType(context.source, ceramic.LevelEntity) ? cast context.source : null);
+                case 'spawnLevel': macro this.$name = (Std.isOfType(context.container, ceramic.Level) ? cast context.container : null);
+                case 'spawnFragment': macro this.$name = (Std.isOfType(context.container, ceramic.Fragment) ? cast context.container : null);
+                case 'spawnRestored': macro this.$name = context.restored;
+                case 'spawnX': macro this.$name = ${number(macro context.x)};
+                case 'spawnY': macro this.$name = ${number(macro context.y)};
+                case 'spawnCol': macro this.$name = context.col;
+                case 'spawnRow': macro this.$name = context.row;
+                case 'spawnWidth': macro this.$name = ${number(macro context.width)};
+                default: macro this.$name = ${number(macro context.height)};
             });
         }
 
         if (direct) {
             // Added unless a field of the class stands for them
-            if (!standsFor.exists('spawnEntity')) {
+            if (inLevels && !standsFor.exists('spawnEntity')) {
                 fields.push({
                     name: 'spawnEntity',
                     doc: 'The entity of a level this object was created from.',
@@ -86,9 +98,9 @@ class SpawnMacro {
                     meta: [{ name: ':keep', params: [], pos: pos }],
                     pos: pos
                 });
-                assigns.push(macro this.spawnEntity = entity);
+                assigns.push(macro this.spawnEntity = (Std.isOfType(context.source, ceramic.LevelEntity) ? cast context.source : null));
             }
-            if (!standsFor.exists('spawnLevel')) {
+            if (inLevels && !standsFor.exists('spawnLevel')) {
                 fields.push({
                     name: 'spawnLevel',
                     doc: 'The level this object was created in.',
@@ -97,18 +109,18 @@ class SpawnMacro {
                     meta: [{ name: ':keep', params: [], pos: pos }],
                     pos: pos
                 });
-                assigns.push(macro this.spawnLevel = level);
+                assigns.push(macro this.spawnLevel = (Std.isOfType(context.container, ceramic.Level) ? cast context.container : null));
             }
             if (!standsFor.exists('spawnRestored')) {
                 fields.push({
                     name: 'spawnRestored',
-                    doc: 'Whether this object came back from a save (`Levels.spawnRestore`) instead of being created from its entity.',
+                    doc: 'Whether this object came back from a save (`Levels.spawnRestore`) instead of being created.',
                     access: [APublic],
                     kind: FVar(macro :Bool, macro false),
                     meta: [{ name: ':keep', params: [], pos: pos }],
                     pos: pos
                 });
-                assigns.push(macro this.spawnRestored = restored);
+                assigns.push(macro this.spawnRestored = context.restored);
             }
         }
         else if (assigns.length == 0) {
@@ -117,7 +129,7 @@ class SpawnMacro {
         }
 
         var body:Expr = direct ? macro $b{assigns} : macro {
-            super._spawnContext(entity, level, restored);
+            super._spawnContext(context);
             $b{assigns};
         };
         fields.push({
@@ -125,9 +137,7 @@ class SpawnMacro {
             access: direct ? [APublic] : [APublic, AOverride],
             kind: FFun({
                 args: [
-                    { name: 'entity', type: macro :ceramic.LevelEntity },
-                    { name: 'level', type: macro :ceramic.Level },
-                    { name: 'restored', type: macro :Bool }
+                    { name: 'context', type: macro :ceramic.SpawnContext }
                 ],
                 ret: macro :Void,
                 expr: body
