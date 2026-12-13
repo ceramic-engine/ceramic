@@ -101,27 +101,19 @@ class SchemaMacro {
 
     }
 
-    /** The modules of the classes of Ceramic marked `@schema`, each with the define of the plugin it is of (null for the runtime itself). */
-    static final ENGINE_MODULES:Array<Array<String>> = [
-        ['ceramic.Visual', null], ['ceramic.Quad', null], ['ceramic.Text', null], ['ceramic.NineSlice', null], ['ceramic.Repeat', null],
-        ['ceramic.Fragment', null], ['ceramic.RoundedRect', null], ['ceramic.Ngon', null], ['ceramic.Arc', null], ['ceramic.Triangle', null],
-        ['ceramic.Border', null], ['ceramic.Line', null], ['ceramic.Shape', null],
-        ['ceramic.Spine', 'plugin_spine'], ['ceramic.Sprite', 'plugin_sprite'], ['ceramic.Tilemap', 'plugin_tilemap']
-    ];
-
     /**
-     * Expands to the registration of the classes of Ceramic that are
-     * types of the schema (`ENGINE_MODULES`). Each one is registered by
-     * its path, found when the app runs: a class the app does not use is
-     * not kept for that, and none of its fields is.
+     * Expands to the registration of classes of Ceramic that are types of
+     * the schema: those marked `@schema` in the given modules. Whoever
+     * owns the classes says so when it starts: the schema plugin for the
+     * visuals of the runtime, a plugin for its own (under
+     * `#if plugin_schema`). Each one is registered by its path, found when
+     * the app runs: a class the app does not have is not registered.
      */
-    macro public static function registerEngine():Expr {
+    macro public static function registerBuiltIn(modules:Array<String>):Expr {
 
-        var pos = Context.currentPos();
         var exprs:Array<Expr> = [];
-        for (entry in ENGINE_MODULES) {
-            if (entry[1] != null && !Context.defined(entry[1])) continue;
-            var types:Array<Type> = try Context.getModule(entry[0]) catch (e:Dynamic) null;
+        for (module in modules) {
+            var types:Array<Type> = try Context.getModule(module) catch (e:Dynamic) null;
             if (types == null) continue;
             for (type in types) {
                 switch type {

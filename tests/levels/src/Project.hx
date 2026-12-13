@@ -412,6 +412,11 @@ class Project extends Entity {
         assets.levelsAsset('things').destroy();
         check('asset: its objects are destroyed with it', one != null && one.destroyed);
 
+        // A class of a plugin that is a type of the schema is registered by that plugin, not by a list the schema plugin holds
+        final tilemap = ceramic.Schema.type('ceramic.Tilemap');
+        check('schema: a plugin registers its own class', tilemap != null && tilemap.typeClass == ceramic.Tilemap && tilemap.field('tileScale') != null
+            && tilemap.field('x') != null && tilemap.field('x').owner == 'ceramic.Visual');
+
     }
 
     function sameTiles(a:ceramic.ReadOnlyArray<ceramic.TilemapTile>, b:ceramic.ReadOnlyArray<ceramic.TilemapTile>):Bool {

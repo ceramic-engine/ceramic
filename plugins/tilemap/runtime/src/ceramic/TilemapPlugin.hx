@@ -64,6 +64,11 @@ class TilemapPlugin {
      */
     static function pluginInit() {
 
+        #if plugin_schema
+        // `Tilemap` is a type of the schema: a fragment places it, its marked fields are filled from a file
+        ceramic.macros.SchemaMacro.registerBuiltIn(['ceramic.Tilemap']);
+        #end
+
         App.oncePreInit(function() {
 
             log.info('Init tilemap plugin');

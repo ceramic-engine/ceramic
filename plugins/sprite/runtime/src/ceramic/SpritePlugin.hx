@@ -38,6 +38,11 @@ class SpritePlugin {
      */
     static function pluginInit() {
 
+        #if plugin_schema
+        // `Sprite` is a type of the schema: a fragment places it, its marked fields are filled from a file
+        ceramic.macros.SchemaMacro.registerBuiltIn(['ceramic.Sprite']);
+        #end
+
         App.oncePreInit(function() {
 
             log.info('Init sprite plugin');
