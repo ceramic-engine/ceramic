@@ -1,0 +1,58 @@
+package ceramic;
+
+/**
+ * What a field of a type of the schema holds, the way the schema names
+ * it: the same word in a schema file, in a levels file and for a class
+ * marked `@schema`.
+ */
+enum abstract SchemaKind(Int) from Int to Int {
+
+    /** A type the schema has no name for: the field is known by its Haxe type alone (`SchemaField.haxeType`). */
+    var OTHER = 0;
+
+    var INT = 1;
+
+    var FLOAT = 2;
+
+    var BOOL = 3;
+
+    var STRING = 4;
+
+    /** A color, written `"#RRGGBB"` in a file. */
+    var COLOR = 5;
+
+    /** A value of an enum of the schema (`SchemaField.target` names it). */
+    var ENUM = 6;
+
+    /** An object created from the same file, named by its id (`SchemaField.target` is its type, or null for any). */
+    var REF = 7;
+
+    /** A row of a collection, named by its id (`SchemaField.target` is the collection). */
+    var ROW = 8;
+
+    /** A place, in pixels. */
+    var POINT = 9;
+
+    /** A rectangle of the image of a tileset. */
+    var TILE = 10;
+
+    /** The name of the kind, as a file writes it (`"Int"`, `"Ref"`...), or null for `OTHER`. */
+    public function toString():String {
+
+        return switch (cast this : SchemaKind) {
+            case INT: 'Int';
+            case FLOAT: 'Float';
+            case BOOL: 'Bool';
+            case STRING: 'String';
+            case COLOR: 'Color';
+            case ENUM: 'Enum';
+            case REF: 'Ref';
+            case ROW: 'Row';
+            case POINT: 'Point';
+            case TILE: 'Tile';
+            case OTHER: null;
+        }
+
+    }
+
+}

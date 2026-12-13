@@ -332,6 +332,8 @@ class GenerateSchema {
         var buf = new StringBuf();
         header(buf, path, where);
         doc(buf, stringOf(get(node, 'doc')), '');
+        // (marked like an enum written by hand: the compiler registers both the same way)
+        buf.add('@schema({ name: ${quote(name)} })\n');
         buf.add('enum abstract ${shortName(path)}(String) from String to String {\n');
         for (value in values) {
             buf.add('\n    var $value = ${quote(value)};\n');
@@ -359,6 +361,10 @@ class GenerateSchema {
         doc(buf, stringOf(get(node, 'doc')), '');
         buf.add('@:keep\n');
 
+        // (marked like a class written by hand: the compiler registers both the same way, from the real types of the fields)
+        var editor = get(node, 'editor');
+        buf.add('@schema({ name: ${quote(name)}' + (editor != null && isObject(editor) ? ', editor: ' + jsonText(editor) : '') + ' })\n');
+
         var parent = if (isRow) 'ceramic.CollectionEntry' else if (isModel) 'tracker.Model' else 'ceramic.SchemaData';
         buf.add('class ${shortName(path)} extends $parent {\n');
 
@@ -384,6 +390,7 @@ class GenerateSchema {
 
                 buf.add('\n');
                 doc(buf, stringOf(get(field, 'doc')), '    ');
+                buf.add('    ' + fieldMark(field) + '\n');
                 if (isModel) {
                     switch stringOf(get(field, 'track')) {
                         case null | 'serialize': buf.add('    @serialize ');
@@ -639,6 +646,39 @@ class GenerateSchema {
 
     }
 
+    /**
+     * The `@field` mark of a field of a generated class: what the type of
+     * the field does not tell by itself (its default as the file writes
+     * it, its limits, the collection of a row, a reference to an object
+     * of any type), so that the compiler describes the field like one of a
+     * class written by hand.
+     */
+    function fieldMark(field:SchemaJsonValue):String {
+
+        var options:Array<String> = [];
+        var type = stringOf(get(field, 'type'));
+        var of = get(field, 'of');
+        var item = type == 'Array' && of != null && isObject(of) ? of : field;
+        var itemType = type == 'Array' ? (of != null && isObject(of) ? stringOf(get(of, 'type')) : stringOf(of)) : type;
+        // (the class of a reference to an object of any type is `Any`: the mark says it is a reference)
+        if (itemType == 'Ref' && stringOf(get(item, 'to')) == null) {
+            options.push(type == 'Array' ? '"type": "Array", "of": {"type": "Ref"}' : '"type": "Ref"');
+        }
+        var collection = stringOf(get(item, 'collection'));
+        if (collection != null) options.push('"collection": ' + quote(collection));
+        var given = get(field, 'default');
+        if (given != null) options.push('"default": ' + jsonText(given));
+        for (key in ['min', 'max', 'multiline', 'asset', 'tileset']) {
+            var value = get(item, key);
+            if (value == null) value = get(field, key);
+            if (value != null) options.push(quote(key) + ': ' + jsonText(value));
+        }
+        var editor = get(field, 'editor');
+        if (editor != null && boolOf(get(editor, 'toc'))) options.push('"toc": true');
+        return options.length > 0 ? '@field({' + options.join(', ') + '})' : '@field';
+
+    }
+
 /// Registry
 
     /** The entry of each type, as its schema file writes it: what tells of the type to who needs more than its class. */
@@ -670,23 +710,11 @@ class GenerateSchema {
         }
         buf.add('@:keep\nclass SchemaTypes {\n\n');
         buf.add('    public static function init():Void {\n\n');
-        for (name in enumNames) {
-            var values = [for (value in enumValues.get(name)) quote(value)];
-            buf.add('        ceramic.Schema.registerEnum(${quote(name)}, ${quote(enumPaths.get(name))}, [${values.join(', ')}]);\n');
-        }
-        for (name in typeNames) {
-            var fields = typeFields.get(name);
-            var listed = fields != null ? [for (field in fields) '{ name: ${quote(field.name)}, type: ${typeText(field.type)} }'] : [];
-            // (with its entry of the schema: what places an entity of the type in a level, and what its fields are)
-            var entry = typeEntries.get(name);
-            buf.add('        ceramic.Schema.registerType(${quote(name)}, ${typePaths.get(name)}, [${listed.join(', ')}], null, ${entry != null ? quote(jsonText(entry)) : 'null'});\n');
-        }
-        if (modules.length > 0) {
-            // The classes of the project marked `@schema`: read by the compiler, with their real types
-            var taken = [for (name in enumNames) quote(name)].concat([for (name in typeNames) quote(name)]);
-            // (with the classes generated for them: a field of a class that holds one points to it by its name)
-            var paths = [for (name in enumNames) quote(enumPaths.get(name))].concat([for (name in typeNames) quote(typePaths.get(name))]);
-            buf.add('        ceramic.macros.SchemaMacro.register([${[for (module in modules) quote(module)].join(', ')}], [${taken.join(', ')}], [${paths.join(', ')}]);\n');
+        // Every type and enum of the schema, read by the compiler with their real types: the classes generated
+        // from the schema files, then the classes of the project marked `@schema`
+        var registered = [for (name in enumNames) quote(enumPaths.get(name))].concat([for (name in typeNames) quote(typePaths.get(name))]).concat([for (module in modules) quote(module)]);
+        if (registered.length > 0) {
+            buf.add('        ceramic.macros.SchemaMacro.register([${registered.join(', ')}]);\n');
         }
         buf.add('\n    }\n\n}\n');
 

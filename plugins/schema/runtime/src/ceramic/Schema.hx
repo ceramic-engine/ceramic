@@ -9,7 +9,7 @@ package ceramic;
  */
 class Schema {
 
-    static var typeClasses:Map<String,Class<Dynamic>> = new Map();
+    static var types:Map<String,SchemaTypeInfo> = new Map();
 
     static var typeNamesByClassPath:Map<String,String> = new Map();
 
@@ -17,11 +17,31 @@ class Schema {
 
     static var enumNamesByClassPath:Map<String,String> = new Map();
 
-    static var typeFieldNames:Map<String,Array<String>> = new Map();
-
-    static var typeConstructorArguments:Map<String,Array<String>> = new Map();
-
     static var noArguments:Array<String> = [];
+
+    /**
+     * Register a type of the schema: its class, its fields and what
+     * places its objects in a level. Called by the generated
+     * `schema.SchemaTypes`, for a class written by hand as for a class
+     * generated from a schema file.
+     */
+    public static function registerType(info:SchemaTypeInfo):Void {
+
+        types.set(info.name, info);
+        typeNamesByClassPath.set(Type.getClassName(info.typeClass), info.name);
+
+    }
+
+    /**
+     * What the app knows of the type with the given name: its class, its
+     * fields, what places its objects in a level. Null if there is no
+     * such type.
+     */
+    public static function type(name:String):SchemaTypeInfo {
+
+        return name != null ? types.get(name) : null;
+
+    }
 
     /**
      * The fields whose value the constructor of a type takes, in the order
@@ -29,95 +49,10 @@ class Schema {
      */
     public static function constructorArguments(name:String):ReadOnlyArray<String> {
 
-        var names = typeConstructorArguments.get(name);
-        return names != null ? names : noArguments;
+        var info = types.get(name);
+        return info != null ? info.constructorArguments : noArguments;
 
     }
-
-    static var typeFieldTypes:Map<String,Map<String,String>> = new Map();
-
-    /**
-     * Register a type of the schema with the class that implements it.
-     * @param name Name of the type in data files
-     * @param typeClass The class an object of that type is
-     * @param fields Its fields with their Haxe type, in declaration order: those of
-     *               the schema file, or the `@field` fields of a hand written class
-     * @param constructorArguments For a hand written class whose constructor takes
-     *               arguments: the field each one takes its value from
-     */
-    public static function registerType(name:String, typeClass:Class<Dynamic>, ?fields:Array<{name:String, type:String, ?restore:String}>, ?constructorArguments:Array<String>, ?description:String):Void {
-
-        if (description != null) typeDescriptions.set(name, description);
-
-
-        if (constructorArguments != null && constructorArguments.length > 0) {
-            typeConstructorArguments.set(name, constructorArguments);
-        }
-
-        typeClasses.set(name, typeClass);
-        typeNamesByClassPath.set(Type.getClassName(typeClass), name);
-
-        if (fields != null) {
-            var names:Array<String> = [];
-            var types:Map<String,String> = new Map();
-            var restores:Map<String,String> = new Map();
-            for (field in fields) {
-                names.push(field.name);
-                types.set(field.name, field.type);
-                if (field.restore != null) restores.set(field.name, field.restore);
-            }
-            typeFieldNames.set(name, names);
-            typeFieldTypes.set(name, types);
-            typeFieldRestores.set(name, restores);
-        }
-
-    }
-
-    /**
-     * The fields of the type with the given name, in declaration order.
-     * An empty array if there is no such type.
-     */
-    public static function fieldNames(name:String):ReadOnlyArray<String> {
-
-        var names = typeFieldNames.get(name);
-        return names != null ? names : [];
-
-    }
-
-    /**
-     * The Haxe type of a field of the type with the given name (`Float`,
-     * `Array<game.Generator>`...), or `null` if there is no such field.
-     */
-    public static function fieldType(name:String, field:String):String {
-
-        var types = typeFieldTypes.get(name);
-        return types != null ? types.get(field) : null;
-
-    }
-
-    static var typeDescriptions:Map<String,String> = new Map();
-
-    /**
-     * What a type is, as the entry of a `.schema` file writes one, in
-     * JSON: its `fields` by name (each with its `type` and its options)
-     * and, under `editor`, what places an object of the type in a level
-     * (size, pivot, icon). Null when the type is not registered.
-     *
-     * A type of a schema file has its entry as it is written. A class
-     * marked `@schema` has the same thing, made from the class: the
-     * options of its `@schema` and of its `@field`, and the types of its
-     * fields.
-     *
-     * It is what lets a levels file place entities of a type it does not
-     * describe itself.
-     */
-    public static function typeDescription(name:String):String {
-
-        return typeDescriptions.get(name);
-
-    }
-
-    static var typeFieldRestores:Map<String,Map<String,String>> = new Map();
 
     /**
      * Whether a field of a type keeps its value when its object comes
@@ -130,8 +65,9 @@ class Schema {
      */
     public static function fieldKeptOnRestore(name:String, field:String):Bool {
 
-        var restores = typeFieldRestores.get(name);
-        return restores != null && restores.get(field) == 'save';
+        var info = types.get(name);
+        var found = info != null ? info.field(field) : null;
+        return found != null && found.keptOnRestore;
 
     }
 
@@ -153,7 +89,8 @@ class Schema {
      */
     public static function typeClass(name:String):Class<Dynamic> {
 
-        return typeClasses.get(name);
+        var info = types.get(name);
+        return info != null ? info.typeClass : null;
 
     }
 
@@ -172,9 +109,9 @@ class Schema {
      */
     public static function create(name:String):Dynamic {
 
-        var typeClass = typeClasses.get(name);
-        if (typeClass == null) return null;
-        return Type.createInstance(typeClass, []);
+        var info = types.get(name);
+        if (info == null) return null;
+        return Type.createInstance(info.typeClass, []);
 
     }
 

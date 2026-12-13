@@ -196,9 +196,9 @@ class LevelsReading {
             }
         }
         for (name in asked) {
-            final description = Schema.typeDescription(name);
-            if (description == null) continue;
-            final node = LevelsJson.parse(description);
+            final info = Schema.type(name);
+            if (info == null) continue;
+            final node = nodeOf(info);
             final fields = object(node.get('fields'));
             if (name == levelType) levelFields = fields;
             else {
@@ -463,6 +463,81 @@ class LevelsReading {
         }];
 
     }
+
+/// Types of the schema of the project
+
+    #if plugin_schema
+    /**
+     * A type of the schema of the project, as a levels file would
+     * describe it: what the rest of the reading takes a type from. A field
+     * of a kind the schema has no name for is left out.
+     */
+    static function nodeOf(info:SchemaTypeInfo):LevelsJsonObject {
+
+        final node = new LevelsJsonObject();
+        final editor = info.editor;
+        if (editor != null) {
+            final placed = new LevelsJsonObject();
+            if (editor.width >= 0) placed.set('width', editor.width);
+            if (editor.height >= 0) placed.set('height', editor.height);
+            if (editor.pivotX != 0) placed.set('pivotX', editor.pivotX);
+            if (editor.pivotY != 0) placed.set('pivotY', editor.pivotY);
+            if (editor.color != null) placed.set('color', editor.color);
+            if (editor.nineSlice != null) placed.set('nineSlice', ([for (value in editor.nineSlice) value] : Array<Dynamic>));
+            if (editor.tileMode != null) placed.set('tileMode', editor.tileMode);
+            if (editor.tileset != null) placed.set('tileset', editor.tileset);
+            if (editor.tile != null) {
+                final tile = new LevelsJsonObject();
+                if (editor.tile.tileset != null) tile.set('tileset', editor.tile.tileset);
+                tile.set('x', editor.tile.x);
+                tile.set('y', editor.tile.y);
+                tile.set('w', editor.tile.width);
+                tile.set('h', editor.tile.height);
+                placed.set('tile', tile);
+            }
+            if (editor.icon != null) {
+                final icon = new LevelsJsonObject();
+                final parts:Array<Dynamic> = [for (name in editor.icon) new LevelsJsonObject().set('name', name)];
+                icon.set('parts', parts);
+                placed.set('icon', icon);
+            }
+            if (editor.tags != null) placed.set('tags', ([for (tag in editor.tags) tag] : Array<Dynamic>));
+            if (editor.toc) placed.set('toc', true);
+            node.set('editor', placed);
+        }
+        final fields = new LevelsJsonObject();
+        for (field in info.fields) {
+            final kind = field.kind.toString();
+            if (kind == null) continue;
+            final item = new LevelsJsonObject();
+            item.set('type', kind);
+            switch field.kind {
+                case ENUM: item.set('enum', field.target);
+                case REF: if (field.target != null) item.set('to', field.target);
+                case ROW: item.set('collection', field.target);
+                default:
+            }
+            if (field.multiline) item.set('multiline', true);
+            if (field.asset != null) item.set('asset', field.asset);
+            if (field.tileset != null) item.set('tileset', field.tileset);
+            if (field.min != null) item.set('min', field.min);
+            if (field.max != null) item.set('max', field.max);
+            var outer = item;
+            if (field.isArray) {
+                outer = new LevelsJsonObject();
+                outer.set('type', 'Array');
+                outer.set('of', item);
+            }
+            if (field.optional) outer.set('optional', true);
+            if (field.hasDefault) outer.set('default', field.defaultValue);
+            if (field.toc) outer.set('editor', new LevelsJsonObject().set('toc', true));
+            fields.set(field.name, outer);
+        }
+        node.set('fields', fields);
+        return node;
+
+    }
+    #end
 
 /// Fields
 

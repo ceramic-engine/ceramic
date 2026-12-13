@@ -30,25 +30,15 @@ class SchemaMacro {
 
     /**
      * Expands to the registration of every `@schema` class and enum of the
-     * given modules.
+     * given modules: the classes written by hand and the ones generated
+     * from the schema files, the same way.
      * @param modules Module paths (`game.model.DoorState`), as constant strings
-     * @param taken Names of the types and enums of the `.schema` files, as constant
-     *              strings: a class cannot have one of them
-     * @param paths The class generated for each name of `taken`, in the same order:
-     *              a field of a class whose type is one of them points to its name
      */
-    macro public static function register(modules:Expr, ?taken:Expr, ?paths:Expr):Expr {
+    macro public static function register(modules:Expr):Expr {
 
         var pos = Context.currentPos();
         var exprs:Array<Expr> = [];
         var names:Map<String,String> = new Map();
-        var takenNames = strings(taken);
-        var takenPaths = strings(paths);
-        generatedNames = new Map();
-        for (i in 0...takenNames.length) {
-            names.set(takenNames[i], 'a schema file');
-            if (i < takenPaths.length) generatedNames.set(takenPaths[i], takenNames[i]);
-        }
 
         for (module in strings(modules)) {
             var types:Array<Type> = null;
@@ -78,8 +68,9 @@ class SchemaMacro {
                         var reached = modulePath == path || modulePath.endsWith('.' + classType.name) || modulePath == classType.name
                             ? modulePath : modulePath + '.' + classType.name;
                         var typeExpr = Context.parse(reached, pos);
-                        var description = descriptionOf(classType, meta[0]);
-                        exprs.push(macro ceramic.Schema.registerType($v{name}, $typeExpr, $a{fields}, $v{arguments}, $v{description}));
+                        var editor = editorOf(meta[0]);
+                        var isComponent = implementsInterface(classType, 'ceramic.Component');
+                        exprs.push(macro ceramic.Schema.registerType(new ceramic.SchemaTypeInfo($v{name}, $typeExpr, $a{fields}, $v{arguments}, $editor, $v{isComponent})));
 
                     case TAbstract(ref, _):
                         var abstractType = ref.get();
@@ -260,9 +251,6 @@ class SchemaMacro {
 
     }
 
-    /** The name of the type or the enum of a schema file each generated class is the one of, by its path. */
-    static var generatedNames:Map<String,String> = new Map();
-
     static function pathOf(pack:Array<String>, name:String):String {
 
         return pack.length > 0 ? pack.join('.') + '.' + name : name;
@@ -289,95 +277,114 @@ class SchemaMacro {
 
     }
 
-    /**
-     * A class as the entry of a `.schema` file would write it, in JSON:
-     * the options of its `@schema` (its `editor` among them), and its
-     * fields with the type a schema gives them and the options of their
-     * `@field`. A field whose type a schema has no name for is left out.
-     */
-    static function descriptionOf(classType:ClassType, meta:MetadataEntry):String {
+    /** Whether a class, or a class it extends, implements the interface of that path. */
+    static function implementsInterface(classType:ClassType, path:String):Bool {
 
-        var parts:Array<String> = [];
-        if (meta.params != null && meta.params.length > 0) {
-            switch meta.params[0].expr {
-                case EObjectDecl(options):
-                    for (option in options) {
-                        if (option.field == 'name') continue;
-                        parts.push(haxe.Json.stringify(option.field) + ':' + jsonOf(option.expr));
-                    }
-                default:
+        var current = classType;
+        while (current != null) {
+            for (implemented in current.interfaces) {
+                var found = implemented.t.get();
+                if (pathOf(found.pack, found.name) == path || implementsInterface(found, path)) return true;
             }
+            current = current.superClass != null ? current.superClass.t.get() : null;
         }
-        var fields:Array<String> = [];
-        describeFields(classType, fields, new Map());
-        parts.push('"fields":{' + fields.join(',') + '}');
-        return '{' + parts.join(',') + '}';
+        return false;
 
     }
 
-    static function describeFields(classType:ClassType, into:Array<String>, seen:Map<String,Bool>):Void {
+    /** The options of a mark (`@schema({...})`, `@field({...})`) by name, or an empty map. */
+    static function optionsOf(metas:Array<MetadataEntry>):Map<String,Expr> {
 
-        if (classType.superClass != null) describeFields(classType.superClass.t.get(), into, seen);
-        for (field in classType.fields.get()) {
-            if (!field.meta.has('field') || seen.exists(field.name) || isKeptCopy(classType, field)) continue;
-            seen.set(field.name, true);
-            var typed = schemaTypeOf(field.type);
-            if (typed == null) continue;
-            var entry:Array<String> = typed.keys;
-            // A field given a collection holds a row of it, not an object placed somewhere
-            var collection = collectionOf(field);
-            if (collection != null) {
-                if (entry[0] == '"type":"Ref"') entry = ['"type":"Row"'];
-                else if (entry[0] == '"type":"Array"' && entry.length > 1 && entry[1].startsWith('"of":{"type":"Ref"')) {
-                    entry = ['"type":"Array"', '"of":{"type":"Row","collection":' + haxe.Json.stringify(collection) + '}'];
-                }
+        var result = new Map<String,Expr>();
+        for (meta in metas) {
+            if (meta.params == null || meta.params.length == 0) continue;
+            switch meta.params[0].expr {
+                case EObjectDecl(options):
+                    for (option in options) result.set(option.field, option.expr);
+                default:
             }
-            if (typed.optional) entry.push('"optional":true');
-            for (meta in field.meta.extract('field')) {
-                if (meta.params == null || meta.params.length == 0) continue;
-                switch meta.params[0].expr {
-                    case EObjectDecl(options):
-                        for (option in options) {
-                            // (said by the type of the field already)
-                            if (option.field == 'type' || option.field == 'of' || option.field == 'enum' || option.field == 'to') continue;
-                            // (said with the items of a list of rows)
-                            if (option.field == 'collection' && entry[0] == '"type":"Array"') continue;
-                            entry.push(haxe.Json.stringify(option.field) + ':' + jsonOf(option.expr));
+        }
+        return result;
+
+    }
+
+    static function textOf(expr:Null<Expr>):Null<String> {
+
+        if (expr == null) return null;
+        return switch expr.expr {
+            case EConst(CString(text, _)): text;
+            case EParenthesis(inner): textOf(inner);
+            default: null;
+        }
+
+    }
+
+    static function objectOf(expr:Null<Expr>):Map<String,Expr> {
+
+        var result = new Map<String,Expr>();
+        if (expr == null) return result;
+        switch expr.expr {
+            case EObjectDecl(fields):
+                for (field in fields) result.set(field.field, field.expr);
+            case EParenthesis(inner):
+                return objectOf(inner);
+            default:
+        }
+        return result;
+
+    }
+
+    /**
+     * What the `editor` of a `@schema` says, for what the app reads of it
+     * when it runs: an expression that makes a `SchemaEditorInfo`, or
+     * `null` when the mark has no `editor`.
+     */
+    static function editorOf(meta:MetadataEntry):Expr {
+
+        var options = optionsOf([meta]);
+        var editorExpr = options.get('editor');
+        if (editorExpr == null) return macro null;
+        var editor = objectOf(editorExpr);
+        var kept:Array<ObjectField> = [];
+        for (key in ['width', 'height', 'pivotX', 'pivotY', 'color', 'nineSlice', 'tileMode', 'tileset', 'tags', 'toc']) {
+            var value = editor.get(key);
+            if (value != null) kept.push({ field: key, expr: value });
+        }
+        var tile = editor.get('tile');
+        if (tile != null) {
+            var rect = objectOf(tile);
+            var tileset = rect.exists('tileset') ? rect.get('tileset') : macro null;
+            inline function number(key:String):Expr return rect.exists(key) ? rect.get(key) : macro 0;
+            kept.push({ field: 'tile', expr: macro new ceramic.SchemaTile($tileset, Std.int(${number('x')}), Std.int(${number('y')}), Std.int(${number('w')}), Std.int(${number('h')})) });
+        }
+        var icon = editor.get('icon');
+        if (icon != null) {
+            var names:Array<Expr> = [];
+            var parts = objectOf(icon).get('parts');
+            if (parts != null) {
+                switch parts.expr {
+                    case EArrayDecl(values):
+                        for (value in values) {
+                            var name = objectOf(value).get('name');
+                            names.push(name != null ? name : macro null);
                         }
                     default:
                 }
             }
-            into.push(haxe.Json.stringify(field.name) + ':{' + entry.join(',') + '}');
+            kept.push({ field: 'icon', expr: macro ($a{names} : Array<String>) });
         }
-
-    }
-
-    /** The collection the `@field` of a field names, or null. */
-    static function collectionOf(field:ClassField):Null<String> {
-
-        for (meta in field.meta.extract('field')) {
-            if (meta.params == null || meta.params.length == 0) continue;
-            switch meta.params[0].expr {
-                case EObjectDecl(options):
-                    for (option in options) {
-                        if (option.field != 'collection') continue;
-                        switch option.expr.expr {
-                            case EConst(CString(value)): return value;
-                            default:
-                        }
-                    }
-                default:
-            }
-        }
-        return null;
+        var literal:Expr = { expr: EObjectDecl(kept), pos: meta.pos };
+        return macro new ceramic.SchemaEditorInfo($literal);
 
     }
 
     /**
-     * The type a schema gives a field of a Haxe type, as the keys of its
-     * entry (`"type":"Enum","enum":"Mood"`), or null when it has none.
+     * What a schema calls a Haxe type: its kind (a `SchemaKind`, as its
+     * number), whether it is a list, whether it can hold no value, and
+     * what its kind points to. A type the schema has no name for is
+     * `OTHER` (0).
      */
-    static function schemaTypeOf(type:Type):Null<{keys:Array<String>, optional:Bool}> {
+    static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>} {
 
         return switch type {
             case TAbstract(ref, params):
@@ -385,64 +392,41 @@ class SchemaMacro {
                 var path = pathOf(abstractType.pack, abstractType.name);
                 switch path {
                     case 'Null':
-                        var inner = schemaTypeOf(params[0]);
-                        inner != null ? { keys: inner.keys, optional: true } : null;
-                    case 'Int': { keys: ['"type":"Int"'], optional: false };
-                    case 'Float': { keys: ['"type":"Float"'], optional: false };
-                    case 'Bool': { keys: ['"type":"Bool"'], optional: false };
-                    case 'ceramic.Color': { keys: ['"type":"Color"'], optional: false };
+                        var inner = kindOf(params[0]);
+                        { kind: inner.kind, isArray: inner.isArray, optional: true, target: inner.target };
+                    case 'Int': { kind: 1, isArray: false, optional: false, target: null };
+                    case 'Float': { kind: 2, isArray: false, optional: false, target: null };
+                    case 'Bool': { kind: 3, isArray: false, optional: false, target: null };
+                    case 'ceramic.Color': { kind: 5, isArray: false, optional: false, target: null };
                     default:
                         var named = abstractType.meta.extract('schema');
                         if (named.length > 0 && abstractType.meta.has(':enum')) {
-                            { keys: ['"type":"Enum"', '"enum":' + haxe.Json.stringify(nameOf(named[0], abstractType.name))], optional: false };
+                            { kind: 6, isArray: false, optional: false, target: nameOf(named[0], abstractType.name) };
                         }
-                        // An enum of a schema file, by the class generated for it
-                        else if (generatedNames.exists(path)) {
-                            { keys: ['"type":"Enum"', '"enum":' + haxe.Json.stringify(generatedNames.get(path))], optional: false };
-                        }
-                        else null;
+                        else { kind: 0, isArray: false, optional: false, target: null };
                 }
             case TInst(ref, params):
                 var classType = ref.get();
                 var path = pathOf(classType.pack, classType.name);
                 switch path {
-                    case 'String': { keys: ['"type":"String"'], optional: false };
-                    case 'ceramic.Point': { keys: ['"type":"Point"'], optional: false };
-                    case 'ceramic.SchemaTile': { keys: ['"type":"Tile"'], optional: false };
+                    case 'String': { kind: 4, isArray: false, optional: false, target: null };
+                    case 'ceramic.Point': { kind: 9, isArray: false, optional: false, target: null };
+                    case 'ceramic.SchemaTile': { kind: 10, isArray: false, optional: false, target: null };
                     case 'Array':
-                        var inner = schemaTypeOf(params[0]);
-                        inner != null ? { keys: ['"type":"Array"', '"of":{' + inner.keys.join(',') + '}'], optional: false } : null;
+                        var inner = kindOf(params[0]);
+                        // (a list of lists is not something the schema names)
+                        inner.isArray ? { kind: 0, isArray: false, optional: false, target: null } : { kind: inner.kind, isArray: true, optional: false, target: inner.target };
                     default:
                         var named = classType.meta.extract('schema');
                         // A field that holds an object of a type of the schema points to it
-                        if (named.length > 0) { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(nameOf(named[0], classType.name))], optional: true };
-                        // A type of a schema file, by the class generated for it
-                        else if (generatedNames.exists(path)) { keys: ['"type":"Ref"', '"to":' + haxe.Json.stringify(generatedNames.get(path))], optional: true };
-                        else null;
+                        if (named.length > 0) { kind: 7, isArray: false, optional: true, target: nameOf(named[0], classType.name) };
+                        else { kind: 0, isArray: false, optional: false, target: null };
                 }
             case TType(ref, params):
-                schemaTypeOf(Context.follow(type, true));
+                kindOf(Context.follow(type, true));
             case TLazy(f):
-                schemaTypeOf(f());
-            default: null;
-        }
-
-    }
-
-    /** A constant of the code as JSON: what the options of `@schema` and `@field` are made of. */
-    static function jsonOf(expr:Expr):String {
-
-        return switch expr.expr {
-            case EConst(CString(text, _)): haxe.Json.stringify(text);
-            case EConst(CInt(text)) | EConst(CFloat(text)): text;
-            case EConst(CIdent('true')): 'true';
-            case EConst(CIdent('false')): 'false';
-            case EConst(CIdent('null')): 'null';
-            case EUnop(OpNeg, false, inner): '-' + jsonOf(inner);
-            case EArrayDecl(values): '[' + [for (value in values) jsonOf(value)].join(',') + ']';
-            case EObjectDecl(fields): '{' + [for (field in fields) haxe.Json.stringify(field.field) + ':' + jsonOf(field.expr)].join(',') + '}';
-            case EParenthesis(inner): jsonOf(inner);
-            default: Context.error('Schema: an option of @schema or @field is a constant (a number, a text, true, false, a list or an object of them)', expr.pos);
+                kindOf(f());
+            default: { kind: 0, isArray: false, optional: false, target: null };
         }
 
     }
@@ -539,8 +523,9 @@ class SchemaMacro {
     }
 
     /**
-     * The `@field` fields of a class and of the classes it extends, as
-     * `{ name, type }` expressions, in declaration order, a parent first.
+     * The `@field` fields of a class and of the classes it extends, each
+     * as the expression that makes its `SchemaField`, in declaration
+     * order, a parent first.
      */
     static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>):Void {
 
@@ -560,9 +545,45 @@ class SchemaMacro {
             switch field.kind {
                 case FVar(_, _):
                     seen.set(field.name, true);
-                    var type = TypeTools.toString(field.type);
+                    // (the type the field holds, without the `Null` that only says it can be empty)
+                    var held = field.type;
+                    switch held {
+                        case TAbstract(ref, [inner]) if (ref.get().name == 'Null' && ref.get().pack.length == 0): held = inner;
+                        default:
+                    }
+                    var haxeType = TypeTools.toString(held);
+                    var typed = kindOf(field.type);
+                    var options = optionsOf(field.meta.extract('field'));
+                    var kind = typed.kind;
+                    var target = typed.target;
+                    // A field can say its kind when its Haxe type does not tell it (a reference to an object of any type)
+                    var said = textOf(options.get('type'));
+                    if (said == 'Array') said = textOf(objectOf(options.get('of')).get('type'));
+                    if (kind == 0 && said == 'Ref') {
+                        kind = 7;
+                        var to = textOf(options.get('to'));
+                        if (to != null) target = to;
+                    }
+                    // A field given a collection holds a row of it, not an object placed somewhere
+                    var collection = textOf(options.get('collection'));
+                    if (collection != null) {
+                        kind = 8;
+                        target = collection;
+                    }
+                    var kept:Array<ObjectField> = [];
+                    var defaultValue = options.exists('default') ? options.get('default') : options.get('defaultValue');
+                    if (defaultValue != null) kept.push({ field: 'defaultValue', expr: macro ($defaultValue : Dynamic) });
+                    for (key in ['min', 'max', 'multiline', 'asset', 'tileset']) {
+                        var value = options.get(key);
+                        if (value != null) kept.push({ field: key, expr: value });
+                    }
+                    var toc = options.exists('toc') ? options.get('toc') : objectOf(options.get('editor')).get('toc');
+                    if (toc != null) kept.push({ field: 'toc', expr: toc });
                     var restore = restoreOf(field, serialized.exists(field.name));
-                    into.push(macro { name: $v{field.name}, type: $v{type}, restore: $v{restore} });
+                    if (restore == 'save') kept.push({ field: 'restore', expr: macro 'save' });
+                    var optionsExpr:Expr = kept.length > 0 ? { expr: EObjectDecl(kept), pos: field.pos } : macro null;
+                    var optional = typed.optional || kind == 7 || kind == 8;
+                    into.push(macro new ceramic.SchemaField($v{field.name}, $v{kind}, $v{typed.isArray}, $v{optional}, $v{target}, $v{haxeType}, $optionsExpr));
                 default:
                     Context.error('Schema: @field is for a variable, ${field.name} is not one', field.pos);
             }

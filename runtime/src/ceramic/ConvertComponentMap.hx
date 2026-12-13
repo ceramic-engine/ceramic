@@ -127,7 +127,10 @@ class ConvertComponentMap implements ConvertField<DynamicAccess<Dynamic>,Map<Str
                     // A type of the schema tells the type of its fields by itself
                     if (propType == null) {
                         var schemaName = Schema.typeClass(type) != null ? type : Schema.typeName(classPath);
-                        if (schemaName != null) propType = Schema.fieldType(schemaName, prop);
+                        if (schemaName != null) {
+                            var schemaField = Schema.type(schemaName).field(prop);
+                            if (schemaField != null) propType = schemaField.haxeType;
+                        }
                     }
                     #end
                     if (propType == null && hasFieldInfo) {

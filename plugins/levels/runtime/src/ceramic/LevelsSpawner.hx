@@ -50,27 +50,10 @@ class LevelsSpawner {
         if (known != null) return known;
         known = new Map();
         referenceFieldsByType.set(type, known);
-        var description = Schema.typeDescription(type);
-        var parsed:Dynamic = null;
-        if (description != null) {
-            try {
-                parsed = haxe.Json.parse(description);
-            }
-            catch (e:Dynamic) {}
-        }
-        var fields:Dynamic = parsed != null ? Reflect.field(parsed, 'fields') : null;
-        if (fields != null) {
-            for (name in Reflect.fields(fields)) {
-                var field:Dynamic = Reflect.field(fields, name);
-                if (field == null || Std.isOfType(field, String)) continue;
-                var kind:Dynamic = Reflect.field(field, 'type');
-                if (kind == 'Ref') {
-                    known.set(name, false);
-                }
-                else if (kind == 'Array') {
-                    var item:Dynamic = Reflect.field(field, 'of');
-                    if (item != null && !Std.isOfType(item, String) && Reflect.field(item, 'type') == 'Ref') known.set(name, true);
-                }
+        var info = Schema.type(type);
+        if (info != null) {
+            for (field in info.fields) {
+                if (field.kind == SchemaKind.REF) known.set(field.name, field.isArray);
             }
         }
         return known;
@@ -265,7 +248,8 @@ class LevelsSpawner {
             var object:Dynamic = created[i];
             var name = entity.def.identifier;
             var arguments = Schema.constructorArguments(name);
-            for (fieldName in Schema.fieldNames(name)) {
+            for (schemaField in Schema.type(name).fields) {
+                var fieldName = schemaField.name;
                 // Given to the constructor already
                 if (arguments.indexOf(fieldName) != -1) continue;
                 var field = entity.fieldInstance(fieldName);
@@ -294,7 +278,8 @@ class LevelsSpawner {
             var entity = batch[i];
             var object:Dynamic = created[i];
             var name = entity.def.identifier;
-            for (fieldName in Schema.fieldNames(name)) {
+            for (schemaField in Schema.type(name).fields) {
+                var fieldName = schemaField.name;
                 var field = entity.fieldInstance(fieldName);
                 if (field == null || field.value == null || !isReference(field.value)) continue;
                 var value:Any = field.value;

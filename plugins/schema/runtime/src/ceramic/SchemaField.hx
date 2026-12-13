@@ -1,0 +1,111 @@
+package ceramic;
+
+/**
+ * What a field of a type says besides its kind. Every key is optional.
+ */
+typedef SchemaFieldOptions = {
+
+    /** The value the field has when nothing gives it one, as a file would write it. */
+    @:optional var defaultValue:Dynamic;
+
+    @:optional var min:Float;
+
+    @:optional var max:Float;
+
+    /** A text of several lines. */
+    @:optional var multiline:Bool;
+
+    /** A text that is the path of an asset: the kind of asset it names. */
+    @:optional var asset:String;
+
+    /** For a tile: the tileset it is a rectangle of. */
+    @:optional var tileset:String;
+
+    /** For a field of a type placed in a level: its value is listed in the table of contents. */
+    @:optional var toc:Bool;
+
+    /** `'save'` when the field keeps its value when its object comes back from a save. */
+    @:optional var restore:String;
+
+}
+
+/**
+ * A field of a type of the schema: its name, what it holds, and what a
+ * file can say about it. Made when the project is compiled, from the
+ * class of the type.
+ */
+@:keep
+class SchemaField {
+
+    public var name(default, null):String;
+
+    /** What the field holds. For a list (`isArray`), what each of its items is. */
+    public var kind(default, null):SchemaKind;
+
+    /** The field holds a list of values of its kind. */
+    public var isArray(default, null):Bool;
+
+    /** The field can hold no value. */
+    public var optional(default, null):Bool;
+
+    /**
+     * What the kind points to: the type of the objects for `REF` (null
+     * for any type), the name of the enum for `ENUM`, the collection for
+     * `ROW`. Null for the other kinds.
+     */
+    public var target(default, null):String;
+
+    /** The Haxe type of the field, as a text (`"Array<game.Lamp>"`). */
+    public var haxeType(default, null):String;
+
+    /** Whether the field has a default value written with it (`defaultValue`, which can be null). */
+    public var hasDefault(default, null):Bool = false;
+
+    public var defaultValue(default, null):Dynamic = null;
+
+    public var min(default, null):Null<Float> = null;
+
+    public var max(default, null):Null<Float> = null;
+
+    public var multiline(default, null):Bool = false;
+
+    public var asset(default, null):String = null;
+
+    public var tileset(default, null):String = null;
+
+    public var toc(default, null):Bool = false;
+
+    /** The field keeps its value when its object comes back from a save (see `Spawn`). */
+    public var keptOnRestore(default, null):Bool = false;
+
+    public function new(name:String, kind:SchemaKind, isArray:Bool, optional:Bool, ?target:String, ?haxeType:String, ?options:SchemaFieldOptions) {
+
+        this.name = name;
+        this.kind = kind;
+        this.isArray = isArray;
+        this.optional = optional;
+        this.target = target;
+        this.haxeType = haxeType;
+        if (options != null) {
+            if (Reflect.hasField(options, 'defaultValue')) {
+                hasDefault = true;
+                defaultValue = options.defaultValue;
+            }
+            if (Reflect.hasField(options, 'min')) min = options.min;
+            if (Reflect.hasField(options, 'max')) max = options.max;
+            if (options.multiline == true) multiline = true;
+            if (options.asset != null) asset = options.asset;
+            if (options.tileset != null) tileset = options.tileset;
+            if (options.toc == true) toc = true;
+            if (options.restore == 'save') keptOnRestore = true;
+        }
+
+    }
+
+    /** Whether the field points to objects of the file it is filled from (one, or a list of them). */
+    public var isReference(get, never):Bool;
+    inline function get_isReference():Bool {
+        return kind == SchemaKind.REF;
+    }
+
+}
