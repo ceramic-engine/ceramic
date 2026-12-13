@@ -66,7 +66,7 @@ class Quad extends Visual {
      * The color is multiplied with the texture colors if a texture is set.
      * Use this to tint images or create colored rectangles.
      */
-    @field public var color:Color = Color.WHITE;
+    @field({ "default": 16777215, editor: { group: 'Quad', animatable: true } }) public var color:Color = Color.WHITE;
 
     /**
      * If set to `true`, this quad will be considered
@@ -75,7 +75,7 @@ class Quad extends Visual {
      * are still drawn normally (transparency is not inherited).
      * Useful for invisible containers or temporarily hiding quads.
      */
-    @field public var transparent(get,set):Bool;
+    @field({ "default": false, editor: { group: 'Quad' } }) public var transparent(get,set):Bool;
     inline function get_transparent():Bool {
         return flags & FLAG_TRANSPARENT == FLAG_TRANSPARENT;
     }
@@ -124,7 +124,7 @@ class Quad extends Visual {
      * Setting to null makes the quad display as a solid color.
      * The texture's asset reference count is automatically managed.
      */
-    @field public var texture(get,set):Texture;
+    @field({ editor: { group: 'Quad' } }) public var texture(get,set):Texture;
     inline function get_texture():Texture {
         return _texture;
     }

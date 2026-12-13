@@ -67,7 +67,7 @@ class Shape extends Mesh {
      * Points should be in counter-clockwise order for proper rendering.
      * The shape is automatically closed (last point connects to first).
      */
-    @field public var points(get, set):Array<Float>;
+    @field({ editor: { group: 'Shape', animatable: true } }) public var points(get, set):Array<Float>;
     inline function get_points():Array<Float> {
         return vertices;
     }

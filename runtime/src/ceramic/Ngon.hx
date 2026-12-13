@@ -59,7 +59,7 @@ class Ngon extends Mesh {
      *
      * Default: 32 (smooth circle approximation)
      */
-    @field public var sides(default,set):Int = 32;
+    @field({ "default": 32, min: 3, editor: { group: 'Shape' } }) public var sides(default,set):Int = 32;
     inline function set_sides(sides:Int):Int {
         if (this.sides == sides) return sides;
         this.sides = sides;
@@ -75,7 +75,7 @@ class Ngon extends Mesh {
      *
      * Default: 50
      */
-    @field public var radius(default,set):Float = 50;
+    @field({ "default": 50, min: 0, editor: { group: 'Shape', animatable: true } }) public var radius(default,set):Float = 50;
     function set_radius(radius:Float):Float {
         if (this.radius == radius) return radius;
         this.radius = radius;

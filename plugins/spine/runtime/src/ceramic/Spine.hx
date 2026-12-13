@@ -437,7 +437,7 @@ class Spine extends Visual {
      * Determines the pivot point for positioning and transformations.
      * Default is 0.5 (center).
      */
-    @field public var skeletonOriginX(default, set):Float = 0.5;
+    @field({ "default": 0.5, editor: { group: 'Spine', label: 'Origin X', step: 0.01 } }) public var skeletonOriginX(default, set):Float = 0.5;
     function set_skeletonOriginX(skeletonOriginX:Float):Float {
         if (this.skeletonOriginX == skeletonOriginX) return skeletonOriginX;
         this.skeletonOriginX = skeletonOriginX;
@@ -450,7 +450,7 @@ class Spine extends Visual {
      * Determines the pivot point for positioning and transformations.
      * Default is 0.5 (center).
      */
-    @field public var skeletonOriginY(default, set):Float = 0.5;
+    @field({ "default": 0.5, editor: { group: 'Spine', label: 'Origin Y', step: 0.01 } }) public var skeletonOriginY(default, set):Float = 0.5;
     function set_skeletonOriginY(skeletonOriginY:Float):Float {
         if (this.skeletonOriginY == skeletonOriginY) return skeletonOriginY;
         this.skeletonOriginY = skeletonOriginY;
@@ -463,7 +463,7 @@ class Spine extends Visual {
      * Use this to resize the skeleton without affecting individual bone scales.
      * Default is 1.0 (original size).
      */
-    @field public var skeletonScale(default, set):Float = 1.0;
+    @field({ "default": 1, editor: { group: 'Spine', step: 0.01, animatable: true } }) public var skeletonScale(default, set):Float = 1.0;
     function set_skeletonScale(skeletonScale:Float):Float {
         if (this.skeletonScale == skeletonScale) return skeletonScale;
         this.skeletonScale = skeletonScale;
@@ -596,7 +596,7 @@ class Spine extends Visual {
      * Multiplied with individual slot and attachment colors.
      * Default is WHITE (no tinting).
      */
-    @field public var color(default, set):Color = Color.WHITE;
+    @field({ "default": 16777215, editor: { group: 'Spine', animatable: true } }) public var color(default, set):Color = Color.WHITE;
     function set_color(color:Color):Color {
         if (this.color == color) return color;
         this.color = color;
@@ -640,7 +640,7 @@ class Spine extends Visual {
      * The Spine skeleton data containing all animations, bones, and slots.
      * Setting this property loads a new skeleton and resets the animation state.
      */
-    @field public var spineData(default, set):SpineData = null;
+    @field({ editor: { group: 'Spine', label: 'Skeleton' } }) public var spineData(default, set):SpineData = null;
     function set_spineData(spineData:SpineData):SpineData {
         if (this.spineData == spineData) return spineData;
 
@@ -738,7 +738,7 @@ class Spine extends Visual {
      * Skins allow swapping attachment sets at runtime (e.g., different armor sets).
      * Set to null to use the default skin.
      */
-    @field public var skin(default, set):String = null;
+    @field({ editor: { group: 'Spine', namesFrom: 'spine-skins' } }) public var skin(default, set):String = null;
     function set_skin(skin:String):String {
         if (this.skin == skin) return skin;
         this.skin = skin;
@@ -770,7 +770,7 @@ class Spine extends Visual {
      * Setting this property starts the animation immediately.
      * Set to null to clear the animation.
      */
-    @field public var animation(default, set):String = null;
+    @field({ editor: { group: 'Spine', namesFrom: 'spine-animations' } }) public var animation(default, set):String = null;
     function set_animation(animation:String):String {
         if (!_settingNextAnimation) {
             if (nextAnimations != null) nextAnimations = null;
@@ -802,7 +802,7 @@ class Spine extends Visual {
      * Whether the current animation should loop continuously.
      * Only applies to the main animation, not animations in `nextAnimations`.
      */
-    @field public var loop(default, set):Bool = true;
+    @field({ "default": true, editor: { group: 'Spine' } }) public var loop(default, set):Bool = true;
     function set_loop(loop:Bool):Bool {
         if (this.loop == loop) return loop;
         this.loop = loop;

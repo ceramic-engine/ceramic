@@ -44,7 +44,7 @@ class Border extends Mesh {
      * Position of the border relative to the rectangle bounds.
      * Can be INSIDE, OUTSIDE, or CENTERED.
      */
-    @field public var borderPosition(default,set):BorderPosition = INSIDE;
+    @field({ "default": 'inside', editor: { group: 'Shape', label: 'Drawn', choices: ['inside', 'middle', 'outside'] } }) public var borderPosition(default,set):BorderPosition = INSIDE;
     inline function set_borderPosition(borderPosition:BorderPosition):BorderPosition {
         if (this.borderPosition == borderPosition) return borderPosition;
         this.borderPosition = borderPosition;
@@ -56,7 +56,7 @@ class Border extends Mesh {
      * Default size of all borders in pixels.
      * Individual border sizes override this value.
      */
-    @field public var borderSize(default,set):Float = 1;
+    @field({ "default": 1, min: 0, editor: { group: 'Shape', label: 'Size', animatable: true } }) public var borderSize(default,set):Float = 1;
     inline function set_borderSize(borderSize:Float):Float {
         if (this.borderSize == borderSize) return borderSize;
         this.borderSize = borderSize;
@@ -116,7 +116,7 @@ class Border extends Mesh {
      * Default color for all borders.
      * Individual border colors override this value.
      */
-    @field public var borderColor(default,set):Color = Color.GRAY;
+    @field({ "default": 8421504, editor: { group: 'Shape', label: 'Color', animatable: true } }) public var borderColor(default,set):Color = Color.GRAY;
     inline function set_borderColor(borderColor:Color):Color {
         if (this.borderColor == borderColor) return borderColor;
         this.borderColor = borderColor;

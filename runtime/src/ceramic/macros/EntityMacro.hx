@@ -614,13 +614,14 @@ class EntityMacro {
                             var fieldName = field.name;
 
                             // Create prop from var
+                            // (its other marks stay with it: what reads them, like `@field`, still finds them)
                             var propField = {
                                 pos: field.pos,
                                 name: fieldName,
                                 kind: FProp('default', 'set', type, expr),
                                 access: field.access,
                                 doc: field.doc,
-                                meta: []
+                                meta: [for (kept in field.meta) if (kept.name != 'content') kept]
                             };
                             newFields.push(propField);
 

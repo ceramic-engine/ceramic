@@ -1339,7 +1339,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The blending to use for this visual.
      */
-    @field public var blending(default,set):Blending = Blending.AUTO;
+    @field({ "default": 'auto', editor: { group: 'Display', choices: ['auto', 'alpha', 'add', 'multiply', 'screen', 'premultiplied_alpha', 'set', 'replace'] } }) public var blending(default,set):Blending = Blending.AUTO;
     function set_blending(blending:Blending):Blending {
         // No dirty flag for this one (render on demand)
         if (this.blending != blending) ceramic.App.app.requestRender();
@@ -1349,7 +1349,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * Set to `false` to make this visual (and all of its children) invisible and not rendered.
      */
-    @field public var visible(default,set):Bool = true;
+    @field({ "default": true, editor: { group: 'Display', animatable: true } }) public var visible(default,set):Bool = true;
     function set_visible(visible:Bool):Bool {
         if (this.visible == visible) return visible;
         this.visible = visible;
@@ -1360,7 +1360,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * Set to `false` to make this visual (and all of its children) not touchable
      */
-    @field public var touchable(default,set):Bool = true;
+    @field({ "default": true, editor: { group: 'Display', displayOnly: true } }) public var touchable(default,set):Bool = true;
     function set_touchable(touchable:Bool):Bool {
         if (this.touchable == touchable) return touchable;
         this.touchable = touchable;
@@ -1375,7 +1375,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * In practice, it is advised to use integer values like `1`, `2`, `3`... to order your visuals,
      * like you would do with z-index on CSS elements.
      */
-    @field public var depth(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Display', displayOnly: true } }) public var depth(default,set):Float = 0;
     function set_depth(depth:Float):Float {
         if (this.depth == depth) return depth;
         this.depth = depth;
@@ -1420,9 +1420,9 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * ```
      */
     #if ceramic_no_depth_range
-    @field public var depthRange(default,set):Float = -1;
+    @field({ "default": 1, editor: { group: 'Display' } }) public var depthRange(default,set):Float = -1;
     #else
-    public var depthRange(default,set):Float = 1;
+    @field({ "default": 1, editor: { group: 'Display' } }) public var depthRange(default,set):Float = 1;
     #end
     function set_depthRange(depthRange:Float):Float {
         if (this.depthRange == depthRange) return depthRange;
@@ -1435,7 +1435,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * The **x** position of this visual.
      * Relative to its parent, or screen if this visual has no parent.
      */
-    @field public var x(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', animatable: true } }) public var x(default,set):Float = 0;
     function set_x(x:Float):Float {
         if (this.x == x) return x;
         this.x = x;
@@ -1447,7 +1447,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * The **y** position of this visual.
      * Relative to its parent, or screen if this visual has no parent.
      */
-    @field public var y(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', animatable: true } }) public var y(default,set):Float = 0;
     function set_y(y:Float):Float {
         if (this.y == y) return y;
         this.y = y;
@@ -1458,7 +1458,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The **scaleX** value of this visual.
      */
-    @field public var scaleX(default,set):Float = 1;
+    @field({ "default": 1, editor: { group: 'Transform', label: 'Scale X', step: 0.01, animatable: true } }) public var scaleX(default,set):Float = 1;
     function set_scaleX(scaleX:Float):Float {
         if (this.scaleX == scaleX) return scaleX;
         this.scaleX = scaleX;
@@ -1470,7 +1470,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The **scaleY** value of this visual.
      */
-    @field public var scaleY(default,set):Float = 1;
+    @field({ "default": 1, editor: { group: 'Transform', label: 'Scale Y', step: 0.01, animatable: true } }) public var scaleY(default,set):Float = 1;
     function set_scaleY(scaleY:Float):Float {
         if (this.scaleY == scaleY) return scaleY;
         this.scaleY = scaleY;
@@ -1482,7 +1482,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The **skewX** value of this visual.
      */
-    @field public var skewX(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Skew X', animatable: true } }) public var skewX(default,set):Float = 0;
     function set_skewX(skewX:Float):Float {
         if (this.skewX == skewX) return skewX;
         this.skewX = skewX;
@@ -1494,7 +1494,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * The **skewY** value of this visual.
      */
-    @field public var skewY(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Skew Y', animatable: true } }) public var skewY(default,set):Float = 0;
     function set_skewY(skewY:Float):Float {
         if (this.skewY == skewY) return skewY;
         this.skewY = skewY;
@@ -1510,7 +1510,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * Use `1` to make it relative to the **right** of the visual, or `0.5` to make it
      * relative to the **horizontal center** of the visual.
      */
-    @field public var anchorX(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Anchor X', step: 0.01, animatable: true } }) public var anchorX(default,set):Float = 0;
     function set_anchorX(anchorX:Float):Float {
         if (this.anchorX == anchorX) return anchorX;
         this.anchorX = anchorX;
@@ -1525,7 +1525,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * Use `1` to make it relative to the **bottom** of the visual, or `0.5` to make it
      * relative to the **vertical center** of the visual.
      */
-    @field public var anchorY(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Anchor Y', step: 0.01, animatable: true } }) public var anchorY(default,set):Float = 0;
     function set_anchorY(anchorY:Float):Float {
         if (this.anchorY == anchorY) return anchorY;
         this.anchorY = anchorY;
@@ -1539,7 +1539,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * Some subclasses of `Visual` are computing it automatically
      * like `Text` from its textual content or `Quad` when a texture is assigned to it.
      */
-    @field public var width(get,set):Float;
+    @field({ "default": 0, editor: { group: 'Transform', animatable: true } }) public var width(get,set):Float;
     var _width:Float = 0;
     function get_width():Float {
         return _width;
@@ -1559,7 +1559,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * Some subclasses of `Visual` are computing it automatically
      * like `Text` from its textual content or `Quad` when a texture is assigned to it.
      */
-    @field public var height(get,set):Float;
+    @field({ "default": 0, editor: { group: 'Transform', animatable: true } }) public var height(get,set):Float;
     var _height:Float = 0;
     function get_height():Float {
         return _height;
@@ -1584,7 +1584,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      *
      * May be useful to render pixel perfect scenes onto `ceramic.Filter`.
      */
-    @field public var roundTranslation(default,set):Int = -1;
+    @field({ "default": -1, min: -1, editor: { group: 'Display', label: 'Rounding' } }) public var roundTranslation(default,set):Int = -1;
     function set_roundTranslation(roundTranslation:Int):Int {
         if (this.roundTranslation == roundTranslation) return roundTranslation;
         this.roundTranslation = roundTranslation;
@@ -1596,7 +1596,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * Rotation of the visual in degrees.
      * The center of the rotation depends on `anchorX` and `anchorY`.
      */
-    @field public var rotation(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Transform', animatable: true, degrees: true } }) public var rotation(default,set):Float = 0;
     function set_rotation(rotation:Float):Float {
         if (this.rotation == rotation) return rotation;
         this.rotation = rotation;
@@ -1608,7 +1608,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
     /**
      * Alpha of the visual. Must be a value between `0` (transparent) and `1` (fully opaque)
      */
-    @field({ min: 0, max: 1 }) public var alpha(default,set):Float = 1;
+    @field({ "default": 1, min: 0, max: 1, editor: { group: 'Display', step: 0.01, animatable: true } }) public var alpha(default,set):Float = 1;
     function set_alpha(alpha:Float):Float {
         if (this.alpha == alpha) return alpha;
         this.alpha = alpha;
@@ -1622,7 +1622,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * the visual with a `tx` value of `translateX`.
      * Only recommended for advanced usage as `x` property should be used in general instead.
      */
-    @field public var translateX(get, set):Float;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Translate X', animatable: true } }) public var translateX(get, set):Float;
     inline function get_translateX():Float {
         return transform != null ? transform.tx : 0;
     }
@@ -1651,7 +1651,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * the visual with a `ty` value of `translateY`.
      * Only recommended for advanced usage as `y` property should be used in general instead.
      */
-    @field public var translateY(get, set):Float;
+    @field({ "default": 0, editor: { group: 'Transform', label: 'Translate Y', animatable: true } }) public var translateY(get, set):Float;
     inline function get_translateY():Float {
         return transform != null ? transform.ty : 0;
     }
@@ -1890,7 +1890,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * carries nothing pays nothing for it: what plays is held by an
      * `AudioEventCarrier` made the first time an event is set.
      */
-    @field public var audioEvent(get,set):AudioEventId;
+    @field({ editor: { group: 'Sound', label: 'While here', namesFrom: 'audio-events', displayOnly: true } }) public var audioEvent(get,set):AudioEventId;
     function get_audioEvent():AudioEventId {
         var carrier = AudioEventCarrier.of(this);
         return carrier != null ? carrier.event : null;
@@ -1912,7 +1912,7 @@ class Visual extends #if ceramic_visual_base VisualBase #else Entity #end #if pl
      * hero.audioTrigger = Banks.PLAYER.FOOTSTEP;
      * ```
      */
-    @field public var audioTrigger(get,set):AudioEventId;
+    @field({ editor: { group: 'Sound', label: 'Once', animatable: true, namesFrom: 'audio-events', displayOnly: true } }) public var audioTrigger(get,set):AudioEventId;
     function get_audioTrigger():AudioEventId {
         var carrier = AudioEventCarrier.of(this);
         return carrier != null ? carrier.lastTriggered : null;

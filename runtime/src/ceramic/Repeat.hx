@@ -97,7 +97,7 @@ class Repeat extends Visual {
      * Horizontal spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    @field public var spacingX(default, set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing X' } }) public var spacingX(default, set):Float = 0;
     function set_spacingX(spacingX:Float):Float {
         if (this.spacingX != spacingX) {
             this.spacingX = spacingX;
@@ -110,7 +110,7 @@ class Repeat extends Visual {
      * Vertical spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    @field public var spacingY(default, set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing Y' } }) public var spacingY(default, set):Float = 0;
     function set_spacingY(spacingY:Float):Float {
         if (this.spacingY != spacingY) {
             this.spacingY = spacingY;
@@ -141,7 +141,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture horizontally.
      * When false, the texture is stretched to fill the width instead of tiling.
      */
-    @field public var repeatX(default, set):Bool = true;
+    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat X' } }) public var repeatX(default, set):Bool = true;
     function set_repeatX(repeatX:Bool):Bool {
         if (this.repeatX != repeatX) {
             this.repeatX = repeatX;
@@ -154,7 +154,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture vertically.
      * When false, the texture is stretched to fill the height instead of tiling.
      */
-    @field public var repeatY(default, set):Bool = true;
+    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat Y' } }) public var repeatY(default, set):Bool = true;
     function set_repeatY(repeatY:Bool):Bool {
         if (this.repeatY != repeatY) {
             this.repeatY = repeatY;
@@ -185,7 +185,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles horizontally.
      * Creates a seamless pattern by flipping every other column.
      */
-    @field public var mirrorX(default,set):Bool = false;
+    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror X' } }) public var mirrorX(default,set):Bool = false;
     inline function set_mirrorX(mirrorX:Bool):Bool {
         if (this.mirrorX != mirrorX) {
             this.mirrorX = mirrorX;
@@ -198,7 +198,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles vertically.
      * Creates a seamless pattern by flipping every other row.
      */
-    @field public var mirrorY(default,set):Bool = false;
+    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror Y' } }) public var mirrorY(default,set):Bool = false;
     inline function set_mirrorY(mirrorY:Bool):Bool {
         if (this.mirrorY != mirrorY) {
             this.mirrorY = mirrorY;
@@ -229,7 +229,7 @@ class Repeat extends Visual {
      * The texture to repeat across the area.
      * Setting this will clear any previously set tile.
      */
-    @field public var texture(get,set):Texture;
+    @field({ editor: { group: 'Repeat' } }) public var texture(get,set):Texture;
     inline function get_texture():Texture {
         return quads.unsafeGet(0).texture;
     }
@@ -338,7 +338,7 @@ class Repeat extends Visual {
      * The color tint applied to all repeated tiles.
      * White (0xFFFFFF) means no tinting.
      */
-    @field public var color(get,set):Color;
+    @field({ "default": 16777215, editor: { group: 'Repeat', animatable: true } }) public var color(get,set):Color;
     inline function get_color():Color {
         return quads.unsafeGet(0).color;
     }

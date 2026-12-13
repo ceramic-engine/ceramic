@@ -57,14 +57,14 @@ class Sprite<T=String> extends Visual {
      * Time scale multiplier for animation playback speed.
      * Values > 1.0 speed up the animation, < 1.0 slow it down.
      */
-    @field public var timeScale:Float = 1.0;
+    @field({ "default": 1, editor: { group: 'Sprite', step: 0.01 } }) public var timeScale:Float = 1.0;
 
     /**
      * The current animation being played.
      * Can be a String or an enum value depending on the type parameter T.
      * Setting this property resets the animation time to 0.
      */
-    @field public var animation(default,set):T = null;
+    @field({ editor: { group: 'Sprite', namesFrom: 'sprite-animations' } }) public var animation(default,set):T = null;
     function set_animation(animation:T):T {
         if (this.animation == animation) return animation;
         this.animation = animation;
@@ -91,7 +91,7 @@ class Sprite<T=String> extends Visual {
      * Horizontal offset applied to the frame position.
      * Useful for fine-tuning sprite alignment.
      */
-    @field public var frameOffsetX(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Sprite', label: 'Offset X' } }) public var frameOffsetX(default,set):Float = 0;
     function set_frameOffsetX(frameOffsetX:Float):Float {
         if (this.frameOffsetX != frameOffsetX) {
             this.frameOffsetX = frameOffsetX;
@@ -104,7 +104,7 @@ class Sprite<T=String> extends Visual {
      * Vertical offset applied to the frame position.
      * Useful for fine-tuning sprite alignment.
      */
-    @field public var frameOffsetY(default,set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Sprite', label: 'Offset Y' } }) public var frameOffsetY(default,set):Float = 0;
     function set_frameOffsetY(frameOffsetY:Float):Float {
         if (this.frameOffsetY != frameOffsetY) {
             this.frameOffsetY = frameOffsetY;
@@ -127,7 +127,7 @@ class Sprite<T=String> extends Visual {
      * The sprite sheet containing animation data.
      * Setting this property resets the animation time.
      */
-    @field public var sheet(default,set):SpriteSheet = null;
+    @field({ editor: { group: 'Sprite' } }) public var sheet(default,set):SpriteSheet = null;
     function set_sheet(sheet:SpriteSheet):SpriteSheet {
         if (this.sheet == sheet) return sheet;
         this.sheet = sheet;
@@ -204,7 +204,7 @@ class Sprite<T=String> extends Visual {
      * When true, animation restarts from beginning after completion.
      * When false, animation stops on the last frame.
      */
-    @field public var loop:Bool = true;
+    @field({ "default": true, editor: { group: 'Sprite' } }) public var loop:Bool = true;
 
     /**
      * The internal quad used to render the sprite frame.

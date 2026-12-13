@@ -211,6 +211,12 @@ class Project extends Entity {
         check('engine: a visual of the project has the fields of a quad', ceramic.Schema.type('game.Tooltip') != null && ceramic.Schema.type('game.Tooltip').field('texture') != null
             && ceramic.Schema.type('game.Tooltip').field('texture').owner == 'ceramic.Quad' && ceramic.Schema.type('game.Tooltip').field('label').owner == null);
 
+        // A field another macro rewrites keeps its mark
+        final keptRounded:Array<Dynamic> = [ceramic.RoundedRect];
+        final rounded = ceramic.Schema.type('ceramic.RoundedRect');
+        check('engine: a field rewritten by another macro is still one', keptRounded.length == 1 && rounded != null && rounded.field('radiusTopLeft') != null && rounded.field('radiusTopLeft').kind == FLOAT
+            && rounded.field('color') != null && rounded.field('color').owner == 'ceramic.Mesh');
+
         // No `schema` in the data: the types come from the classes
         final fragment = new Fragment();
         fragment.autoUpdateTimeline = false;

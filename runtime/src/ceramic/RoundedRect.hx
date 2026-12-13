@@ -53,7 +53,7 @@ class RoundedRect extends Shape {
      * 
      * Default: 10 (smooth curves)
      */
-    @field @content public var segments:Int = 10;
+    @field({ "default": 10, min: 1, editor: { group: 'Shape' } }) @content public var segments:Int = 10;
 
     /**
      * Radius of the top-left corner in pixels.
@@ -62,7 +62,7 @@ class RoundedRect extends Shape {
      * The radius is clamped to half the smaller dimension
      * to prevent overlapping corners.
      */
-    @field @content public var radiusTopLeft:Float = 0;
+    @field({ "default": 0, min: 0, editor: { group: 'Shape', label: 'Top left', animatable: true } }) @content public var radiusTopLeft:Float = 0;
 
     /**
      * Radius of the top-right corner in pixels.
@@ -71,7 +71,7 @@ class RoundedRect extends Shape {
      * The radius is clamped to half the smaller dimension
      * to prevent overlapping corners.
      */
-    @field @content public var radiusTopRight:Float = 0;
+    @field({ "default": 0, min: 0, editor: { group: 'Shape', label: 'Top right', animatable: true } }) @content public var radiusTopRight:Float = 0;
 
     /**
      * Radius of the bottom-right corner in pixels.
@@ -80,7 +80,7 @@ class RoundedRect extends Shape {
      * The radius is clamped to half the smaller dimension
      * to prevent overlapping corners.
      */
-    @field @content public var radiusBottomRight:Float = 0;
+    @field({ "default": 0, min: 0, editor: { group: 'Shape', label: 'Bottom right', animatable: true } }) @content public var radiusBottomRight:Float = 0;
 
     /**
      * Radius of the bottom-left corner in pixels.
@@ -89,7 +89,7 @@ class RoundedRect extends Shape {
      * The radius is clamped to half the smaller dimension
      * to prevent overlapping corners.
      */
-    @field @content public var radiusBottomLeft:Float = 0;
+    @field({ "default": 0, min: 0, editor: { group: 'Shape', label: 'Bottom left', animatable: true } }) @content public var radiusBottomLeft:Float = 0;
 
     override public function set_width(width:Float):Float {
         if (this.width == width) return width;

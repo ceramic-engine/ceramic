@@ -95,7 +95,7 @@ class Line extends Mesh {
      * line.contentDirty = true; // Must set to update
      * ```
      */
-    @field public var points(default, set):Array<Float> = null;
+    @field({ editor: { group: 'Shape', animatable: true } }) public var points(default, set):Array<Float> = null;
 
     inline function set_points(points:Array<Float>):Array<Float> {
         this.points = points;
@@ -141,7 +141,7 @@ class Line extends Mesh {
      *
      * Default: 1
      */
-    @field public var thickness(default, set):Float = 1;
+    @field({ "default": 1, min: 0, editor: { group: 'Shape', animatable: true } }) public var thickness(default, set):Float = 1;
 
     inline function set_thickness(thickness:Float):Float {
         if (this.thickness == thickness)
@@ -208,7 +208,7 @@ class Line extends Mesh {
      *
      * Default: false
      */
-    @field public var loop(default, set):Bool = false;
+    @field({ "default": false, editor: { group: 'Shape', label: 'Closed' } }) public var loop(default, set):Bool = false;
 
     inline function set_loop(loop:Bool):Bool {
         if (this.loop == loop)

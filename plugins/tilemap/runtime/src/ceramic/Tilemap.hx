@@ -79,7 +79,7 @@ class Tilemap extends Quad {
      *
      * When null, the tilemap renders nothing and has zero size.
      */
-    @field public var tilemapData(default,set):TilemapData = null;
+    @field({ editor: { group: 'Tilemap', label: 'Map' } }) public var tilemapData(default,set):TilemapData = null;
     function set_tilemapData(tilemapData:TilemapData):TilemapData {
         if (this.tilemapData == tilemapData) return tilemapData;
         this.tilemapData = tilemapData;
@@ -106,7 +106,7 @@ class Tilemap extends Quad {
      * This is useful for implementing zoom or creating tilemaps
      * with different visual scales while maintaining the same data.
      */
-    @field public var tileScale(default,set):Float = 1.0;
+    @field({ "default": 1, min: 0, editor: { group: 'Tilemap', step: 0.01 } }) public var tileScale(default,set):Float = 1.0;
     function set_tileScale(tileScale:Float):Float {
         if (this.tileScale == tileScale) return tileScale;
         this.tileScale = tileScale;
