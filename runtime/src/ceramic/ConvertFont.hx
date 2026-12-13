@@ -36,7 +36,7 @@ class ConvertFont implements ConvertField<String,BitmapFont> {
      * @param basic The font asset name to load
      * @param done Callback invoked with the loaded BitmapFont instance
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:String, done:BitmapFont->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:String, done:BitmapFont->Void):Void {
 
         if (basic != null) {
             if (basic == app.defaultFont.asset.name) {
@@ -62,7 +62,7 @@ class ConvertFont implements ConvertField<String,BitmapFont> {
      * @param value The BitmapFont instance to convert
      * @return The font's asset name, or null if the font or its asset is null
      */
-    public function fieldToBasic(instance:Entity, field:String, value:BitmapFont):String {
+    public function fieldToBasic(instance:Any, field:String, value:BitmapFont):String {
 
         return (value == null || value.asset == null) ? null : value.asset.name;
 

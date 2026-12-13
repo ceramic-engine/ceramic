@@ -34,7 +34,7 @@ class ConvertSpineData implements ConvertField<String,SpineData> {
      * @param basic The string value (asset name) to convert from
      * @param done Callback invoked with the loaded SpineData (or null if loading fails)
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:String, done:SpineData->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:String, done:SpineData->Void):Void {
 
         if (basic != null) {
             assets.ensureSpine(basic, null, null, function(asset:SpineAsset) {
@@ -59,7 +59,7 @@ class ConvertSpineData implements ConvertField<String,SpineData> {
      * @param value The SpineData value to convert
      * @return The asset name string, or null if the SpineData has no associated asset
      */
-    public function fieldToBasic(instance:Entity, field:String, value:SpineData):String {
+    public function fieldToBasic(instance:Any, field:String, value:SpineData):String {
 
         return (value == null || value.asset == null) ? null : value.asset.name;
 

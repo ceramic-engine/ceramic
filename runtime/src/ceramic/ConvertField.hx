@@ -16,11 +16,11 @@ interface ConvertField<T,U> {
      * A usable `Assets` instance must be provided and the result will only be
      * provided asynchronously by calling `done` callback.
      */
-    function basicToField(instance:Entity, field:String, assets:Assets, basic:T, done:U->Void):Void;
+    function basicToField(instance:Any, field:String, assets:Assets, basic:T, done:U->Void):Void;
 
     /**
      * Get a basic type from the field value.
      */
-    function fieldToBasic(instance:Entity, field:String, value:U):T;
+    function fieldToBasic(instance:Any, field:String, value:U):T;
 
 }

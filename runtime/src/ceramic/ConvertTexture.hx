@@ -32,7 +32,7 @@ class ConvertTexture implements ConvertField<String,Texture> {
      * @param basic The image asset name to load
      * @param done Callback invoked with the loaded Texture instance
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:String, done:Texture->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:String, done:Texture->Void):Void {
 
         if (basic != null) {
             assets.ensureImage(basic, null, null, function(asset:ImageAsset) {
@@ -53,7 +53,7 @@ class ConvertTexture implements ConvertField<String,Texture> {
      * @param value The Texture instance to convert
      * @return The texture's asset name, or null if the texture or its asset is null
      */
-    public function fieldToBasic(instance:Entity, field:String, value:Texture):String {
+    public function fieldToBasic(instance:Any, field:String, value:Texture):String {
 
         return (value == null || value.asset == null) ? null : value.asset.name;
 

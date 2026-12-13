@@ -31,7 +31,7 @@ class ConvertFragmentData implements ConvertField<Dynamic,FragmentData> {
      * @param basic The FragmentData value to pass through
      * @param done Callback invoked with the same FragmentData value
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:Dynamic, done:FragmentData->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:Dynamic, done:FragmentData->Void):Void {
 
         done(basic);
 
@@ -48,7 +48,7 @@ class ConvertFragmentData implements ConvertField<Dynamic,FragmentData> {
      * @param value The FragmentData value to pass through
      * @return The same FragmentData value
      */
-    public function fieldToBasic(instance:Entity, field:String, value:FragmentData):Dynamic {
+    public function fieldToBasic(instance:Any, field:String, value:FragmentData):Dynamic {
 
         return value;
 

@@ -25,7 +25,7 @@ class ConvertSpriteSheet implements ConvertField<String,SpriteSheet> {
      * @param basic The sprite sheet asset name
      * @param done Callback with the loaded SpriteSheet (or null if loading fails)
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:String, done:SpriteSheet->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:String, done:SpriteSheet->Void):Void {
 
         if (basic != null) {
             assets.ensureSprite(basic, null, null, function(asset:SpriteAsset) {
@@ -45,7 +45,7 @@ class ConvertSpriteSheet implements ConvertField<String,SpriteSheet> {
      * @param value The SpriteSheet instance
      * @return The asset name, or null if the sheet has no associated asset
      */
-    public function fieldToBasic(instance:Entity, field:String, value:SpriteSheet):String {
+    public function fieldToBasic(instance:Any, field:String, value:SpriteSheet):String {
 
         return (value == null || value.asset == null) ? null : value.asset.name;
 

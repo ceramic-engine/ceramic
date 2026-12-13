@@ -32,7 +32,7 @@ class ConvertMap<T> implements ConvertField<DynamicAccess<T>,Map<String,T>> {
      * @param basic The DynamicAccess object to convert
      * @param done Callback invoked with the converted Map instance
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:DynamicAccess<T>, done:Map<String,T>->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:DynamicAccess<T>, done:Map<String,T>->Void):Void {
 
         if (basic == null) {
             done(null);
@@ -60,7 +60,7 @@ class ConvertMap<T> implements ConvertField<DynamicAccess<T>,Map<String,T>> {
      * @param value The Map instance to convert
      * @return A DynamicAccess object containing all map entries
      */
-    public function fieldToBasic(instance:Entity, field:String, value:Map<String,T>):DynamicAccess<T> {
+    public function fieldToBasic(instance:Any, field:String, value:Map<String,T>):DynamicAccess<T> {
 
         if (value == null) return null;
 

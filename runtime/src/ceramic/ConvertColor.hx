@@ -40,7 +40,7 @@ class ConvertColor implements ConvertField<Any,Color> {
      * @param basic The source value to convert (string or number)
      * @param done Callback invoked with the converted Color instance
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:Any, done:Color->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:Any, done:Color->Void):Void {
 
         if (basic != null) {
             if (basic is String) {
@@ -68,7 +68,7 @@ class ConvertColor implements ConvertField<Any,Color> {
      * @param value The Color instance to convert
      * @return Either a web color string or numeric value
      */
-    public function fieldToBasic(instance:Entity, field:String, value:Color):Any {
+    public function fieldToBasic(instance:Any, field:String, value:Color):Any {
 
         return preferStringBasic ? value.toWebString() : value;
 

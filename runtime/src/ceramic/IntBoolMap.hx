@@ -36,6 +36,7 @@ using ceramic.Extensions;
  * @see IntFloatMap
  * @see IntMap
  */
+@table('Int', 'Bool')
 abstract IntBoolMap(IntIntMap) {
 
     public var size(get,never):Int;

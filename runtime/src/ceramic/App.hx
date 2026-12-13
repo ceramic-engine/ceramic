@@ -1624,6 +1624,12 @@ class App extends Entity {
         converters.set('ceramic.ReadOnlyArray<Int>', new ConvertArray<Int>());
         converters.set('ceramic.ReadOnlyArray<String>', new ConvertArray<String>());
         converters.set('ceramic.IntBoolMap', new ConvertIntBoolMap());
+        converters.set('ceramic.IntIntMap', new ConvertIntIntMap());
+        converters.set('ceramic.IntFloatMap', new ConvertIntFloatMap());
+        converters.set('ceramic.IntMap<String>', new ConvertIntMap<String>());
+        converters.set('ceramic.IntMap<Bool>', new ConvertIntMap<Bool>());
+        converters.set('ceramic.IntMap<Int>', new ConvertIntMap<Int>());
+        converters.set('ceramic.IntMap<Float>', new ConvertIntMap<Float>());
 
     }
 

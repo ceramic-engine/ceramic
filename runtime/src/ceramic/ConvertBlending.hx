@@ -16,7 +16,7 @@ class ConvertBlending implements ConvertField<Any,Blending> {
 
     public function new() {}
 
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:Any, done:Blending->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:Any, done:Blending->Void):Void {
 
         if (basic == null) {
             done(Blending.AUTO);
@@ -39,7 +39,7 @@ class ConvertBlending implements ConvertField<Any,Blending> {
 
     }
 
-    public function fieldToBasic(instance:Entity, field:String, value:Blending):Any {
+    public function fieldToBasic(instance:Any, field:String, value:Blending):Any {
 
         return value.toString();
 

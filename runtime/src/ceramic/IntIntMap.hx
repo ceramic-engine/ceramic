@@ -34,6 +34,7 @@ import haxe.ds.Vector;
  * @see IntFloatMap
  * @see IntBoolMap
  */
+@table('Int', 'Int')
 class IntIntMap {
 
     static inline var INT_PHI = 0x9E3779B9;
@@ -485,6 +486,7 @@ class IntIntMap {
  * Fallback implementation of IntIntMap for non-C++/C# targets.
  * Uses standard Map internally with additional tracking for iteration.
  */
+@table('Int', 'Int')
 class IntIntMap {
 
     /**

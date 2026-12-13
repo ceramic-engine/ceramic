@@ -32,7 +32,7 @@ class ConvertArray<T> implements ConvertField<Array<T>,Array<T>> {
      * @param basic The source array to convert
      * @param done Callback invoked with the converted array copy
      */
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:Array<T>, done:Array<T>->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:Array<T>, done:Array<T>->Void):Void {
 
         if (basic == null) {
             done(null);
@@ -57,7 +57,7 @@ class ConvertArray<T> implements ConvertField<Array<T>,Array<T>> {
      * @param value The field array to convert
      * @return A new array containing copies of all elements
      */
-    public function fieldToBasic(instance:Entity, field:String, value:Array<T>):Array<T> {
+    public function fieldToBasic(instance:Any, field:String, value:Array<T>):Array<T> {
 
         if (value == null) return null;
 

@@ -34,6 +34,7 @@ using ceramic.Extensions;
  * @see IntFloatMap
  * @see IntBoolMap
  */
+@table('Int', 'V')
 class IntMap<V> {
 
     inline static var NO_VALUE = 0;

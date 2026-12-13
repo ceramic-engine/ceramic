@@ -27,7 +27,7 @@ class ConvertSpineSlots implements ConvertField<Dynamic,IntBoolMap> {
 
     public function new() {}
 
-    public function basicToField(instance:Entity, field:String, assets:Assets, basic:Dynamic, done:IntBoolMap->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:Assets, basic:Dynamic, done:IntBoolMap->Void):Void {
 
         if (basic == null) {
             done(null);
@@ -44,7 +44,7 @@ class ConvertSpineSlots implements ConvertField<Dynamic,IntBoolMap> {
 
     }
 
-    public function fieldToBasic(instance:Entity, field:String, value:IntBoolMap):Dynamic {
+    public function fieldToBasic(instance:Any, field:String, value:IntBoolMap):Dynamic {
 
         if (value == null) return null;
 

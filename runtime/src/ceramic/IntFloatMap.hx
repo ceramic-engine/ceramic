@@ -30,6 +30,7 @@ using ceramic.Extensions;
  * @see IntIntMap
  * @see IntBoolMap
  */
+@table('Int', 'Float')
 class IntFloatMap {
 
     inline static var NO_VALUE = 0;
@@ -236,6 +237,7 @@ class IntFloatMap {
  * Fallback implementation of IntFloatMap for non-C++/C# targets.
  * Uses standard Map internally with additional tracking for iteration.
  */
+@table('Int', 'Float')
 class IntFloatMap {
 
     /**
