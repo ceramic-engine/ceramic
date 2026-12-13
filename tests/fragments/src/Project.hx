@@ -285,7 +285,7 @@ class Project extends Entity {
 
         // An object that is no entity
         final count:game.Counter = fragment.get('count', game.Counter);
-        check('schema items: an object that is no entity is an item', count != null && fragment.get('count') == count && fragment.entities.indexOf(cast count) == -1);
+        check('schema items: an object that is no entity is an item', count != null && fragment.get('count') == count && [for (entity in fragment.entities) if (entity.id == 'count') entity].length == 0);
         check('schema items: its fields, and the argument of its constructor from the field of its name', count != null && count.start == 5 && count.name == 'main' && count.nameGivenToConstructor == 'main');
         check('schema items: it points to an item', count != null && count.tooltip == tip);
         check('schema items: asked as another class, it is not found', fragment.get('count', Quad) == null && fragment.get('tip', Quad) == tip);
