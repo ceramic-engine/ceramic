@@ -59,6 +59,7 @@ class Project extends Entity {
 
         // Never hangs: a load that does not end is a failure
         ceramic.Timer.delay(this, 20.0, () -> {
+            if (finished) return;
             fail('timed out');
             finish();
         });
@@ -476,6 +477,10 @@ class Project extends Entity {
         App.app.logger.info('levels: $checks checks, $failures failed');
         #if (headless && nodejs)
         js.Node.process.exit(failures == 0 ? 0 : 1);
+        #end
+        #if unity
+        // (in Unity, the run of play mode ends when the app quits: see CeramicBatchMode)
+        App.app.quit();
         #end
 
     }

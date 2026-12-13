@@ -680,6 +680,10 @@ class Project extends Entity {
         #if (headless && nodejs)
         js.Node.process.exit(failures == 0 ? 0 : 1);
         #end
+        #if unity
+        // (in Unity, the run of play mode ends when the app quits: see CeramicBatchMode)
+        App.app.quit();
+        #end
 
     }
 

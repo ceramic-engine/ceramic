@@ -70,6 +70,7 @@ class Project extends Entity {
         final scene = new CheckScene();
         App.app.scenes.main = scene;
         Timer.delay(this, 5.0, () -> {
+            if (finished) return;
             fail('scene: timed out');
             finish();
         });
@@ -826,11 +827,19 @@ class Project extends Entity {
 
     }
 
+    var finished:Bool = false;
+
     function finish():Void {
 
+        if (finished) return;
+        finished = true;
         App.app.logger.info('fragments: $checks checks, $failures failed');
         #if (headless && nodejs)
         js.Node.process.exit(failures == 0 ? 0 : 1);
+        #end
+        #if unity
+        // (in Unity, the run of play mode ends when the app quits: see CeramicBatchMode)
+        App.app.quit();
         #end
 
     }
