@@ -315,7 +315,7 @@ class Project extends Entity {
 
     function namedConverter():Void {
 
-        ceramic.App.app.converters.set('test-shout', new Shout());
+        ceramic.App.app.namedConverters.set('test-shout', new Shout());
         final lamp:game.Lamp.LampState = Schema.create('game.LampState');
         var done = false;
         Schema.fill(lamp, 'game.LampState', { motto: 'light', lost: 'given', power: 7 }, null, null, () -> done = true);

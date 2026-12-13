@@ -88,7 +88,7 @@ class SpinePlugin {
             ceramic.App.app.converters.set('ceramic.SpineData', convertSpineData);
 
             // (asked for by name by the fields of a `Spine` that hold slots, see `ConvertSpineSlots`)
-            ceramic.App.app.converters.set(ConvertSpineSlots.NAME, new ConvertSpineSlots());
+            ceramic.App.app.namedConverters.set(ConvertSpineSlots.NAME, new ConvertSpineSlots());
 
             // Load additional shaders required by spine
             ceramic.App.app.onceDefaultAssetsLoad(null, function(assets) {

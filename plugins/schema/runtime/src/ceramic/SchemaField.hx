@@ -92,7 +92,7 @@ class SchemaField {
     public var keptOnRestore(default, null):Bool = false;
 
     /**
-     * The name of a converter of `App.converters` that makes the value of
+     * The name of a converter of `App.namedConverters` that makes the value of
      * the field from what a file writes, or null. Said by
      * `@field({ convert: 'spine-slots' })`: it comes before the converter
      * of the type of the field. What gives the converter (a plugin, the

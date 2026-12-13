@@ -22,7 +22,7 @@ package ceramic;
  */
 class ConvertSpineSlots implements ConvertField<Dynamic,IntBoolMap> {
 
-    /** The name the converter is registered under in `App.converters`. */
+    /** The name the converter is registered under in `App.namedConverters`. */
     public static inline final NAME:String = 'spine-slots';
 
     public function new() {}

@@ -772,6 +772,14 @@ class App extends Entity {
     public var converters:Map<String,ConvertField<Dynamic,Dynamic>> = new Map();
 
     /**
+     * Converters a field asks for by name, whatever its type, with
+     * `@field({ convert: 'spine-slots' })`. Registered under that name by
+     * what provides them (a plugin, the project). A field that names one
+     * is given its value by it instead of by the converter of its type.
+     */
+    public var namedConverters:Map<String,ConvertField<Dynamic,Dynamic>> = new Map();
+
+    /**
      * All active timelines in this app.
      */
     public var timelines:Timelines = new Timelines();

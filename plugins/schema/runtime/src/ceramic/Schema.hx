@@ -227,7 +227,7 @@ class Schema {
             // A field that names its converter is given its value by it, whatever its kind
             var named:ConvertField<Dynamic,Dynamic> = null;
             if (field.convert != null) {
-                named = cast ceramic.App.app.converters.get(field.convert);
+                named = ceramic.App.app.namedConverters.get(field.convert);
                 if (named == null) ceramic.Shortcuts.log.warning('Schema: no converter is registered as ${field.convert} (field $fieldName of $name)');
                 else if (!Std.isOfType(object, Entity)) {
                     ceramic.Shortcuts.log.warning('Schema: the converter ${field.convert} needs an entity (field $fieldName of $name)');
