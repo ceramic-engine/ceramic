@@ -429,8 +429,6 @@ class Textures implements spec.Textures {
     #end
     public function fetchTexturePixels(texture:Texture, ?result:ceramic.UInt8Array):ceramic.UInt8Array {
 
-        // TODO read pixel directly from CPU if unityTexture.isReadable is true
-
         var unityTexture = (texture:TextureImpl).unityTexture;
         var didCreateTemporaryTexture = false;
 
@@ -449,6 +447,22 @@ class Textures implements spec.Textures {
 
                 unityengine.RenderTexture.active = previousActiveRenderTexture;
             }
+        }
+
+        else if (untyped __cs__('!{0}.isReadable', unityTexture)) {
+            // A texture of an asset is not kept in memory for scripts to read: its pixels are
+            // drawn in a temporary render texture, and read from there
+            didCreateTemporaryTexture = true;
+            var source = unityTexture;
+            untyped __cs__('var readTarget = UnityEngine.RenderTexture.GetTemporary({0}.width, {0}.height, 0, UnityEngine.RenderTextureFormat.ARGB32, UnityEngine.RenderTextureReadWrite.sRGB)', source);
+            untyped __cs__('UnityEngine.Graphics.Blit({0}, readTarget)', source);
+            var previousActiveRenderTexture = unityengine.RenderTexture.active;
+            untyped __cs__('UnityEngine.RenderTexture.active = readTarget');
+            unityTexture = untyped __cs__('new UnityEngine.Texture2D({0}.width, {0}.height, UnityEngine.TextureFormat.RGBA32, false)', source);
+            untyped __cs__('{0}.ReadPixels(new UnityEngine.Rect(0, 0, {1}.width, {1}.height), 0, 0, false)', unityTexture, source);
+            unityTexture.Apply(false, false);
+            unityengine.RenderTexture.active = previousActiveRenderTexture;
+            untyped __cs__('UnityEngine.RenderTexture.ReleaseTemporary(readTarget)');
         }
 
         untyped __cs__('var rawData = {0}.GetRawTextureData<UnityEngine.Color32>()', unityTexture);
