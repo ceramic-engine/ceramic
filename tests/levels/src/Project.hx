@@ -245,6 +245,11 @@ class Project extends Entity {
             check('spawn: a field of Ceramic this entity gives', marker.rotation == 90);
             final names = [for (field in markerEntity.fieldInstances) field.def.name];
             check('spawn: an entity has the fields of Ceramic it gives, not the others', names.indexOf('alpha') != -1 && names.indexOf('rotation') != -1 && names.indexOf('scaleX') == -1 && names.indexOf('x') == -1 && names.indexOf('skewX') == -1);
+            // A table: the entity holds what its file writes, its object gets a map
+            final scores:Dynamic = markerEntity.fieldInstance('scores') != null ? markerEntity.fieldInstance('scores').value : null;
+            check('table: an entity holds the table its file writes', scores != null && Reflect.field(scores, 'gold') == 3 && markerEntity.fieldInstance('scores').def.type == 'Table');
+            check('table: its object gets a Map', marker.scores != null && marker.scores.get('gold') == 3 && marker.scores.get('silver') == 5);
+            check('table: and a map of Ceramic through its converter', marker.switches != null && marker.switches.get(2) && !marker.switches.get(4) && marker.switches.exists(4));
             check('spawn: the id of its entity, and no fragment', marker.cameFrom == MARKER && marker.fragment == null);
             // An entity can be given a name: its object is found by it in its level, and by its id from anywhere
             check('name: an entity has the name its file gives it', markerEntity.name == 'flag' && entityOf(first, LAMP_A).name == null);

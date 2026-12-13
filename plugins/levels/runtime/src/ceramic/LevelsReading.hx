@@ -551,6 +551,9 @@ class LevelsReading {
                 case ENUM: item.set('enum', field.target);
                 case REF: if (field.target != null) item.set('to', field.target);
                 case ROW: item.set('collection', field.target);
+                case TABLE:
+                    item.set('key', field.keyKind.toString());
+                    item.set('of', field.valueKind.toString());
                 default:
             }
             if (field.multiline) item.set('multiline', true);
@@ -623,6 +626,8 @@ class LevelsReading {
                 case 'Ref': typeName = 'EntityRef';
                 case 'Point': typeName = 'Point';
                 case 'Tile': typeName = 'Tile';
+                // Values by key: the object the file writes, given as it is to what fills the object of the entity
+                case 'Table': typeName = 'Table';
                 default: fail('field $name has a type a level cannot hold ($type)');
             }
             var defaultValue:Dynamic = null;
@@ -704,6 +709,9 @@ class LevelsReading {
                     value = item != null ? item : (defaultValue is String ? defaultValue : (canBeNull ? null : ''));
                 case 'Path':
                     value = item;
+                case 'Table':
+                    final table = object(item);
+                    value = table != null ? LevelsJson.toDynamic(table) : null;
                 case 'Point':
                     // A point of a file is in pixels: its cell is told too. (`"cx,cy"` is a point told by its cell alone)
                     final point = object(item);

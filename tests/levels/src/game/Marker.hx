@@ -14,6 +14,11 @@ class Marker extends Quad implements Spawn {
 
     @field public var speed:Float = 1.0;
 
+    /** A table: values by key, written as an object in the level. */
+    @field public var scores:Map<String,Int> = null;
+
+    @field public var switches:ceramic.IntBoolMap = null;
+
     @spawnEntity var source:LevelEntity;
 
     @spawnId public var cameFrom:String = null;

@@ -2497,6 +2497,8 @@ private class SchemaShape extends Conversion {
                 case 'Ref': ldtkType = 'F_EntityRef';
                 case 'Point': ldtkType = 'F_Point';
                 case 'Tile': ldtkType = 'F_Tile';
+                // (a table is not something LDtk has: the field stays in the levels file)
+                case 'Table': continue;
                 default: fail('field $name has a type a level cannot hold ($type)');
             }
             def.set('type', ldtkType);
