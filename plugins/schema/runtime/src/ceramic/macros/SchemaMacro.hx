@@ -522,7 +522,7 @@ class SchemaMacro {
      * what its kind points to. A type the schema has no name for is
      * `OTHER` (0).
      */
-    static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>, ?table:{key:Int, value:Int, type:Null<String>}} {
+    public static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>, ?table:{key:Int, value:Int, type:Null<String>}} {
 
         return switch type {
             case TAbstract(ref, params):
