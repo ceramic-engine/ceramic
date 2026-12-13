@@ -802,11 +802,17 @@ class View extends Layer {
         layoutDirty = true;
     }
 
-    override function remove(visual:Visual):Void {
-        super.remove(visual);
+    // A view leaves its parent through `remove()`, or when another visual
+    // takes it with `add()`: both go through `detachChild()`, so `subviews`
+    // is kept up to date here.
+    override function detachChild(visual:Visual):Void {
+        super.detachChild(visual);
         if (Std.isOfType(visual,View)) {
             var view:View = cast visual;
-            @:privateAccess subviews.original.splice(subviews.indexOf(view), 1);
+            var index = subviews != null ? subviews.indexOf(view) : -1;
+            if (index != -1) {
+                @:privateAccess subviews.original.splice(index, 1);
+            }
             view.layoutDirty = true;
         }
         layoutDirty = true;
