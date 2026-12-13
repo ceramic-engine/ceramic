@@ -67,7 +67,7 @@ class Level {
     public var name:String;
 
     /**
-     * The identifier of the level, unique in the whole project
+     * The name of the level, unique in the whole project
      */
     public var id:String;
 
@@ -88,7 +88,7 @@ class Level {
     public var pxHei:Int;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -246,12 +246,12 @@ class Level {
 
     }
 
-    public function layerInstance(identifier:String):LevelLayer {
+    public function layerInstance(name:String):LevelLayer {
 
         if (this.layerInstances != null) {
             for (i in 0...this.layerInstances.length) {
                 var layerInstance = this.layerInstances[i];
-                if (layerInstance.def.identifier == identifier) {
+                if (layerInstance.def.name == name) {
                     return layerInstance;
                 }
             }
@@ -261,12 +261,12 @@ class Level {
 
     }
 
-    public function fieldInstance(identifier:String):LevelField {
+    public function fieldInstance(name:String):LevelField {
 
         if (this.fieldInstances != null) {
             for (i in 0...this.fieldInstances.length) {
                 var fieldInstance = this.fieldInstances[i];
-                if (fieldInstance.def.identifier == identifier) {
+                if (fieldInstance.def.name == name) {
                     return fieldInstance;
                 }
             }
@@ -314,28 +314,28 @@ class Level {
 
     /**
      * Walk through every entity instance in the level.
-     * Optionally filter by `identifier`. The `callback` will be
+     * Optionally filter by `name`. The `callback` will be
      * called for each matching entity instance.
      */
-    public extern inline overload function mapEntities(identifier:String, callback:(entity:LevelEntity)->Void) {
-        _mapEntities(identifier, callback);
+    public extern inline overload function mapEntities(name:String, callback:(entity:LevelEntity)->Void) {
+        _mapEntities(name, callback);
     }
 
     /**
      * Walk through every entity instance in the level.
-     * Optionally filter by `identifier`. The `callback` will be
+     * Optionally filter by `name`. The `callback` will be
      * called for each matching entity instance.
      */
     public extern inline overload function mapEntities(callback:(entity:LevelEntity)->Void) {
         _mapEntities(null, callback);
     }
 
-    private function _mapEntities(identifier:String, callback:(entity:LevelEntity)->Void) {
+    private function _mapEntities(name:String, callback:(entity:LevelEntity)->Void) {
 
         for (layer in this.layerInstances) {
             if (layer.entityInstances != null) {
                 for (entity in layer.entityInstances) {
-                    if (identifier == null || entity.def.identifier == identifier) {
+                    if (name == null || entity.def.name == name) {
                         callback(entity);
                     }
                 }
@@ -346,7 +346,7 @@ class Level {
 
     /**
      * Create visuals for every entity instance in the level.
-     * Optionally filter by `identifier`. If provided, the `createVisual` callback
+     * Optionally filter by `name`. If provided, the `createVisual` callback
      * will be called for every entity, and this callback can either return a `Visual`
      * instance or `null`.
      *
@@ -356,7 +356,7 @@ class Level {
      * If `createVisual` is not provided, this method will create instances of `LevelEntityVisual`,
      * which are built-in visuals that will display entities that are renderable.
      */
-    public function createVisualsForEntities(tilemap:Tilemap, ?identifier:String, ?createVisual:(entity:LevelEntity)->Visual) {
+    public function createVisualsForEntities(tilemap:Tilemap, ?name:String, ?createVisual:(entity:LevelEntity)->Visual) {
 
         for (layer in this.layerInstances) {
             var depth:Float = 0;
@@ -371,7 +371,7 @@ class Level {
                     }
                     if (layer.entityInstances != null) {
                         for (entity in layer.entityInstances) {
-                            if (identifier == null || entity.def.identifier == identifier) {
+                            if (name == null || entity.def.name == name) {
                                 var visual:Visual = null;
                                 if (createVisual == null) {
                                     if (entity.def.isRenderable(Tile)) {
@@ -394,7 +394,7 @@ class Level {
                 }
             }
             else {
-                log.warning('Cannot create visuals because there is no ceramic layer for LDtk layer ${layer.def.identifier}');
+                log.warning('Cannot create visuals because there is no ceramic layer for LDtk layer ${layer.def.name}');
             }
         }
 
@@ -427,7 +427,7 @@ class Level {
      *
      * ```haxe
      * level.spawnEntities(tilemap);
-     * level.spawnEntities(entity -> entity.def.identifier != 'Door');
+     * level.spawnEntities(entity -> entity.def.name != 'Door');
      * ```
      *
      * @param filter Tells, entity by entity, whether it is part of the batch

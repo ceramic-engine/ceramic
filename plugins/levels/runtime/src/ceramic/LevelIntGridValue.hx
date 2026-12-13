@@ -14,9 +14,9 @@ class LevelIntGridValue {
     public var color:Color;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * The IntGrid value itself
@@ -24,7 +24,7 @@ class LevelIntGridValue {
     public var value:Int;
 
     /**
-     * Parent group identifier (0 if none)
+     * Parent group name (0 if none)
      */
     public var groupUid:Int = 0;
 
@@ -32,7 +32,7 @@ class LevelIntGridValue {
 
         if (node != null) {
             color = Color.fromString(node.get('color'));
-            identifier = node.get('identifier');
+            name = node.get('identifier');
             value = Std.int(node.get('value'));
             groupUid = node.get('groupUid') != null ? Std.int(node.get('groupUid')) : 0;
         }
@@ -44,7 +44,7 @@ class LevelIntGridValue {
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelIntGridValue' + LevelsHelpers.objectToString({
                 color: ''+color,
-                identifier: ''+identifier,
+                name: ''+name,
                 value: ''+value,
                 groupUid: ''+groupUid
             });

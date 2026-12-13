@@ -37,9 +37,9 @@ class LevelEntityDef {
     public var height:Int;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * An array of 4 dimensions for the up/right/down/left borders (in this order) when using 9-slice mode for `tileRenderMode`.
@@ -79,7 +79,7 @@ class LevelEntityDef {
     public var tileset:LevelTileset = null;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -107,7 +107,7 @@ class LevelEntityDef {
             color = Color.fromString(editor.get('color') != null ? editor.get('color') : '#94D9B3');
             width = Std.int(editor.get('width'));
             height = Std.int(editor.get('height'));
-            identifier = name;
+            this.name = name;
             nineSliceBorders = LevelsHelpers.toIntArray(editor.get('nineSlice'));
             pivotX = reading.float(editor, 'pivotX', 0);
             pivotY = reading.float(editor, 'pivotY', 0);
@@ -164,7 +164,7 @@ class LevelEntityDef {
                 color: ''+color,
                 width: ''+width,
                 height: ''+height,
-                identifier: ''+identifier,
+                name: ''+name,
                 nineSliceBorders: ''+nineSliceBorders,
                 pivotX: ''+pivotX,
                 pivotY: ''+pivotY,
@@ -180,12 +180,12 @@ class LevelEntityDef {
 
     }
 
-    public function fieldDef(identifier:String):LevelFieldDef {
+    public function fieldDef(name:String):LevelFieldDef {
 
         if (this.fieldDefs != null) {
             for (i in 0...this.fieldDefs.length) {
                 var fieldDef = this.fieldDefs[i];
-                if (fieldDef.identifier == identifier) {
+                if (fieldDef.name == name) {
                     return fieldDef;
                 }
             }

@@ -52,7 +52,7 @@ class LevelsPlugin {
      * @param name The name of the file, without its extension
      * @param variant Optional variant suffix for the file
      * @param options Optional loading options. `skip` (an array of level
-     *                identifiers) leaves some levels out.
+     *                names) leaves some levels out.
      */
     public static function addLevels(assets:Assets, name:String, ?variant:String, ?options:AssetOptions):Void {
 

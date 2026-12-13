@@ -115,7 +115,7 @@ class LevelLayer {
     public var gridTiles:Array<Int>;
 
     /**
-     * Unique layer instance identifier
+     * Unique layer instance name
      */
     public var id:String;
 
@@ -231,7 +231,7 @@ class LevelLayer {
                 tileset = tilesetNode != null ? levelsData.findTilesetDef(reading.tilesetUid(tilesetId)) : null;
             }
             if (def == null)
-                log.warning('Missing definition for layer instance with identifier: ${defNode.get('name')}');
+                log.warning('Missing definition for layer instance with name: ${defNode.get('name')}');
 
             opacity = reading.float(defNode, 'opacity', 1);
             cWid = cols;

@@ -40,7 +40,7 @@ class Levels extends Entity {
      */
     public var version:String;
 
-    // (the `id` of this object is the unique identifier of the file)
+    // (the `id` of this object is the unique name of the file)
 
     /**
      * Project background color
@@ -58,7 +58,7 @@ class Levels extends Entity {
     public var externalLevels:Bool;
 
     /**
-     * All instances of entities that have their exportToToc flag enabled are listed by def identifier here.
+     * All instances of entities that have their exportToToc flag enabled are listed by def name here.
      */
     public var toc:Array<LevelTocEntry>;
 
@@ -144,7 +144,7 @@ class Levels extends Entity {
      * and its references like any other.
      *
      * ```haxe
-     * levels.spawnCreate = entity -> entity.def.identifier == 'Boss' ? new Boss(difficulty) : null;
+     * levels.spawnCreate = entity -> entity.def.name == 'Boss' ? new Boss(difficulty) : null;
      * ```
      */
     public var spawnCreate:(entity:LevelEntity)->Dynamic = null;
@@ -292,12 +292,12 @@ class Levels extends Entity {
 
     }
 
-    public function tocEntry(identifier:String):LevelTocEntry {
+    public function tocEntry(name:String):LevelTocEntry {
 
         if (toc != null) {
             for (i in 0...toc.length) {
                 final entry = toc[i];
-                if (entry.identifier == identifier) {
+                if (entry.name == name) {
                     return entry;
                 }
             }
@@ -307,16 +307,16 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findLayerDef(identifier:String):LevelLayerDef {
-        return _findLayerDefWithIdentifier(identifier);
+    public extern inline overload function findLayerDef(name:String):LevelLayerDef {
+        return _findLayerDefWithName(name);
     }
 
-    private function _findLayerDefWithIdentifier(identifier:String):LevelLayerDef {
+    private function _findLayerDefWithName(name:String):LevelLayerDef {
 
         var layers = defs.layers;
         for (i in 0...layers.length) {
             var layer = layers[i];
-            if (layer.identifier == identifier) {
+            if (layer.name == name) {
                 return layer;
             }
         }
@@ -343,16 +343,16 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findTilesetDef(identifier:String):LevelTileset {
-        return _findTilesetDefWithIdentifier(identifier);
+    public extern inline overload function findTilesetDef(name:String):LevelTileset {
+        return _findTilesetDefWithName(name);
     }
 
-    private function _findTilesetDefWithIdentifier(identifier:String):LevelTileset {
+    private function _findTilesetDefWithName(name:String):LevelTileset {
 
         var tilesets = defs.tilesets;
         for (i in 0...tilesets.length) {
             var tileset = tilesets[i];
-            if (tileset.identifier == identifier) {
+            if (tileset.name == name) {
                 return tileset;
             }
         }
@@ -379,16 +379,16 @@ class Levels extends Entity {
 
     }
 
-    public extern inline overload function findEntityDef(identifier:String):LevelEntityDef {
-        return _findEntityDefWithIdentifier(identifier);
+    public extern inline overload function findEntityDef(name:String):LevelEntityDef {
+        return _findEntityDefWithName(name);
     }
 
-    private function _findEntityDefWithIdentifier(identifier:String):LevelEntityDef {
+    private function _findEntityDefWithName(name:String):LevelEntityDef {
 
         var entitys = defs.entities;
         for (i in 0...entitys.length) {
             var entity = entitys[i];
-            if (entity.identifier == identifier) {
+            if (entity.name == name) {
                 return entity;
             }
         }
@@ -417,7 +417,7 @@ class Levels extends Entity {
 
     /**
      * Find a layer instance by its id across all worlds and levels
-     * @param id The unique instance identifier of the layer
+     * @param id The unique instance name of the layer
      * @return The layer instance if found, null otherwise
      */
     public function findLayerInstance(id:String):LevelLayer {

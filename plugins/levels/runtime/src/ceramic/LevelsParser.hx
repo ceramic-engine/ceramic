@@ -129,7 +129,7 @@ class LevelsParser {
                 // data to be compatible because that's what Ceramic needs.
                 tileset.firstGid = nextFirstGid;
 
-                tileset.name = levelTileset.identifier;
+                tileset.name = levelTileset.name;
                 tileset.tileWidth = levelTileset.tileGridSize;
                 tileset.tileHeight = levelTileset.tileGridSize;
                 tileset.spacing = levelTileset.spacing;
@@ -245,7 +245,7 @@ class LevelsParser {
             var tileset = levelTileset.ceramicTileset;
             var texture:Texture = (tileset != null && tileset.image != null) ? tileset.image.texture : null;
             if (texture == null || texture.destroyed) {
-                log.error('LDtk tileset ${levelTileset.identifier} has no loaded texture');
+                log.error('LDtk tileset ${levelTileset.name} has no loaded texture');
                 return false;
             }
 
@@ -263,11 +263,11 @@ class LevelsParser {
                         // Can't fail the asset anymore: fall back to "unknown", which filters nothing
                         levelTileset.emptyTiles = null;
                         levelTileset.opaqueTilesFromPixels = null;
-                        log.error('Failed to refresh pixel data of LDtk tileset ${levelTileset.identifier} after texture reload');
+                        log.error('Failed to refresh pixel data of LDtk tileset ${levelTileset.name} after texture reload');
                     }
                     // Levels converted with the previous data are now stale: let listeners rebuild them
                     if (!sameTileFlags(prevEmpty, levelTileset.emptyTiles) || !sameTileFlags(prevOpaque, levelTileset.opaqueTilesFromPixels)) {
-                        log.debug('LDtk tileset ${levelTileset.identifier}: pixel data changed, notifying');
+                        log.debug('LDtk tileset ${levelTileset.name}: pixel data changed, notifying');
                         levelsData.notifyTilesetsPixelDataChange();
                     }
                 });
@@ -304,14 +304,14 @@ class LevelsParser {
             pixels = texture.fetchPixels();
         }
         catch (e:Dynamic) {
-            log.error('Failed to read pixels of LDtk tileset ${levelTileset.identifier}: $e');
+            log.error('Failed to read pixels of LDtk tileset ${levelTileset.name}: $e');
             return false;
         }
 
         var texW = texture.nativeWidth;
         var texH = texture.nativeHeight;
         if (pixels == null || pixels.length < texW * texH * 4) {
-            log.error('Failed to read pixels of LDtk tileset ${levelTileset.identifier}');
+            log.error('Failed to read pixels of LDtk tileset ${levelTileset.name}');
             return false;
         }
 
@@ -362,7 +362,7 @@ class LevelsParser {
 
         levelTileset.emptyTiles = empty;
         levelTileset.opaqueTilesFromPixels = opaque;
-        log.debug('LDtk tileset ${levelTileset.identifier}: $numEmpty empty and $numOpaque opaque tiles out of $count');
+        log.debug('LDtk tileset ${levelTileset.name}: $numEmpty empty and $numOpaque opaque tiles out of $count');
 
         return true;
 
@@ -401,7 +401,7 @@ class LevelsParser {
 
             var tilemapLayerData = new TilemapLayerData();
 
-            tilemapLayerData.name = layerInstance.def.identifier;
+            tilemapLayerData.name = layerInstance.def.name;
             tilemapLayerData.tileWidth = layerInstance.def.gridSize;
             tilemapLayerData.tileHeight = layerInstance.def.gridSize;
             tilemapLayerData.opacity = layerInstance.opacity;
@@ -424,7 +424,7 @@ class LevelsParser {
 
                 case IntGrid | AutoLayer:
                     if (layerInstance.def.autoSourceLayerDefUid != -1 && resolveAutoSourceLayer(level, layerInstance) == null) {
-                        log.warning('Failed to resolve auto source layer for: ' + layerInstance.def.identifier);
+                        log.warning('Failed to resolve auto source layer for: ' + layerInstance.def.name);
                     }
                     fillAutoLayerData(level, layerInstance, tilemapLayerData, skipEmptyTiles);
                 case Entities:

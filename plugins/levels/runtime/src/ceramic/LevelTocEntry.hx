@@ -17,9 +17,9 @@ class LevelTocEntry {
     public var levelsData:Levels;
 
     /**
-     * Entity definition identifier
+     * Entity definition name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * All instances of entities that have their `exportToToc` flag enabled
@@ -37,7 +37,7 @@ class LevelTocEntry {
         this.levelsData = levelsData;
 
         if (typeName != null && reading != null) {
-            this.identifier = typeName;
+            this.name = typeName;
             instancesData = [];
             final editor = reading.object(reading.typeNodes.get(typeName).get('editor'));
             final fields = reading.fieldInfos.get(typeName);
@@ -89,7 +89,7 @@ class LevelTocEntry {
 
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelTocEntry' + LevelsHelpers.objectToString({
-                identifier: ''+identifier,
+                name: ''+name,
                 instancesData: ''+instancesData
             });
             LevelsHelpers.endObjectToString();

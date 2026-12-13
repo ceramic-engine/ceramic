@@ -77,12 +77,12 @@ class LevelDefinitions {
 
     }
 
-    public function entity(identifier:String):LevelEntityDef {
+    public function entity(name:String):LevelEntityDef {
 
         if (this.entities != null) {
             for (i in 0...this.entities.length) {
                 var entity = this.entities[i];
-                if (entity.identifier == identifier) {
+                if (entity.name == name) {
                     return entity;
                 }
             }
@@ -92,12 +92,12 @@ class LevelDefinitions {
 
     }
 
-    public function layer(identifier:String):LevelLayerDef {
+    public function layer(name:String):LevelLayerDef {
 
         if (this.layers != null) {
             for (i in 0...this.layers.length) {
                 var layer = this.layers[i];
-                if (layer.identifier == identifier) {
+                if (layer.name == name) {
                     return layer;
                 }
             }
@@ -107,12 +107,12 @@ class LevelDefinitions {
 
     }
 
-    public function tileset(identifier:String):LevelTileset {
+    public function tileset(name:String):LevelTileset {
 
         if (this.tilesets != null) {
             for (i in 0...this.tilesets.length) {
                 var tileset = this.tilesets[i];
-                if (tileset.identifier == identifier) {
+                if (tileset.name == name) {
                     return tileset;
                 }
             }
@@ -122,12 +122,12 @@ class LevelDefinitions {
 
     }
 
-    public function levelField(identifier:String):LevelFieldDef {
+    public function levelField(name:String):LevelFieldDef {
 
         if (this.levelFields != null) {
             for (i in 0...this.levelFields.length) {
                 var levelField = this.levelFields[i];
-                if (levelField.identifier == identifier) {
+                if (levelField.name == name) {
                     return levelField;
                 }
             }
@@ -137,12 +137,12 @@ class LevelDefinitions {
 
     }
 
-    public function enumDef(identifier:String):LevelEnumDef {
+    public function enumDef(name:String):LevelEnumDef {
 
         if (this.enums != null) {
             for (i in 0...this.enums.length) {
                 var enumDef = this.enums[i];
-                if (enumDef.identifier == identifier) {
+                if (enumDef.name == name) {
                     return enumDef;
                 }
             }
@@ -152,12 +152,12 @@ class LevelDefinitions {
 
     }
 
-    public function externalEnumDef(identifier:String):LevelEnumDef {
+    public function externalEnumDef(name:String):LevelEnumDef {
 
         if (this.externalEnums != null) {
             for (i in 0...this.externalEnums.length) {
                 var enumDef = this.externalEnums[i];
-                if (enumDef.identifier == identifier) {
+                if (enumDef.name == name) {
                     return enumDef;
                 }
             }

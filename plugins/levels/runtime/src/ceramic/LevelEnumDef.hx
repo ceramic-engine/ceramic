@@ -24,9 +24,9 @@ class LevelEnumDef {
     public var iconTilesetUid:Int;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * An array of user-defined tags to organize the Enums
@@ -34,7 +34,7 @@ class LevelEnumDef {
     public var tags:Array<String>;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -52,7 +52,7 @@ class LevelEnumDef {
             final editor = (node is LevelsJsonObject) ? reading.object((node : LevelsJsonObject).get('editor')) : null;
             externalRelPath = null;
             iconTilesetUid = reading.tilesetUid(editor != null ? editor.get('tileset') : null);
-            identifier = name;
+            this.name = name;
             tags = [];
             uid = reading.enumUids.get(name);
             values = [for (entry in reading.enumEntries(name)) new LevelEnumValueDef(defs, entry, reading)];
@@ -81,7 +81,7 @@ class LevelEnumDef {
             var res = 'LevelEnumDef' + LevelsHelpers.objectToString({
                 externalRelPath: ''+externalRelPath,
                 iconTilesetUid: ''+iconTilesetUid,
-                identifier: ''+identifier,
+                name: ''+name,
                 tags: ''+tags,
                 uid: ''+uid,
                 values: ''+values

@@ -96,7 +96,7 @@ class LevelField {
 
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelField' + LevelsHelpers.objectToString({
-                identifier: ''+(def != null ? def.identifier : null),
+                name: ''+(def != null ? def.name : null),
                 value: ''+value,
                 tile: ''+tile
             });

@@ -85,7 +85,7 @@ class LevelEntity {
     public var height:Int;
 
     /**
-     * The identifier of the entity, unique in the whole project: what a
+     * The name of the entity, unique in the whole project: what a
      * field of another entity designates it by, and what `Schema.spawned()`
      * finds its object by.
      */
@@ -131,7 +131,7 @@ class LevelEntity {
                 def = levelsData.findEntityDef(reading.entityUids.get(typeName));
             }
             if (def == null)
-                log.warning('Missing definition for entity instance with identifier: $typeName / levelsData null? ${levelsData == null}');
+                log.warning('Missing definition for entity instance with name: $typeName / levelsData null? ${levelsData == null}');
 
             // Its place in pixels, and the cell that holds it: an entity whose pivot is on its right or bottom edge is in the cell before
             pxX = Std.int(node.get('x'));
@@ -175,12 +175,12 @@ class LevelEntity {
 
     }
 
-    public function fieldInstance(identifier:String):Null<LevelField> {
+    public function fieldInstance(name:String):Null<LevelField> {
 
         if (this.fieldInstances != null) {
             for (i in 0...this.fieldInstances.length) {
                 var inst = this.fieldInstances[i];
-                if (inst.def.identifier == identifier) {
+                if (inst.def.name == name) {
                     return inst;
                 }
             }
@@ -194,7 +194,7 @@ class LevelEntity {
 
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelEntity' + LevelsHelpers.objectToString({
-                identifier: def != null && def.identifier != null ? def.identifier : '',
+                name: def != null && def.name != null ? def.name : '',
                 def: ''+def,
                 gridX: ''+gridX,
                 gridY: ''+gridY,

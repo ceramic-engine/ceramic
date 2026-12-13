@@ -28,7 +28,7 @@ class LevelWorld {
     public var name:String;
 
     /**
-     * The identifier of the world, unique in the whole project
+     * The name of the world, unique in the whole project
      */
     public var id:String;
 
@@ -127,7 +127,7 @@ class LevelWorld {
      *
      * ```haxe
      * level.spawnEntities(tilemap);
-     * level.spawnEntities(entity -> entity.def.identifier != 'Door');
+     * level.spawnEntities(entity -> entity.def.name != 'Door');
      * ```
      *
      * @param filter Tells, entity by entity, whether it is part of the batch

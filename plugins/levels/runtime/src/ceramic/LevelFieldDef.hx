@@ -18,12 +18,12 @@ class LevelFieldDef {
     public var type:String;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -43,7 +43,7 @@ class LevelFieldDef {
 
         if (info != null) {
             type = info.typeName;
-            identifier = info.name;
+            name = info.name;
             uid = info.uid;
             isArray = info.isArray;
             hasDefault = info.hasDefault;
@@ -56,7 +56,7 @@ class LevelFieldDef {
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelFieldDef' + LevelsHelpers.objectToString({
                 type: ''+type,
-                identifier: ''+identifier,
+                name: ''+name,
                 uid: ''+uid,
                 isArray: ''+isArray
             });

@@ -43,9 +43,9 @@ class LevelLayerDef {
     public var gridSize:Int;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * An array that defines extra optional info for each IntGrid value.
@@ -87,7 +87,7 @@ class LevelLayerDef {
     public var tilesetDefUid:Int;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -135,7 +135,7 @@ class LevelLayerDef {
             autoSourceLayerDefUid = type == IntGrid ? -1 : reading.uidOf('layer', reading.layerUids, node.get('source'));
             displayOpacity = reading.float(node, 'opacity', 1);
             gridSize = Std.int(node.get('gridSize'));
-            identifier = node.get('name');
+            name = node.get('name');
             intGridValues = [for (item in LevelsFormat.items(node.get('intGridValues'))) new LevelIntGridValue(item)];
             parallaxFactorX = reading.float(node, 'parallaxFactorX', 0);
             parallaxFactorY = reading.float(node, 'parallaxFactorY', 0);
@@ -195,7 +195,7 @@ class LevelLayerDef {
     function buildRuleLayerDef():ldtk.rules.RuleLayerDef {
 
         var ld = new ldtk.rules.RuleLayerDef(uid);
-        ld.identifier = identifier;
+        ld.identifier = name;
         ld.isIntGrid = (type == IntGrid);
         ld.isAutoLayer = (type == AutoLayer);
         ld.gridSize = gridSize;
@@ -225,7 +225,7 @@ class LevelLayerDef {
                 autoSourceLayerDefUid: ''+autoSourceLayerDefUid,
                 displayOpacity: ''+displayOpacity,
                 gridSize: ''+gridSize,
-                identifier: ''+identifier,
+                name: ''+name,
                 intGridValues: ''+intGridValues,
                 parallaxFactorX: ''+parallaxFactorX,
                 parallaxFactorY: ''+parallaxFactorY,

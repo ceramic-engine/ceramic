@@ -125,7 +125,7 @@ class LevelAutoLayerRule {
     public var tileMode:LevelTileMode;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 

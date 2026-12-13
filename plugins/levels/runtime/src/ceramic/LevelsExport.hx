@@ -27,7 +27,7 @@ class LevelsExport {
             final tilesets = levels.defs.tilesets;
             final known = source.defs.tilesets;
             for (t in 0...tilesets.length) {
-                if (t >= known.length || known[t].identifier != tilesets[t].identifier) continue;
+                if (t >= known.length || known[t].name != tilesets[t].name) continue;
                 tilesets[t].opaqueTiles = known[t].opaqueTiles;
                 tilesets[t].opaqueTilesFromPixels = known[t].opaqueTilesFromPixels;
             }

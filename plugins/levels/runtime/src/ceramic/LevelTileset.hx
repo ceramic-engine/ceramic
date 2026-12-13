@@ -44,9 +44,9 @@ class LevelTileset {
     public var enumTags:Array<LevelEnumTag>;
 
     /**
-     * User defined unique identifier
+     * User defined unique name
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
      * Distance in pixels from image borders
@@ -90,7 +90,7 @@ class LevelTileset {
     public var tileGridSize:Int;
 
     /**
-     * Unique Int identifier
+     * Unique Int name
      */
     public var uid:Int;
 
@@ -135,7 +135,7 @@ class LevelTileset {
             // A picture of the app of LDtk: a levels file has none
             embedAtlas = LevelEmbedAtlas.fromString(null);
             enumTags = [for (item in LevelsFormat.items(node.get('tags'))) new LevelEnumTag(item)];
-            identifier = node.get('name');
+            name = node.get('name');
             padding = reading.int(node, 'padding', 0);
             pxHei = Std.int(node.get('pxHei'));
             pxWid = Std.int(node.get('pxWid'));
@@ -207,7 +207,7 @@ class LevelTileset {
                 cWid: ''+cWid,
                 embedAtlas: ''+embedAtlas,
                 enumTags: ''+enumTags,
-                identifier: ''+identifier,
+                name: ''+name,
                 padding: ''+padding,
                 pxHei: ''+pxHei,
                 pxWid: ''+pxWid,

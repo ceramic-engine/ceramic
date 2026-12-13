@@ -28,7 +28,7 @@ class LevelsSpawner {
     public static function canSpawn(entity:LevelEntity):Bool {
 
         #if plugin_schema
-        return entity != null && entity.def != null && Schema.typeClass(entity.def.identifier) != null;
+        return entity != null && entity.def != null && Schema.typeClass(entity.def.name) != null;
         #else
         return false;
         #end
@@ -62,7 +62,7 @@ class LevelsSpawner {
         var data:haxe.DynamicAccess<Dynamic> = {};
         for (field in entity.fieldInstances) {
             if (!field.given || field.value == null || isReference(field.value)) continue;
-            data.set(field.def.identifier, plainValue(field.value));
+            data.set(field.def.name, plainValue(field.value));
         }
         return data;
 
@@ -80,7 +80,7 @@ class LevelsSpawner {
             var value:Any = field.value;
             if (Std.isOfType(value, LevelEntity)) {
                 var target:LevelEntity = value;
-                data.set(field.def.identifier, target.id);
+                data.set(field.def.name, target.id);
             }
             else {
                 var items:Array<Any> = value;
@@ -89,7 +89,7 @@ class LevelsSpawner {
                     var target:LevelEntity = item;
                     if (target != null) ids.push(target.id);
                 }
-                data.set(field.def.identifier, ids);
+                data.set(field.def.name, ids);
             }
         }
         return data;
@@ -147,7 +147,7 @@ class LevelsSpawner {
         var restored:Array<Bool> = [];
         var context = contextOf(levels);
         for (entity in batch) {
-            var name = entity.def.identifier;
+            var name = entity.def.name;
             var object:Dynamic = null;
             var wasRestored = false;
             if (levels.spawnRestore != null) {
@@ -177,7 +177,7 @@ class LevelsSpawner {
         for (i in 0...batch.length) {
             var entity = batch[i];
             var object:Dynamic = created[i];
-            var name = entity.def.identifier;
+            var name = entity.def.name;
             var info = Schema.type(name);
             // Given to the constructor already
             var skip:Array<String> = [for (argument in info.constructorArguments) argument];
@@ -215,7 +215,7 @@ class LevelsSpawner {
 
         // 3. References: the objects, not the entities
         for (i in 0...batch.length) {
-            Schema.fill(created[i], batch[i].def.identifier, referenceData(batch[i]), context);
+            Schema.fill(created[i], batch[i].def.name, referenceData(batch[i]), context);
         }
 
         // The components an entity attaches to its object: once its fields are there, so that a component can read
@@ -279,7 +279,7 @@ class LevelsSpawner {
         if (Std.isOfType(parent, Tilemap)) {
             var tilemap:Tilemap = cast parent;
             var levelLayer = entity.layerInstance;
-            var layer = levelLayer != null && levelLayer.def != null ? tilemap.layer(levelLayer.def.identifier) : null;
+            var layer = levelLayer != null && levelLayer.def != null ? tilemap.layer(levelLayer.def.name) : null;
             if (layer != null) {
                 if (visual.parent != layer) layer.add(visual);
                 return;
@@ -296,7 +296,7 @@ class LevelsSpawner {
     static function isVisualType(entity:LevelEntity):Bool {
 
         #if plugin_schema
-        var current:Class<Dynamic> = entity != null && entity.def != null ? Schema.typeClass(entity.def.identifier) : null;
+        var current:Class<Dynamic> = entity != null && entity.def != null ? Schema.typeClass(entity.def.name) : null;
         while (current != null) {
             if (current == Visual) return true;
             current = Type.getSuperClass(current);
@@ -343,7 +343,7 @@ class LevelsSpawner {
         // A tile of a field is a rectangle of a tileset: an object of the game gets the plain one of the schema
         if (value != null && Std.isOfType(value, LevelTilesetRectangle)) {
             var rect:LevelTilesetRectangle = value;
-            return new SchemaTile(rect.tileset != null ? rect.tileset.identifier : null, rect.x, rect.y, rect.w, rect.h);
+            return new SchemaTile(rect.tileset != null ? rect.tileset.name : null, rect.x, rect.y, rect.w, rect.h);
         }
         #end
         return value;

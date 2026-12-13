@@ -42,22 +42,22 @@ class LevelTocInstanceData {
     public var worldY:Int;
 
     /**
-     * Unique instance identifier for the world containing this entity
+     * Unique instance name for the world containing this entity
      */
     public var worldId:String;
 
     /**
-     * Unique instance identifier for the level containing this entity
+     * Unique instance name for the level containing this entity
      */
     public var levelId:String;
 
     /**
-     * Unique instance identifier for the layer containing this entity
+     * Unique instance name for the layer containing this entity
      */
     public var layerId:String;
 
     /**
-     * Unique instance identifier for this entity instance
+     * Unique instance name for this entity instance
      */
     public var entityId:String;
 
