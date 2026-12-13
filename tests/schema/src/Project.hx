@@ -53,6 +53,7 @@ class Project extends Entity {
             collection();
             filling();
         namedConverter();
+        tables();
             generatorOutput();
             generatorErrors();
         }
@@ -325,6 +326,51 @@ class Project extends Entity {
         check('convert: without the converter it names, the field is filled the way its type is', lamp.lost == 'given');
         check('convert: the other fields are filled as usual', lamp.power == 7);
         lamp.destroy();
+
+    }
+
+/// Tables
+
+    function tables():Void {
+
+        final type = Schema.type('game.Chart');
+        check('table: a Map of Haxe is a table, of the kinds of its keys and values', type != null && type.field('prices').kind == TABLE && type.field('prices').keyKind == STRING && type.field('prices').valueKind == INT && type.field('prices').tableType == null);
+        check('table: a read only one and a StringMap too', type.field('labels').kind == TABLE && type.field('labels').valueKind == STRING && type.field('tints').kind == TABLE && type.field('tints').valueKind == COLOR);
+        check('table: with keys that are numbers', type.field('ratios').kind == TABLE && type.field('ratios').keyKind == INT && type.field('ratios').valueKind == FLOAT);
+        check('table: a type marked @table says what it is made of', type.field('flags').kind == TABLE && type.field('flags').keyKind == INT && type.field('flags').valueKind == BOOL && type.field('flags').tableType == 'ceramic.IntBoolMap');
+        check('table: classes too, which are not references anymore', type.field('counts').kind == TABLE && type.field('counts').tableType == 'ceramic.IntIntMap' && type.field('weights').tableType == 'ceramic.IntFloatMap');
+        check('table: a parameter of the type gives the kind of the values', type.field('names').kind == TABLE && type.field('names').valueKind == STRING && type.field('names').tableType == 'ceramic.IntMap<String>');
+        check('table: values that are not plain are no table', type.field('lists').kind == OTHER);
+
+        final chart:game.Lamp.Chart = Schema.create('game.Chart');
+        var done = false;
+        Schema.fill(chart, 'game.Chart', {
+            prices: { sword: 12, shield: '40' },
+            labels: { a: 'first', b: 'second' },
+            ratios: { '3': 0.5, '7': 2 },
+            tints: { warm: '#FF8800', cold: 255 },
+            flags: { '3': true, '7': false },
+            counts: { '1': 10, '2': 20 },
+            weights: { '5': 1.5 },
+            names: { '4': 'four' }
+        }, null, null, () -> done = true);
+        check('table: filled', done);
+        check('table: a Map of texts to numbers, its values read as numbers', chart.prices != null && chart.prices.get('sword') == 12 && chart.prices.get('shield') == 40 && !chart.prices.exists('nope'));
+        check('table: a Map of texts', chart.labels != null && chart.labels.get('a') == 'first' && chart.labels.get('b') == 'second');
+        check('table: a Map with keys that are numbers', chart.ratios != null && chart.ratios.get(3) == 0.5 && chart.ratios.get(7) == 2.0);
+        check('table: a color is read as one', chart.tints != null && chart.tints.get('warm') == 0xFF8800 && chart.tints.get('cold') == 255);
+        check('table: an IntBoolMap, on an object that is no entity', chart.flags != null && chart.flags.get(3) && !chart.flags.get(7) && chart.flags.exists(7));
+        check('table: an IntIntMap and an IntFloatMap', chart.counts != null && chart.counts.get(1) == 10 && chart.counts.get(2) == 20 && chart.weights != null && chart.weights.get(5) == 1.5);
+        check('table: an IntMap of texts', chart.names != null && chart.names.get(4) == 'four');
+        // And back to what a file writes
+        final back:Dynamic = new ceramic.ConvertIntBoolMap().fieldToBasic(chart, 'flags', chart.flags);
+        check('table: an IntBoolMap is written back', Reflect.field(back, '3') == true && Reflect.field(back, '7') == false);
+        final counted:Dynamic = new ceramic.ConvertIntIntMap().fieldToBasic(chart, 'counts', chart.counts);
+        check('table: an IntIntMap is written back', Reflect.field(counted, '1') == 10 && Reflect.field(counted, '2') == 20);
+        // Nothing given: nothing set
+        final empty:game.Lamp.Chart = Schema.create('game.Chart');
+        Schema.fill(empty, 'game.Chart', { prices: null });
+        check('table: no table, no map', empty.prices == null && empty.flags == null);
 
     }
 
@@ -634,17 +680,17 @@ class Shout implements ceramic.ConvertField<String,String> {
 
     public static var lastField:String = null;
 
-    public static var lastInstance:ceramic.Entity = null;
+    public static var lastInstance:Any = null;
 
     public function new() {}
 
-    public function basicToField(instance:ceramic.Entity, field:String, assets:ceramic.Assets, basic:String, done:String->Void):Void {
+    public function basicToField(instance:Any, field:String, assets:ceramic.Assets, basic:String, done:String->Void):Void {
         lastField = field;
         lastInstance = instance;
         done(basic != null ? basic.toUpperCase() + '!' : null);
     }
 
-    public function fieldToBasic(instance:ceramic.Entity, field:String, value:String):String {
+    public function fieldToBasic(instance:Any, field:String, value:String):String {
         return value;
     }
 

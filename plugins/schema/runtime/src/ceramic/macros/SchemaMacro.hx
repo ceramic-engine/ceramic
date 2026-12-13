@@ -180,6 +180,7 @@ class SchemaMacro {
                         if (isType) paths.push(macro $v{pathOf(classType.pack, classType.name)});
                         if (classType.meta.has('schema')) compileOnly(classType.meta, 'schema');
                         if (classType.meta.has('asset')) compileOnly(classType.meta, 'asset');
+                        if (classType.meta.has('table')) compileOnly(classType.meta, 'table');
                     default:
                 }
             }
@@ -521,16 +522,21 @@ class SchemaMacro {
      * what its kind points to. A type the schema has no name for is
      * `OTHER` (0).
      */
-    static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>} {
+    static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>, ?table:{key:Int, value:Int, type:Null<String>}} {
 
         return switch type {
             case TAbstract(ref, params):
                 var abstractType = ref.get();
                 var path = pathOf(abstractType.pack, abstractType.name);
+                // A table: a `Map` of Haxe, or a type that says it is one (`@table('Int', 'Bool')`)
+                var table = (path == 'haxe.ds.Map' || path == 'ceramic.ReadOnlyMap') && params.length == 2
+                    ? tableOf(simpleKindOf(params[0]), simpleKindOf(params[1]), null)
+                    : markedTable(abstractType.meta, path, [for (param in abstractType.params) param.name], params);
+                if (table != null) return { kind: 12, isArray: false, optional: true, target: null, table: table };
                 switch path {
                     case 'Null':
                         var inner = kindOf(params[0]);
-                        { kind: inner.kind, isArray: inner.isArray, optional: true, target: inner.target };
+                        { kind: inner.kind, isArray: inner.isArray, optional: true, target: inner.target, table: inner.table };
                     case 'Int': { kind: 1, isArray: false, optional: false, target: null };
                     case 'Float': { kind: 2, isArray: false, optional: false, target: null };
                     case 'Bool': { kind: 3, isArray: false, optional: false, target: null };
@@ -545,6 +551,10 @@ class SchemaMacro {
             case TInst(ref, params):
                 var classType = ref.get();
                 var path = pathOf(classType.pack, classType.name);
+                var table = (path == 'haxe.ds.StringMap' || path == 'haxe.ds.IntMap') && params.length == 1
+                    ? tableOf(path == 'haxe.ds.IntMap' ? 1 : 4, simpleKindOf(params[0]), null)
+                    : markedTable(classType.meta, path, [for (param in classType.params) param.name], params);
+                if (table != null) return { kind: 12, isArray: false, optional: true, target: null, table: table };
                 switch path {
                     case 'String': { kind: 4, isArray: false, optional: false, target: null };
                     case 'ceramic.Point': { kind: 9, isArray: false, optional: false, target: null };
@@ -574,6 +584,58 @@ class SchemaMacro {
                 kindOf(f());
             default: { kind: 0, isArray: false, optional: false, target: null };
         }
+
+    }
+
+    /** The kind of a type when it is a plain value a table can hold as a key or a value (a number, a text, a boolean, a color), or 0. */
+    static function simpleKindOf(type:Type):Int {
+
+        var found = kindOf(type);
+        return !found.isArray && found.kind >= 1 && found.kind <= 5 ? found.kind : 0;
+
+    }
+
+    /** What a table is made of, or null when its keys or its values are not what a table holds. */
+    static function tableOf(key:Int, value:Int, type:Null<String>):{key:Int, value:Int, type:Null<String>} {
+
+        return (key == 1 || key == 4) && value != 0 ? { key: key, value: value, type: type } : null;
+
+    }
+
+    /**
+     * What a type marked `@table('Int', 'Bool')` says: the kind of its
+     * keys and of its values. A value can be a parameter of the type
+     * (`@table('Int', 'V')` on `IntMap<V>`): the converter of the table is
+     * then registered with the kind of values (`ceramic.IntMap<String>`).
+     */
+    static function markedTable(meta:MetaAccess, path:String, paramNames:Array<String>, params:Array<Type>):{key:Int, value:Int, type:Null<String>} {
+
+        var found = marks(meta, 'table');
+        if (found.length == 0) return null;
+        var said = found[0].params;
+        var keyName = said != null && said.length == 2 ? textOf(said[0]) : null;
+        var valueName = said != null && said.length == 2 ? textOf(said[1]) : null;
+        if (keyName == null || valueName == null) Context.error('Schema: @table takes the kind of the keys and of the values, as in @table(\'Int\', \'Bool\')', found[0].pos);
+        inline function named(name:String):Int {
+            return switch name {
+                case 'Int': 1;
+                case 'Float': 2;
+                case 'Bool': 3;
+                case 'String': 4;
+                case 'Color': 5;
+                default: 0;
+            }
+        }
+        var key = named(keyName);
+        var value = named(valueName);
+        var type = path;
+        var position = paramNames.indexOf(valueName);
+        if (value == 0 && position != -1 && position < params.length) {
+            value = simpleKindOf(params[position]);
+            // (a color is kept as a number: the converter is the one of the numbers)
+            type = path + '<' + ['', 'Int', 'Float', 'Bool', 'String', 'Int'][value] + '>';
+        }
+        return tableOf(key, value, type);
 
     }
 
@@ -720,6 +782,11 @@ class SchemaMacro {
                     for (key in ['min', 'max', 'multiline', 'asset', 'tileset', 'convert']) {
                         var value = options.get(key);
                         if (value != null) kept.push({ field: key, expr: value });
+                    }
+                    if (typed.table != null) {
+                        kept.push({ field: 'tableKey', expr: macro $v{typed.table.key} });
+                        kept.push({ field: 'tableValue', expr: macro $v{typed.table.value} });
+                        if (typed.table.type != null) kept.push({ field: 'tableType', expr: macro $v{typed.table.type} });
                     }
                     var toc = options.exists('toc') ? options.get('toc') : objectOf(options.get('editor')).get('toc');
                     if (toc != null) kept.push({ field: 'toc', expr: toc });

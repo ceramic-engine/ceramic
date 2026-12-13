@@ -224,21 +224,34 @@ class Schema {
             if (!Reflect.hasField(data, fieldName)) continue;
             if (skip != null && skip.indexOf(fieldName) != -1) continue;
             var raw:Dynamic = Reflect.field(data, fieldName);
-            // A field that names its converter is given its value by it, whatever its kind
-            var named:ConvertField<Dynamic,Dynamic> = null;
+            // The converter that makes the value: the one the field names, or else the one of its type
+            // (an asset is loaded by the converter of its class, a table that is no `Map` of Haxe is made by the one of its type)
+            var converter:ConvertField<Dynamic,Dynamic> = null;
             if (field.convert != null) {
-                named = ceramic.App.app.namedConverters.get(field.convert);
-                if (named == null) ceramic.Shortcuts.log.warning('Schema: no converter is registered as ${field.convert} (field $fieldName of $name)');
-                else if (!Std.isOfType(object, Entity)) {
-                    ceramic.Shortcuts.log.warning('Schema: the converter ${field.convert} needs an entity (field $fieldName of $name)');
-                    named = null;
+                converter = ceramic.App.app.namedConverters.get(field.convert);
+                if (converter == null) ceramic.Shortcuts.log.warning('Schema: no converter is registered as ${field.convert} (field $fieldName of $name)');
+            }
+            if (converter == null) {
+                switch field.kind {
+                    case OTHER | ASSET:
+                        if (field.haxeType != null) converter = ceramic.App.app.converters.get(field.haxeType);
+                    case TABLE:
+                        if (field.tableType != null) {
+                            converter = ceramic.App.app.converters.get(field.tableType);
+                            if (converter == null) {
+                                ceramic.Shortcuts.log.warning('Schema: no converter is registered for ${field.tableType} (field $fieldName of $name)');
+                                continue;
+                            }
+                        }
+                    default:
                 }
             }
-            if (named != null) {
+            if (converter != null) {
                 pending++;
-                var entity:Entity = object;
-                named.basicToField(entity, fieldName, context.assets, raw, function(converted:Dynamic) {
-                    if (!entity.destroyed) Reflect.setProperty(entity, fieldName, converted);
+                // (a table is given with its values converted already: a color as a number...)
+                var given:Dynamic = field.kind == TABLE ? plainTable(field, raw) : raw;
+                converter.basicToField(object, fieldName, context.assets, given, function(converted:Dynamic) {
+                    if (!Std.isOfType(object, Entity) || !(object : Entity).destroyed) Reflect.setProperty(object, fieldName, converted);
                     release();
                 });
                 continue;
@@ -247,32 +260,20 @@ class Schema {
                 case REF | ROW:
                     Reflect.setProperty(object, fieldName, resolve(field, raw, context));
                 case OTHER | ASSET:
-                    // (an asset is loaded from what the data names by the converter of its class: its class is marked `@asset`)
-                    var converter = field.haxeType != null ? ceramic.App.app.converters.get(field.haxeType) : null;
-                    if (converter != null && Std.isOfType(object, Entity)) {
-                        pending++;
-                        var entity:Entity = object;
-                        converter.basicToField(entity, fieldName, context.assets, raw, function(converted:Dynamic) {
-                            if (!entity.destroyed) Reflect.setProperty(entity, fieldName, converted);
-                            release();
-                        });
-                    }
-                    else {
-                        // (an enum of the code that the schema does not know: its value by name)
-                        if (field.haxeType != null && Std.isOfType(raw, String)) {
-                            var resolvedEnum = Type.resolveEnum(field.haxeType);
-                            if (resolvedEnum != null) {
-                                var text:String = raw;
-                                for (constructName in Type.getEnumConstructs(resolvedEnum)) {
-                                    if (constructName.toLowerCase() == text.toLowerCase()) {
-                                        raw = Type.createEnum(resolvedEnum, constructName);
-                                        break;
-                                    }
+                    // (an enum of the code that the schema does not know: its value by name)
+                    if (field.haxeType != null && Std.isOfType(raw, String)) {
+                        var resolvedEnum = Type.resolveEnum(field.haxeType);
+                        if (resolvedEnum != null) {
+                            var text:String = raw;
+                            for (constructName in Type.getEnumConstructs(resolvedEnum)) {
+                                if (constructName.toLowerCase() == text.toLowerCase()) {
+                                    raw = Type.createEnum(resolvedEnum, constructName);
+                                    break;
                                 }
                             }
                         }
-                        Reflect.setProperty(object, fieldName, raw);
                     }
+                    Reflect.setProperty(object, fieldName, raw);
                 default:
                     Reflect.setProperty(object, fieldName, convert(field, raw));
             }
@@ -438,6 +439,80 @@ class Schema {
 
     }
 
+    /**
+     * What a file writes for a table, with each value converted to the
+     * kind of the values of the table: an object whose keys are texts, as
+     * a file writes them. Null when the file gives no table.
+     */
+    public static function plainTable(field:SchemaField, raw:Dynamic):Dynamic {
+
+        if (raw == null || !Reflect.isObject(raw) || Std.isOfType(raw, String) || Std.isOfType(raw, Array)) return null;
+        var plain:Dynamic = {};
+        for (key in Reflect.fields(raw)) {
+            Reflect.setField(plain, key, field.valueField != null ? convertOne(field.valueField, Reflect.field(raw, key)) : Reflect.field(raw, key));
+        }
+        return plain;
+
+    }
+
+    /**
+     * The `Map` of Haxe a table is, from what a file writes for it: its
+     * keys are texts or integers, its values of the kind the field says.
+     */
+    static function mapOf(field:SchemaField, raw:Dynamic):Dynamic {
+
+        var plain:Dynamic = plainTable(field, raw);
+        if (plain == null) return null;
+        var keys = Reflect.fields(plain);
+        // (each kind of values has its own map: a target with real generics tells them apart)
+        if (field.keyKind == SchemaKind.INT) {
+            switch field.valueKind {
+                case BOOL:
+                    var map = new haxe.ds.IntMap<Bool>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+                case INT | COLOR:
+                    var map = new haxe.ds.IntMap<Int>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+                case FLOAT:
+                    var map = new haxe.ds.IntMap<Float>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+                default:
+                    var map = new haxe.ds.IntMap<String>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+            }
+        }
+        switch field.valueKind {
+            case BOOL:
+                var map = new haxe.ds.StringMap<Bool>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+            case INT | COLOR:
+                var map = new haxe.ds.StringMap<Int>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+            case FLOAT:
+                var map = new haxe.ds.StringMap<Float>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+            default:
+                var map = new haxe.ds.StringMap<String>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+        }
+
+    }
+
+    static inline function intKey(key:String):Int {
+
+        var parsed:Null<Int> = Std.parseInt(key);
+        return parsed != null ? parsed : 0;
+
+    }
+
     static function convertOne(field:SchemaField, raw:Dynamic):Dynamic {
 
         if (raw == null) return null;
@@ -473,6 +548,9 @@ class Schema {
                 var height = Reflect.hasField(raw, 'h') ? numberOf(raw, 'h') : numberOf(raw, 'height');
                 var tileset:Dynamic = Reflect.field(raw, 'tileset');
                 return new SchemaTile(tileset != null ? '' + tileset : field.tileset, Std.int(numberOf(raw, 'x')), Std.int(numberOf(raw, 'y')), Std.int(width), Std.int(height));
+            case TABLE:
+                // (a table that is no `Map` of Haxe is made by its converter: here, what the file writes with its values converted)
+                return field.tableType == null ? mapOf(field, raw) : plainTable(field, raw);
             default:
                 return raw;
         }

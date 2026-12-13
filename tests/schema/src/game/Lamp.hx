@@ -46,6 +46,37 @@ enum abstract Mood(String) to String {
 
 }
 
+/**
+ * A type whose fields are tables: maps of Haxe, which the schema makes
+ * itself, and the maps of Ceramic, which their converter makes. It is no
+ * entity: a converter is given any object.
+ */
+@schema
+class Chart {
+
+    @field public var prices:Map<String,Int> = null;
+
+    @field public var labels:ceramic.ReadOnlyMap<String,String> = null;
+
+    @field public var ratios:Map<Int,Float> = null;
+
+    @field public var tints:haxe.ds.StringMap<Color> = null;
+
+    @field public var flags:ceramic.IntBoolMap = null;
+
+    @field public var counts:ceramic.IntIntMap = null;
+
+    @field public var weights:ceramic.IntFloatMap = null;
+
+    @field public var names:ceramic.IntMap<String> = null;
+
+    /** Not a table the schema knows: its values are lists. */
+    @field public var lists:Map<String,Array<Int>> = null;
+
+    public function new() {}
+
+}
+
 /** A class of the same module that is not a type of the schema. */
 class LampHelper {
 

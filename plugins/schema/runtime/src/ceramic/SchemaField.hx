@@ -33,6 +33,15 @@ typedef SchemaFieldOptions = {
     /** The name of the converter that makes the value of the field from what a file writes (see `SchemaField.convert`). */
     @:optional var convert:String;
 
+    /** For a table: the kind of its keys (`INT` or `STRING`). */
+    @:optional var tableKey:Int;
+
+    /** For a table: the kind of its values. */
+    @:optional var tableValue:Int;
+
+    /** For a table that is not a `Map` of Haxe: what its converter is registered as (see `SchemaField.tableType`). */
+    @:optional var tableType:String;
+
 }
 
 /**
@@ -100,6 +109,24 @@ class SchemaField {
      */
     public var convert(default, null):String = null;
 
+    /** For a table: the kind of its keys, `INT` or `STRING`. */
+    public var keyKind(default, null):SchemaKind = SchemaKind.STRING;
+
+    /** For a table: the kind of its values (`BOOL`, `INT`, `FLOAT`, `STRING` or `COLOR`). */
+    public var valueKind(default, null):SchemaKind = SchemaKind.STRING;
+
+    /**
+     * For a table whose type is not a `Map` of Haxe: what the converter
+     * that makes it is registered as in `App.converters`. The path of
+     * the type (`ceramic.IntBoolMap`), followed by its kind of values
+     * when the type has a parameter (`ceramic.IntMap<String>`). Null for
+     * a `Map` of Haxe, which the schema makes itself.
+     */
+    public var tableType(default, null):String = null;
+
+    /** For a table: what converts one of its values (a field of the kind of the values). */
+    public var valueField(default, null):SchemaField = null;
+
     public function new(name:String, kind:SchemaKind, isArray:Bool, optional:Bool, ?target:String, ?haxeType:String, ?options:SchemaFieldOptions) {
 
         this.name = name;
@@ -122,7 +149,11 @@ class SchemaField {
             if (options.restore == 'save') keptOnRestore = true;
             if (options.owner != null) owner = options.owner;
             if (options.convert != null) convert = options.convert;
+            if (Reflect.hasField(options, 'tableKey')) keyKind = options.tableKey;
+            if (Reflect.hasField(options, 'tableValue')) valueKind = options.tableValue;
+            if (options.tableType != null) tableType = options.tableType;
         }
+        if (kind == SchemaKind.TABLE) valueField = new SchemaField(name, valueKind, false, false);
 
     }
 

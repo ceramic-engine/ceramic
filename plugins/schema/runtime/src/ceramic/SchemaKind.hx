@@ -49,6 +49,16 @@ enum abstract SchemaKind(Int) from Int to Int {
      */
     var ASSET = 11;
 
+    /**
+     * A table: values by key, written in a file as an object
+     * (`{ "3": true, "7": false }`). `SchemaField.keyKind` is `INT` or
+     * `STRING`, `SchemaField.valueKind` is `BOOL`, `INT`, `FLOAT`,
+     * `STRING` or `COLOR`. A `Map` of Haxe is one, and so is a type marked
+     * `@table('Int', 'Bool')` (`IntBoolMap`...), which a converter makes
+     * from the table (`SchemaField.tableType`).
+     */
+    var TABLE = 12;
+
     /** The name of the kind, as a file writes it (`"Int"`, `"Ref"`...), or null for `OTHER`. */
     public function toString():String {
 
@@ -64,6 +74,7 @@ enum abstract SchemaKind(Int) from Int to Int {
             case POINT: 'Point';
             case TILE: 'Tile';
             case ASSET: 'Asset';
+            case TABLE: 'Table';
             case OTHER: null;
         }
 
