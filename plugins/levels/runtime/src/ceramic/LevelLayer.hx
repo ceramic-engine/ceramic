@@ -117,7 +117,7 @@ class LevelLayer {
     /**
      * Unique layer instance identifier
      */
-    public var iid:String;
+    public var id:String;
 
     /**
      * A list of all values in the IntGrid layer
@@ -204,7 +204,7 @@ class LevelLayer {
             final tilesetId:String = node.get('tileset') != null ? node.get('tileset') : defNode.get('tileset');
             final tilesetNode = tilesetId != null ? reading.tilesetNodes.get(tilesetId) : null;
 
-            iid = node.get('id');
+            id = node.get('id');
             levelId = level != null ? level.uid : -1;
             pxOffsetX = reading.int(node, 'offsetX', 0);
             pxOffsetY = reading.int(node, 'offsetY', 0);
@@ -390,7 +390,7 @@ class LevelLayer {
                 pxTotalOffsetY: ''+pxTotalOffsetY,
                 autoLayerTiles: ''+autoLayerTiles,
                 gridTiles: ''+gridTiles,
-                iid: ''+iid,
+                id: ''+id,
                 intGrid: ''+intGrid,
                 levelId: ''+levelId,
                 pxOffsetX: ''+pxOffsetX,

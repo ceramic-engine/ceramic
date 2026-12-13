@@ -15,12 +15,12 @@ class LevelNeighbour {
     /**
      * Neighbour Instance Identifier
      */
-    public var levelIid:String;
+    public var levelId:String;
 
-    public function new(?dir:String, ?levelIid:String) {
+    public function new(?dir:String, ?levelId:String) {
 
         if (dir != null) this.dir = LevelLocation.fromString(dir);
-        this.levelIid = levelIid;
+        this.levelId = levelId;
 
     }
 
@@ -29,7 +29,7 @@ class LevelNeighbour {
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelNeighbour' + LevelsHelpers.objectToString({
                 dir: ''+dir,
-                levelIid: ''+levelIid
+                levelId: ''+levelId
             });
             LevelsHelpers.endObjectToString();
             return res;

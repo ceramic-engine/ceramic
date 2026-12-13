@@ -108,8 +108,8 @@ class Project extends Entity {
             for (l in 0...world.levels.length) {
                 final level:Level = world.levels[l];
                 final ldtkLevel = ldtkWorld.levels[l];
-                final name = level.identifier;
-                check('level $name: same identifier', level.identifier == ldtkLevel.identifier && level.iid == ldtkLevel.iid);
+                final name = level.name;
+                check('level $name: same identifier', level.name == ldtkLevel.identifier && level.id == ldtkLevel.iid);
                 check('level $name: same size', level.pxWid == ldtkLevel.pxWid && level.pxHei == ldtkLevel.pxHei);
                 check('level $name: same layers', level.layerInstances.length == ldtkLevel.layerInstances.length);
                 check('level $name: tilemap data', level.ceramicTilemap != null && ldtkLevel.ceramicTilemap != null);
@@ -148,10 +148,10 @@ class Project extends Entity {
 
     static inline final GHOST = '0b000000-0000-11ee-0000-000000000003';
 
-    function entityOf(level:Level, iid:String):ceramic.LevelEntity {
+    function entityOf(level:Level, id:String):ceramic.LevelEntity {
 
         for (entity in level.entities()) {
-            if (entity.iid == iid) return entity;
+            if (entity.id == id) return entity;
         }
         return null;
 
@@ -246,6 +246,11 @@ class Project extends Entity {
             final names = [for (field in markerEntity.fieldInstances) field.def.identifier];
             check('spawn: an entity has the fields of Ceramic it gives, not the others', names.indexOf('alpha') != -1 && names.indexOf('rotation') != -1 && names.indexOf('scaleX') == -1 && names.indexOf('x') == -1 && names.indexOf('skewX') == -1);
             check('spawn: the id of its entity, and no fragment', marker.cameFrom == MARKER && marker.fragment == null);
+            // An entity can be given a name: its object is found by it in its level, and by its id from anywhere
+            check('name: an entity has the name its file gives it', markerEntity.name == 'flag' && entityOf(first, LAMP_A).name == null);
+            check('name: the level finds the entity and its object by name', first.entity('flag') == markerEntity && first.get('flag') == marker && first.get('nope') == null && second.get('flag') == null);
+            check('name: a field marked @spawnName gets it', marker.named == 'flag');
+            check('id: the object of an entity is found from anywhere', ceramic.Schema.spawned(MARKER) == marker && ceramic.Schema.spawnedAll(MARKER).length == 1 && ceramic.Schema.spawned('nope') == null);
             // What the entity attaches to it: a component of the game, with its own field, there when spawn() is called
             final bob:game.Bob = cast marker.component('bob');
             check('spawn: the entity attaches a component to its object', bob != null && Std.isOfType(bob, game.Bob));
@@ -262,13 +267,14 @@ class Project extends Entity {
             check('levels: the components of an entity are read as they are written', entityOf(first, MARKER).components != null && entityOf(first, MARKER).components.get('bob').type == 'game.Bob');
             check('levels: an entity that attaches nothing has none', entityOf(first, LAMP_A).components == null);
             check('spawn: fields of its own for where it comes from', marker.col == 12 && marker.row == 20 && marker.levelX == 100 && marker.entityWidth == 16);
-            check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceIid() == MARKER);
+            check('spawn: a field marked @spawnEntity stands for spawnEntity', marker.sourceId() == MARKER);
         }
         check('spawn: models alone creates no visual', first.spawnEntitiesExceptVisuals().length == 5);
 
         // The end of a level: its objects go, those of the other level stay
         first.destroySpawned();
         check('spawn: destroyed with their level', a.destroyed && b.destroyed && lampA.spawned == null && (marker == null || marker.destroyed));
+        check('id: an object that went with its level is not found anymore', ceramic.Schema.spawned(MARKER) == null && ceramic.Schema.spawnedAll(LAMP_A).length == 0 && ceramic.Schema.spawned(LAMP_C) == c);
         check('spawn: the objects of another level stay', c != null && !c.destroyed && entityOf(second, LAMP_C).spawned == c);
         parent.destroy();
         levels.destroySpawned();
@@ -326,7 +332,7 @@ class Project extends Entity {
         if (levels == null) return;
         final first = levels.worlds[0].levels[0];
         final CHEST = '0b000000-0000-11ee-0000-000000000004';
-        first.spawnEntities(entity -> entity.iid == CHEST);
+        first.spawnEntities(entity -> entity.id == CHEST);
         final chest:game.Chest = cast entityOf(first, CHEST).spawned;
         check('save: a model is created from its entity', chest != null && chest.gold == 30 && !chest.opened);
         if (chest == null) return;
@@ -357,7 +363,7 @@ class Project extends Entity {
 
         // The entity gets the object of the save, not a new one, with what the game had changed
         levels.spawnRestoreFrom(loaded);
-        first.spawnEntities(entity -> entity.iid == CHEST);
+        first.spawnEntities(entity -> entity.id == CHEST);
         final back:game.Chest = cast entityOf(first, CHEST).spawned;
         check('save: the entity gets the object of the save', back == loaded.chests[0] && back == loaded.last);
         check('save: with what the game had changed', back != null && back.opened);
@@ -370,7 +376,7 @@ class Project extends Entity {
             check('save: the object knows it came back from a save, when spawn() is called too', back.spawnRestored && back.restoredAtSpawn && back.spawnCalls == 1);
         }
         // An entity the save does not know gets a new object
-        first.spawnEntities(entity -> entity.iid == LAMP_A);
+        first.spawnEntities(entity -> entity.id == LAMP_A);
         check('save: an entity the save does not know gets a new object', entityOf(first, LAMP_A).spawned != null);
 
         levels.spawnRestore = null;
@@ -392,8 +398,8 @@ class Project extends Entity {
         final ownKeeper = new game.Keeper('made by the game');
         final kept = new game.Lamp();
         kept.label = 'kept';
-        levels.spawnCreate = entity -> entity.iid == KEEPER ? ownKeeper : null;
-        levels.spawnRestore = entity -> entity.iid == LAMP_B ? kept : null;
+        levels.spawnCreate = entity -> entity.id == KEEPER ? ownKeeper : null;
+        levels.spawnRestore = entity -> entity.id == LAMP_B ? kept : null;
 
         final made = world.spawnEntities();
         check('world: every entity of a type', made.length == 8);

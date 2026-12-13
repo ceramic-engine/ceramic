@@ -1690,8 +1690,8 @@ private class Exporter extends Conversion {
             out.set('__worldX', x + (level.get('x') : Int));
             out.set('__worldY', y + (level.get('y') : Int));
         }
-        // (the components of an entity are not something LDtk has: they stay in the levels file)
-        for (key in sortedExtraKeys(item, ['id', 'type', 'x', 'y', 'width', 'height', 'fields', 'components'])) {
+        // (the components and the name of an entity are not something LDtk has: they stay in the levels file)
+        for (key in sortedExtraKeys(item, ['id', 'name', 'type', 'x', 'y', 'width', 'height', 'fields', 'components'])) {
             out.set(key, refsOut(LevelsJson.copy(item.get(key))));
         }
         return out;

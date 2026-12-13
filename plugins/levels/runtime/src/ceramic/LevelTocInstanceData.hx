@@ -44,22 +44,22 @@ class LevelTocInstanceData {
     /**
      * Unique instance identifier for the world containing this entity
      */
-    public var worldIid:String;
+    public var worldId:String;
 
     /**
      * Unique instance identifier for the level containing this entity
      */
-    public var levelIid:String;
+    public var levelId:String;
 
     /**
      * Unique instance identifier for the layer containing this entity
      */
-    public var layerIid:String;
+    public var layerId:String;
 
     /**
      * Unique instance identifier for this entity instance
      */
-    public var entityIid:String;
+    public var entityId:String;
 
     public function new(?tocEntry:LevelTocEntry) {
 
@@ -76,10 +76,10 @@ class LevelTocInstanceData {
                 heiPx: ''+heiPx,
                 worldX: ''+worldX,
                 worldY: ''+worldY,
-                worldIid: ''+worldIid,
-                levelIid: ''+levelIid,
-                layerIid: ''+layerIid,
-                entityIid: ''+entityIid
+                worldId: ''+worldId,
+                levelId: ''+levelId,
+                layerId: ''+layerId,
+                entityId: ''+entityId
             });
             LevelsHelpers.endObjectToString();
             return res;

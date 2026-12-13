@@ -21,10 +21,10 @@ class Project extends Entity {
     /** What is left out of the text, by the name of its class then of its field: said with the reason. */
     static final LEFT_OUT:Map<String, Array<String>> = [
         // The asset and the plugin objects the data came with: not part of what is read
-        'ceramic.Levels' => ['asset', 'spawnCreate', 'spawnRestore', 'spawnedByIid',
+        'ceramic.Levels' => ['asset', 'spawnCreate', 'spawnRestore', 'spawnedById',
             // What read a level kept in a file of its own, once: such levels are put back in the document before anything is built
             'loadExternalLevelData'],
-        // The layer of an entity, found when it is first asked for or given when the layer is built: `layerIid` says which it is either way
+        // The layer of an entity, found when it is first asked for or given when the layer is built: `layerId` says which it is either way
         'ceramic.LevelEntity' => ['_layerInstance'],
     ];
 

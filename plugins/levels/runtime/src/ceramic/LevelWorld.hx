@@ -23,14 +23,14 @@ class LevelWorld {
     public var levelsData:Levels;
 
     /**
-     * User defined unique identifier
+     * The name given to the world
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
-     * Unique instance identifer
+     * The identifier of the world, unique in the whole project
      */
-    public var iid:String;
+    public var id:String;
 
     /**
      * All levels from this world. The order of this array is only relevant in `LinearHorizontal` and `LinearVertical` world layouts (see `worldLayout` value).
@@ -58,8 +58,8 @@ class LevelWorld {
         this.levelsData = levelsData;
 
         if (node != null && reading != null) {
-            identifier = node.get('name');
-            iid = node.get('id');
+            name = node.get('name');
+            id = node.get('id');
             worldGridWidth = reading.int(node, 'gridWidth', 256);
             worldGridHeight = reading.int(node, 'gridHeight', 256);
             worldLayout = LevelWorldLayout.fromString(reading.text(node, 'layout', 'Free'));
@@ -69,12 +69,15 @@ class LevelWorld {
 
     }
 
-    public function level(identifier:String):Level {
+    /**
+     * The level of the given name, or null.
+     */
+    public function level(name:String):Level {
 
         if (this.levels != null) {
             for (i in 0...this.levels.length) {
                 var level = this.levels[i];
-                if (level.identifier == identifier) {
+                if (level.name == name) {
                     return level;
                 }
             }
@@ -84,12 +87,12 @@ class LevelWorld {
 
     }
 
-    public function levelByIid(iid:String):Level {
+    public function levelById(id:String):Level {
 
         if (this.levels != null) {
             for (i in 0...this.levels.length) {
                 var level = this.levels[i];
-                if (level.iid == iid) {
+                if (level.id == id) {
                     return level;
                 }
             }
@@ -192,8 +195,8 @@ class LevelWorld {
 
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelWorld' + LevelsHelpers.objectToString({
-                identifier: ''+identifier,
-                iid: ''+iid,
+                name: ''+name,
+                id: ''+id,
                 levels: ''+levels,
                 worldGridWidth: ''+worldGridWidth,
                 worldGridHeight: ''+worldGridHeight,

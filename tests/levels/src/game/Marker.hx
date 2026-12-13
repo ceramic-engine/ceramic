@@ -18,6 +18,8 @@ class Marker extends Quad implements Spawn {
 
     @spawnId public var cameFrom:String = null;
 
+    @spawnName public var named:String = null;
+
     @spawnFragment public var fragment:ceramic.Fragment = null;
 
     @spawnCol public var col:Int = -1;
@@ -38,8 +40,8 @@ class Marker extends Quad implements Spawn {
         componentAtSpawn = hasComponent('bob');
     }
 
-    public function sourceIid():String {
-        return source != null ? source.iid : null;
+    public function sourceId():String {
+        return source != null ? source.id : null;
     }
 
 }

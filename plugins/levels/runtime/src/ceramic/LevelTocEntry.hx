@@ -72,10 +72,10 @@ class LevelTocEntry {
                             data.heiPx = Std.int(entity.exists('height') ? entity.get('height') : editor.get('height'));
                             data.worldX = reading.int(entity, 'x', 0) + levelX;
                             data.worldY = reading.int(entity, 'y', 0) + levelY;
-                            data.worldIid = world.get('id');
-                            data.levelIid = level.get('id');
-                            data.layerIid = layer.get('id');
-                            data.entityIid = entity.get('id');
+                            data.worldId = world.get('id');
+                            data.levelId = level.get('id');
+                            data.layerId = layer.get('id');
+                            data.entityId = entity.get('id');
                             instancesData.push(data);
                         }
                     }

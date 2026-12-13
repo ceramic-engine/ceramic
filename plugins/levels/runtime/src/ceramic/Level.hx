@@ -62,14 +62,14 @@ class Level {
     public var fieldInstances:Array<LevelField>;
 
     /**
-     * User defined unique identifier
+     * The name given to the level, unique in its file
      */
-    public var identifier:String;
+    public var name:String;
 
     /**
-     * Unique instance identifier
+     * The identifier of the level, unique in the whole project
      */
-    public var iid:String;
+    public var id:String;
 
     /**
      * An array containing all Layer instances. IMPORTANT: if the project option "Save levels separately" is enabled, this field will be `null`.
@@ -130,8 +130,8 @@ class Level {
             neighbours = free ? neighboursAmong(node, siblings, reading) : [];
             externalRelPath = null;
             fieldInstances = [for (info in reading.fieldInfos.get('')) new LevelField(levelsData, info, reading.object(node.get('fields')), reading.defaultGridSize, null, reading)];
-            iid = node.get('id');
-            identifier = node.get('name');
+            id = node.get('id');
+            name = node.get('name');
             pxWid = Std.int(node.get('width'));
             pxHei = Std.int(node.get('height'));
             uid = reading.levelUids.get(node);
@@ -273,6 +273,42 @@ class Level {
         }
 
         return null;
+
+    }
+
+    /**
+     * The entity of this level that was given this name, or null.
+     */
+    public function entity(name:String):LevelEntity {
+
+        if (name != null && layerInstances != null) {
+            for (i in 0...layerInstances.length) {
+                var entities = layerInstances[i].entityInstances;
+                if (entities == null) continue;
+                for (j in 0...entities.length) {
+                    if (entities[j].name == name) return entities[j];
+                }
+            }
+        }
+
+        return null;
+
+    }
+
+    /**
+     * The object created from the entity of this level that was given
+     * this name, the way `fragment.get()` gives the object of an item.
+     * Null when no entity has that name, or when its object is not
+     * created (see `spawnEntities()`).
+     *
+     * ```haxe
+     * var door:Door = level.get('boss_door');
+     * ```
+     */
+    public function get(name:String):Dynamic {
+
+        var found = entity(name);
+        return found != null ? found.spawned : null;
 
     }
 
@@ -465,8 +501,8 @@ class Level {
                 neighbours: ''+neighbours,
                 externalRelPath: ''+externalRelPath,
                 fieldInstances: ''+fieldInstances,
-                iid: ''+iid,
-                identifier: ''+identifier,
+                id: ''+id,
+                name: ''+name,
                 layerInstances: ''+layerInstances,
                 pxWid: ''+pxWid,
                 pxHei: ''+pxHei,

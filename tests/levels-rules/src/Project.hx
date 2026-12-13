@@ -98,7 +98,7 @@ class Project extends Entity {
                 final level = world.levels[l];
                 final rawLayers:Array<Dynamic> = rawLevels[l].layerInstances;
                 if (level.layerInstances == null || rawLayers == null) {
-                    fail('${level.identifier}: no layers in the file (external level?)');
+                    fail('${level.name}: no layers in the file (external level?)');
                     continue;
                 }
                 for (i in 0...level.layerInstances.length) {
@@ -183,7 +183,7 @@ class Project extends Entity {
     function compareLayer(level:Level, layer:LevelLayer, rawTiles:Array<Dynamic>):Void {
 
         layers++;
-        final name = '${level.identifier}.${layer.def.identifier}';
+        final name = '${level.name}.${layer.def.identifier}';
 
         // What the project holds, as seven numbers a tile (the way the plugin keeps tiles) and cell by cell
         final stored:Array<Int> = [];
@@ -316,7 +316,7 @@ class Project extends Entity {
                     runner.incremental = true;
                     if (!sameInts(partial, full)) {
                         partialFailures++;
-                        if (partialFailures <= 5) fail('rules: ${level.identifier}.${reader.def.identifier}: partial recompute differs from a full one (round $round, around $cx,$cy, value $value)');
+                        if (partialFailures <= 5) fail('rules: ${level.name}.${reader.def.identifier}: partial recompute differs from a full one (round $round, around $cx,$cy, value $value)');
                     }
                 }
             }

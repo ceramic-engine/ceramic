@@ -388,7 +388,7 @@ class LevelsParser {
 
         tilemapData.backgroundColor = level.bgColor.toAlphaColor();
         tilemapData.renderOrder = RIGHT_DOWN;
-        tilemapData.name = level.identifier;
+        tilemapData.name = level.name;
         tilemapData.width = level.pxWid;
         tilemapData.height = level.pxHei;
 

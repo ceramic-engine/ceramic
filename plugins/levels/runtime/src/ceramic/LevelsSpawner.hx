@@ -44,7 +44,7 @@ class LevelsSpawner {
 
         var context = new SchemaContext(levels.asset != null ? levels.asset.owner : null);
         context.reference = function(field:SchemaField, id:String):Dynamic {
-            return levels.spawnedByIid.get(id);
+            return levels.spawnedById.get(id);
         };
         return context;
 
@@ -80,14 +80,14 @@ class LevelsSpawner {
             var value:Any = field.value;
             if (Std.isOfType(value, LevelEntity)) {
                 var target:LevelEntity = value;
-                data.set(field.def.identifier, target.iid);
+                data.set(field.def.identifier, target.id);
             }
             else {
                 var items:Array<Any> = value;
                 var ids:Array<Dynamic> = [];
                 for (item in items) {
                     var target:LevelEntity = item;
-                    if (target != null) ids.push(target.iid);
+                    if (target != null) ids.push(target.id);
                 }
                 data.set(field.def.identifier, ids);
             }
@@ -116,9 +116,9 @@ class LevelsSpawner {
         var index = 0;
         while (index < queue.length) {
             var entity = queue[index++];
-            if (entity == null || !canSpawn(entity) || inBatch.exists(entity.iid)) continue;
-            inBatch.set(entity.iid, true);
-            if (levels.spawnedByIid.exists(entity.iid)) continue;
+            if (entity == null || !canSpawn(entity) || inBatch.exists(entity.id)) continue;
+            inBatch.set(entity.id, true);
+            if (levels.spawnedById.exists(entity.id)) continue;
             batch.push(entity);
             for (field in entity.fieldInstances) {
                 var value:Any = field.value;
@@ -163,11 +163,12 @@ class LevelsSpawner {
             }
             created.push(object);
             restored.push(wasRestored);
-            levels.spawnedByIid.set(entity.iid, object);
+            levels.spawnedById.set(entity.id, object);
+            Schema.registerSpawned(entity.id, object);
             // An object that is saved comes back from a save with the id of its entity
             #if tracker
             if (!wasRestored && Std.isOfType(object, tracker.Serializable)) {
-                Reflect.setField(object, '_serializeId', entity.iid);
+                Reflect.setField(object, '_serializeId', entity.id);
             }
             #end
         }
@@ -189,7 +190,8 @@ class LevelsSpawner {
             if (Std.isOfType(object, Spawn)) {
                 var spawned:Spawn = object;
                 var from = new SpawnContext();
-                from.id = entity.iid;
+                from.id = entity.id;
+                from.name = entity.name;
                 from.x = entity.pxX;
                 from.y = entity.pxY;
                 from.width = entity.width;
@@ -250,7 +252,7 @@ class LevelsSpawner {
             for (i in 0...asked) {
                 var entity = entities[i];
                 if (entity == null) continue;
-                var object:Dynamic = levels.spawnedByIid.get(entity.iid);
+                var object:Dynamic = levels.spawnedById.get(entity.id);
                 if (object != null && Std.isOfType(object, Visual)) place(object, entity, parent);
             }
         }
@@ -258,7 +260,7 @@ class LevelsSpawner {
         for (i in 0...asked) {
             var entity = entities[i];
             if (entity == null) continue;
-            var object:Dynamic = levels.spawnedByIid.get(entity.iid);
+            var object:Dynamic = levels.spawnedById.get(entity.id);
             if (object != null) result.push(object);
         }
 
@@ -403,9 +405,10 @@ class LevelsSpawner {
         if (levels == null) return;
         for (entity in entities) {
             if (entity == null) continue;
-            var object:Dynamic = levels.spawnedByIid.get(entity.iid);
+            var object:Dynamic = levels.spawnedById.get(entity.id);
             if (object == null) continue;
-            levels.spawnedByIid.remove(entity.iid);
+            levels.spawnedById.remove(entity.id);
+            Schema.unregisterSpawned(entity.id, object);
             if (Std.isOfType(object, Entity)) {
                 var asEntity:Entity = object;
                 if (!asEntity.destroyed) asEntity.destroy();

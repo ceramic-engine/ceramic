@@ -729,10 +729,10 @@ class LevelsReading {
                     if (item != null) {
                         final place = entityPlaces.get(item);
                         final plain:DynamicAccess<Dynamic> = {};
-                        plain.set('entityIid', item);
-                        plain.set('layerIid', place != null ? place.layer.get('id') : '?');
-                        plain.set('levelIid', place != null ? place.level.get('id') : '?');
-                        plain.set('worldIid', place != null ? place.world.get('id') : '?');
+                        plain.set('entityId', item);
+                        plain.set('layerId', place != null ? place.layer.get('id') : '?');
+                        plain.set('levelId', place != null ? place.level.get('id') : '?');
+                        plain.set('worldId', place != null ? place.world.get('id') : '?');
                         value = plain;
                     }
                 case 'Tile':
@@ -799,7 +799,7 @@ class LevelsReading {
                 rect.h = Reflect.field(plain, 'h');
                 return rect;
             case 'Ref':
-                return entity(Reflect.field(plain, 'entityIid'));
+                return entity(Reflect.field(plain, 'entityId'));
             default:
                 return plain;
         }

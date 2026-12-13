@@ -29,15 +29,15 @@ class LevelEntity {
     var _layerInstance:LevelLayer = null;
     public var layerInstance(get, set):LevelLayer;
     function get_layerInstance():LevelLayer {
-        if (_layerInstance == null && levelsData != null && layerIid != null) {
-            _layerInstance = levelsData.findLayerInstance(layerIid);
+        if (_layerInstance == null && levelsData != null && layerId != null) {
+            _layerInstance = levelsData.findLayerInstance(layerId);
         }
         return _layerInstance;
     }
     function set_layerInstance(layerInstance:LevelLayer):LevelLayer {
         _layerInstance = layerInstance;
-        if (_layerInstance != null && _layerInstance.iid != null) {
-            layerIid = _layerInstance.iid;
+        if (_layerInstance != null && _layerInstance.id != null) {
+            layerId = _layerInstance.id;
         }
         return _layerInstance;
     }
@@ -47,7 +47,7 @@ class LevelEntity {
      * When the whole world is not loaded entirely, it's
      * possible that this is defined but `layerInstance` isn't.
      */
-    public var layerIid:String = null;
+    public var layerId:String = null;
 
     /**
      * Grid-based X coordinate
@@ -85,9 +85,17 @@ class LevelEntity {
     public var height:Int;
 
     /**
-     * Unique instance identifier
+     * The identifier of the entity, unique in the whole project: what a
+     * field of another entity designates it by, and what `Schema.spawned()`
+     * finds its object by.
      */
-    public var iid:String;
+    public var id:String;
+
+    /**
+     * The name given to the entity, unique in its level, or null: the
+     * one it is found by from code, with `level.get('boss_door')`.
+     */
+    public var name:String = null;
 
     /**
      * The components the entity attaches to the object created from it,
@@ -103,14 +111,15 @@ class LevelEntity {
 
         if (place != null && reading != null) {
             final node = place.node;
-            iid = node.get('id');
+            id = node.get('id');
+            if (node.exists('name')) name = node.get('name');
             // Known before its fields are read: two entities can point to each other
-            reading.entities.set(iid, this);
-            layerIid = place.layer.get('id');
+            reading.entities.set(id, this);
+            layerId = place.layer.get('id');
 
             final typeName:String = node.get('type');
             final typeNode = reading.typeNodes.get(typeName);
-            if (typeNode == null) reading.fail('entity $iid names a type that is neither in the file nor in the schema of the project ($typeName)');
+            if (typeNode == null) reading.fail('entity $id names a type that is neither in the file nor in the schema of the project ($typeName)');
             final editor = reading.object(typeNode.get('editor'));
             final layerDef = reading.layerNodes.get(place.layer.get('layer'));
             final gridSize = layerDef != null ? Std.int(layerDef.get('gridSize')) : 16;
@@ -149,7 +158,7 @@ class LevelEntity {
      */
     public var spawned(get, never):Dynamic;
     function get_spawned():Dynamic {
-        return levelsData != null ? levelsData.spawnedOf(iid) : null;
+        return levelsData != null ? levelsData.spawnedOf(id) : null;
     }
 
     /**
@@ -162,7 +171,7 @@ class LevelEntity {
 
         if (levelsData == null) return null;
         LevelsSpawner.spawn(levelsData, [this], parent);
-        return levelsData.spawnedOf(iid);
+        return levelsData.spawnedOf(id);
 
     }
 
@@ -194,7 +203,7 @@ class LevelEntity {
                 fieldInstances: ''+fieldInstances,
                 width: ''+width,
                 height: ''+height,
-                iid: ''+iid,
+                id: ''+id,
             });
             LevelsHelpers.endObjectToString();
             return res;
@@ -210,32 +219,32 @@ class LevelEntity {
 // class LevelEntityReference {
 
 //     /**
-//      * IID of the refered LevelEntity
+//      * id of the refered LevelEntity
 //      */
-//     public var entityIid:String;
+//     public var entityId:String;
 
 //     /**
-//      * IID of the LayerInstance containing the refered LevelEntity
+//      * id of the LayerInstance containing the refered LevelEntity
 //      */
-//     public var layerIid:String;
+//     public var layerId:String;
 
 //     /**
-//      * IID of the Level containing the refered LevelEntity
+//      * id of the Level containing the refered LevelEntity
 //      */
-//     public var levelIid:String;
+//     public var levelId:String;
 
 //     /**
-//      * IID of the World containing the refered EntityInstance
+//      * id of the World containing the refered EntityInstance
 //      */
-//     public var worldIid:String;
+//     public var worldId:String;
 
 //     public function new(?levelsData:Levels, ?json:DynamicAccess<Dynamic>) {
 
 //         if (json != null) {
-//             entityIid = json.get('entityIid');
-//             layerIid = json.get('layerIid');
-//             levelIid = json.get('levelIid');
-//             worldIid = json.get('worldIid');
+//             entityId = json.get('entityId');
+//             layerId = json.get('layerId');
+//             levelId = json.get('levelId');
+//             worldId = json.get('worldId');
 //         }
 
 //     }
@@ -243,10 +252,10 @@ class LevelEntity {
 //     public function toString() {
 
 //         return 'LevelEntityReference' + LevelsHelpers.objectToString({
-//             entityIid: ''+entityIid,
-//             layerIid: ''+layerIid,
-//             levelIid: ''+levelIid,
-//             worldIid: ''+worldIid
+//             entityId: ''+entityId,
+//             layerId: ''+layerId,
+//             levelId: ''+levelId,
+//             worldId: ''+worldId
 //         });
 
 //     }

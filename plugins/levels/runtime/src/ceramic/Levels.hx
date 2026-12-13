@@ -40,10 +40,7 @@ class Levels extends Entity {
      */
     public var version:String;
 
-    /**
-     * Unique project identifier
-     */
-    public var iid:String;
+    // (the `id` of this object is the unique identifier of the file)
 
     /**
      * Project background color
@@ -99,7 +96,7 @@ class Levels extends Entity {
             final reading = new LevelsReading(doc, this);
 
             version = LevelsReading.LDTK_VERSION;
-            iid = doc.get('id');
+            id = doc.get('id');
             bgColor = Color.fromString(LevelsReading.APP_BG_COLOR);
             // Levels kept in a file of their own are put back in the document before it is given here
             externalLevels = false;
@@ -113,32 +110,32 @@ class Levels extends Entity {
             defs = new LevelDefinitions(this, reading);
 
             worlds = [for (world in LevelsFormat.items(doc.get('worlds'))) new LevelWorld(this, world, reading)];
-            entitiesByIid = @:privateAccess reading.entities;
+            entitiesById = @:privateAccess reading.entities;
         }
 
     }
 
 /// Entities by id
 
-    var entitiesByIid:Map<String,LevelEntity> = null;
+    var entitiesById:Map<String,LevelEntity> = null;
 
     /**
-     * The entity of the given id (`iid`), in any level of the file. Null
+     * The entity of the given id, in any level of the file. Null
      * when no entity has that id.
      */
-    public function entity(iid:String):LevelEntity {
+    public function entity(id:String):LevelEntity {
 
-        return entitiesByIid != null && iid != null ? entitiesByIid.get(iid) : null;
+        return entitiesById != null && id != null ? entitiesById.get(id) : null;
 
     }
 
 /// Objects created from entities
 
     /**
-     * The object created from each entity, by the `iid` of the entity.
+     * The object created from each entity, by the `id` of the entity.
      */
     @:allow(ceramic.LevelsSpawner)
-    var spawnedByIid:Map<String,Dynamic> = new Map();
+    var spawnedById:Map<String,Dynamic> = new Map();
 
     /**
      * Set to create some objects yourself: called for each entity that is
@@ -182,17 +179,17 @@ class Levels extends Entity {
     public function spawnRestoreFrom(root:tracker.Serializable):Void {
 
         var saved = LevelsSpawner.serializedObjects(root);
-        spawnRestore = entity -> saved.get(entity.iid);
+        spawnRestore = entity -> saved.get(entity.id);
 
     }
     #end
 
     /**
-     * The object created from the entity with the given `iid`, or `null`.
+     * The object created from the entity with the given `id`, or `null`.
      */
-    public function spawnedOf(iid:String):Dynamic {
+    public function spawnedOf(id:String):Dynamic {
 
-        return spawnedByIid.get(iid);
+        return spawnedById.get(id);
 
     }
 
@@ -201,8 +198,9 @@ class Levels extends Entity {
      */
     public function destroySpawned():Void {
 
-        var objects = [for (object in spawnedByIid) object];
-        spawnedByIid = new Map();
+        var objects = [for (object in spawnedById) object];
+        for (id => object in spawnedById) Schema.unregisterSpawned(id, object);
+        spawnedById = new Map();
         for (object in objects) {
             if (Std.isOfType(object, Entity)) {
                 var asEntity:Entity = object;
@@ -255,16 +253,16 @@ class Levels extends Entity {
     }
 
     /**
-     * Gets a world by its identifier.
-     * @param identifier The world identifier to search for
+     * Gets a world by its name.
+     * @param name The name of the world
      * @return The matching LevelWorld, or null if not found
      */
-    public function world(identifier:String):LevelWorld {
+    public function world(name:String):LevelWorld {
 
         if (this.worlds != null) {
             for (i in 0...this.worlds.length) {
                 var world = this.worlds[i];
-                if (world.identifier == identifier) {
+                if (world.name == name) {
                     return world;
                 }
             }
@@ -275,16 +273,16 @@ class Levels extends Entity {
     }
 
     /**
-     * Gets a world by its unique instance identifier (IID).
-     * @param iid The world IID to search for
+     * Gets a world by its id.
+     * @param id The world id to search for
      * @return The matching LevelWorld, or null if not found
      */
-    public function worldByIid(iid:String):LevelWorld {
+    public function worldById(id:String):LevelWorld {
 
         if (this.worlds != null) {
             for (i in 0...this.worlds.length) {
                 var world = this.worlds[i];
-                if (world.iid == iid) {
+                if (world.id == id) {
                     return world;
                 }
             }
@@ -418,12 +416,12 @@ class Levels extends Entity {
     }
 
     /**
-     * Find a layer instance by its iid across all worlds and levels
-     * @param iid The unique instance identifier of the layer
+     * Find a layer instance by its id across all worlds and levels
+     * @param id The unique instance identifier of the layer
      * @return The layer instance if found, null otherwise
      */
-    public function findLayerInstance(iid:String):LevelLayer {
-        if (iid == null) {
+    public function findLayerInstance(id:String):LevelLayer {
+        if (id == null) {
             return null;
         }
 
@@ -437,7 +435,7 @@ class Levels extends Entity {
                         if (level.layerInstances != null) {
                             for (k in 0...level.layerInstances.length) {
                                 final layerInstance = level.layerInstances[k];
-                                if (layerInstance.iid == iid) {
+                                if (layerInstance.id == id) {
                                     return layerInstance;
                                 }
                             }
@@ -455,7 +453,7 @@ class Levels extends Entity {
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'Levels' + LevelsHelpers.objectToString({
                 version: ''+version,
-                iid: ''+iid,
+                id: ''+id,
                 bgColor: ''+bgColor,
                 defs: ''+defs,
                 externalLevels: ''+externalLevels,
