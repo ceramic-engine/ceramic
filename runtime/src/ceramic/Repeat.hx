@@ -97,7 +97,7 @@ class Repeat extends Visual {
      * Horizontal spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing X' } }) public var spacingX(default, set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing X', row: 'Spacing', lead: 'X' } }) public var spacingX(default, set):Float = 0;
     function set_spacingX(spacingX:Float):Float {
         if (this.spacingX != spacingX) {
             this.spacingX = spacingX;
@@ -110,7 +110,7 @@ class Repeat extends Visual {
      * Vertical spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing Y' } }) public var spacingY(default, set):Float = 0;
+    @field({ "default": 0, editor: { group: 'Repeat', label: 'Spacing Y', row: 'Spacing', lead: 'Y' } }) public var spacingY(default, set):Float = 0;
     function set_spacingY(spacingY:Float):Float {
         if (this.spacingY != spacingY) {
             this.spacingY = spacingY;
