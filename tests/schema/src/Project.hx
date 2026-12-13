@@ -542,7 +542,6 @@ class Project extends Entity {
         expectError('errors: array without items', '{ "types": { "Door": { "fields": { "a": { "type": "Array" } } } } }', 'needs an "of"');
         expectError('errors: model and row', '{ "types": { "Door": { "model": true, "row": true } } }', 'both');
         expectError('errors: class path', '{ "types": { "Game.door": {} } }', 'not a valid name');
-        expectError('errors: a name of its own', '{ "types": { "Door": { "as": "game.Door" } } }', 'named by the path of its class');
         // A type without package is a class without package
         final rootType = GenerateSchema.generate([{ path: 'assets/a.schema', content: '{ "types": { "Door": { "fields": { "a": { "type": "Int" } } } } }' }]);
         check('generator: a class without package', rootType.errors.length == 0 && rootType.files.exists('Door.hx') && rootType.files.get('Door.hx').indexOf('package') == -1);

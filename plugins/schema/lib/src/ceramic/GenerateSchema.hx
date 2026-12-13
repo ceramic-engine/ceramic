@@ -287,15 +287,10 @@ class GenerateSchema {
 
     /**
      * The class of a type or of an enum: its name is the path of its
-     * class. (`as` named the class when a type had a name of its own.)
+     * class.
      */
     function classPath(name:String, node:SchemaJsonValue, path:String):String {
 
-        var custom = isObject(node) ? stringOf(get(node, 'as')) : null;
-        if (custom != null) {
-            error('$path: "$name" has an "as": a type is named by the path of its class now (name it "$custom")');
-            return null;
-        }
         return name;
 
     }

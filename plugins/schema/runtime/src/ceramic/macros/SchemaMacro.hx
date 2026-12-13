@@ -488,18 +488,13 @@ class SchemaMacro {
 
     /**
      * The name of a type in data files: the path of its class
-     * (`game.model.DoorState`). A `@schema` cannot give another one.
+     * (`game.model.DoorState`).
      */
     static function nameOf(meta:MetadataEntry, path:String):String {
 
         if (meta.params != null && meta.params.length > 0) {
             switch meta.params[0].expr {
-                case EObjectDecl(fields):
-                    for (field in fields) {
-                        if (field.field == 'name') {
-                            Context.error('Schema: a type is named by the path of its class ($path): remove the name of its @schema', field.expr.pos);
-                        }
-                    }
+                case EObjectDecl(_):
                 default:
                     Context.error('Schema: the parameter of @schema must be an object, as in @schema({ editor: { width: 16, height: 16 } })', meta.params[0].pos);
             }
