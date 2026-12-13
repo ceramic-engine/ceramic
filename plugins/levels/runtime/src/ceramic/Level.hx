@@ -277,16 +277,21 @@ class Level {
     }
 
     /**
-     * The entity of this level that was given this name, or null.
+     * The entity of this level that was given this name, or else the one
+     * that has this id. Null when the level has neither.
      */
     public function entity(name:String):LevelEntity {
 
-        if (name != null && layerInstances != null) {
+        if (name == null || layerInstances == null) return null;
+
+        // By name first, then by id
+        for (byId in 0...2) {
             for (i in 0...layerInstances.length) {
                 var entities = layerInstances[i].entityInstances;
                 if (entities == null) continue;
                 for (j in 0...entities.length) {
-                    if (entities[j].name == name) return entities[j];
+                    var entity = entities[j];
+                    if ((byId == 0 ? entity.name : entity.id) == name) return entity;
                 }
             }
         }
@@ -296,10 +301,11 @@ class Level {
     }
 
     /**
-     * The object created from the entity of this level that was given
-     * this name, the way `fragment.get()` gives the object of an item.
-     * Null when no entity has that name, or when its object is not
-     * created (see `spawnEntities()`).
+     * The object created from an entity of this level, found by the
+     * name the entity was given, or else by its id: the way
+     * `fragment.get()` gives the object of an item. Null when the level
+     * has no such entity, or when its object is not created (see
+     * `spawnEntities()`).
      *
      * ```haxe
      * var door:Door = level.get('boss_door');

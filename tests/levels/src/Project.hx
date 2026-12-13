@@ -249,6 +249,7 @@ class Project extends Entity {
             // An entity can be given a name: its object is found by it in its level, and by its id from anywhere
             check('name: an entity has the name its file gives it', markerEntity.name == 'flag' && entityOf(first, LAMP_A).name == null);
             check('name: the level finds the entity and its object by name', first.entity('flag') == markerEntity && first.get('flag') == marker && first.get('nope') == null && second.get('flag') == null);
+            check('name: and by id when no entity has that name, in this level only', first.get(MARKER) == marker && first.entity(MARKER) == markerEntity && first.entity(LAMP_A) == entityOf(first, LAMP_A) && second.get(MARKER) == null);
             check('name: a field marked @spawnName gets it', marker.named == 'flag');
             check('id: the object of an entity is found from anywhere', ceramic.Schema.spawned(MARKER) == marker && ceramic.Schema.spawnedAll(MARKER).length == 1 && ceramic.Schema.spawned('nope') == null);
             // What the entity attaches to it: a component of the game, with its own field, there when spawn() is called
