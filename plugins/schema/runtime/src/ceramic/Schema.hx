@@ -28,16 +28,27 @@ class Schema {
     }
 
     /**
-     * Register a class of Ceramic that is a type of the schema (a visual a
-     * fragment places), when the app has it: a class nothing of the app
-     * uses is not compiled in, and is not registered. Called by the
-     * plugin when it starts.
+     * Register a class marked `@schema` from what the compiler wrote of
+     * its fields (see `SchemaMacro.init()`): a visual of Ceramic a
+     * fragment places, or any class the app has. A type that is already
+     * registered (a class of the project, with its constructor and its
+     * editor settings) is left as it is.
      */
-    public static function registerNamed(name:String, fields:Array<SchemaField>, ?constructorArguments:Array<String>, ?editor:SchemaEditorInfo, isComponent:Bool = false):Void {
+    public static function registerCompiled(name:String):Void {
 
+        if (types.exists(name)) return;
         var typeClass = Type.resolveClass(name);
         if (typeClass == null) return;
-        types.set(name, new SchemaTypeInfo(name, typeClass, fields, constructorArguments, editor, isComponent));
+        var meta:Dynamic = haxe.rtti.Meta.getType(typeClass);
+        var written:Array<Dynamic> = meta != null ? Reflect.field(meta, 'schemaFields') : null;
+        if (written == null || written.length == 0) return;
+        var rows:Array<Array<Dynamic>> = written[0];
+        var fields:Array<SchemaField> = [];
+        for (row in rows) {
+            var kind:Int = row[1];
+            fields.push(new SchemaField(row[0], cast kind, row[2], row[3], row[4], row[5], row[6]));
+        }
+        types.set(name, new SchemaTypeInfo(name, typeClass, fields, null, null, false));
 
     }
 

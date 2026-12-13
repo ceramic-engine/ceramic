@@ -52,7 +52,7 @@ class SchemaMacro {
                 switch type {
                     case TInst(ref, _):
                         var classType = ref.get();
-                        var meta = classType.meta.extract('schema');
+                        var meta = marks(classType.meta, 'schema');
                         if (meta.length == 0) continue;
                         var path = pathOf(classType.pack, classType.name);
                         var name = nameOf(meta[0], path);
@@ -74,7 +74,7 @@ class SchemaMacro {
 
                     case TAbstract(ref, _):
                         var abstractType = ref.get();
-                        var meta = abstractType.meta.extract('schema');
+                        var meta = marks(abstractType.meta, 'schema');
                         if (meta.length == 0) continue;
                         var path = pathOf(abstractType.pack, abstractType.name);
                         var name = nameOf(meta[0], path);
@@ -102,37 +102,127 @@ class SchemaMacro {
     }
 
     /**
-     * Expands to the registration of classes of Ceramic that are types of
-     * the schema: those marked `@schema` in the given modules. Whoever
-     * owns the classes says so when it starts: the schema plugin for the
-     * visuals of the runtime, a plugin for its own (under
-     * `#if plugin_schema`). Each one is registered by its path, found when
-     * the app runs: a class the app does not have is not registered.
+     * Run before the app is typed (the plugin asks for it in its
+     * `ceramic.yml`). Once everything the app uses is typed, each class
+     * marked `@schema` gets what the schema knows of its fields as a
+     * metadata the app reads when it starts (`Schema.registerCompiled()`),
+     * and the plugin gets their list.
+     *
+     * Nothing is typed for it: a visual of Ceramic the app does not use
+     * is not compiled in because it is marked. A class of the project is
+     * registered by `register()` as well, which is what makes the
+     * compiler read it.
      */
-    macro public static function registerBuiltIn(modules:Array<String>):Expr {
+    public static function init():Void {
 
-        var exprs:Array<Expr> = [];
-        for (module in modules) {
-            var types:Array<Type> = try Context.getModule(module) catch (e:Dynamic) null;
-            if (types == null) continue;
+        #if macro
+        Context.onGenerate(function(types:Array<Type>) {
+            var paths:Array<Expr> = [];
+            var plugin:ClassType = null;
             for (type in types) {
                 switch type {
                     case TInst(ref, _):
                         var classType = ref.get();
-                        var meta = classType.meta.extract('schema');
-                        if (meta.length == 0) continue;
+                        if (classType.pack.length == 1 && classType.pack[0] == 'ceramic' && classType.name == 'SchemaPlugin') plugin = classType;
+                        if (classType.isInterface || classType.isExtern || marks(classType.meta, 'schema').length == 0) continue;
                         var path = pathOf(classType.pack, classType.name);
                         var fields:Array<Expr> = [];
-                        var fieldNames = new Map<String,Bool>();
-                        collectFields(classType, fields, fieldNames, path, false);
-                        exprs.push(macro ceramic.Schema.registerNamed($v{path}, $a{fields}));
+                        collectFields(classType, fields, new Map<String,Bool>(), path, false);
+                        var rows:Array<Expr> = [];
+                        var constant = true;
+                        for (field in fields) {
+                            switch field.expr {
+                                case ENew(_, params):
+                                    var row = [for (param in params) constantOf(param)];
+                                    if (row.indexOf(null) != -1) constant = false;
+                                    rows.push(macro $a{row});
+                                default:
+                                    constant = false;
+                            }
+                        }
+                        // (a field whose options are not plain values: the class is left to `register()`)
+                        if (!constant) continue;
+                        classType.meta.remove('schemaFields');
+                        classType.meta.add('schemaFields', [macro $a{rows}], classType.pos);
+                        paths.push(macro $v{path});
                     default:
                 }
             }
-        }
-        return macro $b{exprs};
+            // The marks have been read: they are not written in the app, where nothing reads them
+            for (type in types) {
+                switch type {
+                    case TInst(ref, _):
+                        var classType = ref.get();
+                        if (classType.isExtern) continue;
+                        compileOnly(classType.meta, 'schema');
+                        compileOnly(classType.meta, 'schemaAsset');
+                        for (field in classType.fields.get()) compileOnly(field.meta, 'field');
+                    default:
+                }
+            }
+            if (plugin != null) {
+                plugin.meta.remove('schemaClasses');
+                plugin.meta.add('schemaClasses', [macro $a{paths}], plugin.pos);
+            }
+        });
+        #end
 
     }
+
+    #if macro
+
+    /**
+     * The marks of that name something has. Once an app is generated a
+     * mark is kept under a name only the compiler sees (`:field` for
+     * `field`, see `init()`), which is what a class kept from a previous
+     * build has.
+     */
+    public static function marks(meta:MetaAccess, name:String):Array<MetadataEntry> {
+
+        var found = meta.extract(name);
+        return found.length > 0 ? found : meta.extract(':' + name);
+
+    }
+
+    /** Keeps a mark for the compiler alone: it is not written in the app. */
+    static function compileOnly(meta:MetaAccess, name:String):Void {
+
+        var found = meta.extract(name);
+        if (found.length == 0) return;
+        meta.remove(name);
+        meta.remove(':' + name);
+        for (entry in found) meta.add(':' + name, entry.params != null ? entry.params : [], entry.pos);
+
+    }
+
+    /** An expression as a metadata can hold it (numbers, texts, booleans, arrays and objects of those), or null. */
+    static function constantOf(expr:Expr):Expr {
+
+        if (expr == null) return macro null;
+        return switch expr.expr {
+            case EConst(CIdent('null' | 'true' | 'false')) | EConst(CInt(_) | CFloat(_) | CString(_)): expr;
+            case ECheckType(inner, _) | EParenthesis(inner) | EMeta(_, inner): constantOf(inner);
+            case EUnop(OpNeg, false, inner):
+                var value = constantOf(inner);
+                value != null ? { expr: EUnop(OpNeg, false, value), pos: expr.pos } : null;
+            case EArrayDecl(values):
+                var items = [for (value in values) constantOf(value)];
+                items.indexOf(null) != -1 ? null : { expr: EArrayDecl(items), pos: expr.pos };
+            case EObjectDecl(fields):
+                var kept = [];
+                var ok = true;
+                for (field in fields) {
+                    var value = constantOf(field.expr);
+                    if (value == null) ok = false;
+                    kept.push({ field: field.field, expr: value, quotes: field.quotes });
+                }
+                ok ? { expr: EObjectDecl(kept), pos: expr.pos } : null;
+            default: null;
+        }
+
+    }
+
+    #end
 
     /** A value of an enum of the project, the enum told by the name of its type. */
     macro public static function enumValue(name:Expr, value:Expr):Expr {
@@ -233,12 +323,12 @@ class SchemaMacro {
                     switch type {
                         case TInst(ref, _):
                             var classType = ref.get();
-                            var meta = classType.meta.extract('schema');
+                            var meta = marks(classType.meta, 'schema');
                             if (meta.length == 0) continue;
                             byName.set(pathOf(classType.pack, classType.name), { path: pathOf(classType.pack, classType.name), reached: reachedPath(classType.module, classType.pack, classType.name), type: type, values: [] });
                         case TAbstract(ref, _):
                             var abstractType = ref.get();
-                            var meta = abstractType.meta.extract('schema');
+                            var meta = marks(abstractType.meta, 'schema');
                             if (meta.length == 0) continue;
                             var values:Array<String> = [];
                             if (abstractType.impl != null) {
@@ -419,7 +509,7 @@ class SchemaMacro {
                     case 'Bool': { kind: 3, isArray: false, optional: false, target: null };
                     case 'ceramic.Color': { kind: 5, isArray: false, optional: false, target: null };
                     default:
-                        var named = abstractType.meta.extract('schema');
+                        var named = marks(abstractType.meta, 'schema');
                         if (named.length > 0 && abstractType.meta.has(':enum')) {
                             { kind: 6, isArray: false, optional: false, target: path };
                         }
@@ -438,12 +528,12 @@ class SchemaMacro {
                         inner.isArray ? { kind: 0, isArray: false, optional: false, target: null } : { kind: inner.kind, isArray: true, optional: false, target: inner.target };
                     default:
                         // An asset, loaded from the name the data gives: its class says what it is
-                        var asset = classType.meta.extract('schemaAsset');
+                        var asset = marks(classType.meta, 'schemaAsset');
                         if (asset.length > 0) {
                             var what = asset[0].params != null && asset[0].params.length > 0 ? textOf(asset[0].params[0]) : null;
                             return { kind: 11, isArray: false, optional: true, target: what };
                         }
-                        var named = classType.meta.extract('schema');
+                        var named = marks(classType.meta, 'schema');
                         // A field that holds an object of a type of the schema points to it
                         if (named.length > 0) { kind: 7, isArray: false, optional: true, target: path };
                         // Any other class: an object of that class, named by its id where there is one (an item of a
@@ -468,7 +558,7 @@ class SchemaMacro {
      */
     static function restoreOf(field:ClassField, serialized:Bool):String {
 
-        for (meta in field.meta.extract('field')) {
+        for (meta in marks(field.meta, 'field')) {
             if (meta.params == null || meta.params.length == 0) continue;
             switch meta.params[0].expr {
                 case EObjectDecl(options):
@@ -567,7 +657,7 @@ class SchemaMacro {
             serialized.set(name, true);
         }
         for (field in classType.fields.get()) {
-            if (!field.meta.has('field') || seen.exists(field.name) || isKeptCopy(classType, field)) continue;
+            if (marks(field.meta, 'field').length == 0 || seen.exists(field.name) || isKeptCopy(classType, field)) continue;
             switch field.kind {
                 case FVar(_, _):
                     seen.set(field.name, true);
@@ -579,7 +669,7 @@ class SchemaMacro {
                     }
                     var haxeType = TypeTools.toString(held);
                     var typed = kindOf(field.type);
-                    var options = optionsOf(field.meta.extract('field'));
+                    var options = optionsOf(marks(field.meta, 'field'));
                     var kind = typed.kind;
                     var target = typed.target;
                     // A field can say its kind when its Haxe type does not tell it (a reference to an object of any type)

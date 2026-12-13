@@ -27,6 +27,12 @@ class SchemaPlugin {
 
         var app = project.app;
 
+        // Once the app is typed, what the schema knows of the classes it has is written for it to read when it starts
+        if (tools.Helpers.context.defines.exists('plugin_schema')) {
+            if (app.hxml == null) app.hxml = '';
+            app.hxml += "\n" + "--macro ceramic.macros.SchemaMacro.init()";
+        }
+
         // A project with schema files gets its generated types registered at startup
         if (app.path != null && SchemaFiles.hasSchema(Path.directory(app.path), project)) {
             if (app.hxml == null) app.hxml = '';

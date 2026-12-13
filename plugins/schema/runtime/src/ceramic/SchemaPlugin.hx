@@ -9,11 +9,14 @@ class SchemaPlugin {
 
     static function pluginInit() {
 
-        // The visuals of the runtime that are types of the schema (a plugin registers its own when it starts)
-        ceramic.macros.SchemaMacro.registerBuiltIn([
-            'ceramic.Visual', 'ceramic.Quad', 'ceramic.Text', 'ceramic.NineSlice', 'ceramic.Repeat', 'ceramic.Fragment', 'ceramic.RoundedRect',
-            'ceramic.Ngon', 'ceramic.Arc', 'ceramic.Triangle', 'ceramic.Border', 'ceramic.Line', 'ceramic.Shape'
-        ]);
+        // The classes the app has that are marked `@schema`, the visuals of Ceramic among them: what the
+        // compiler wrote of their fields once the app was typed (see `SchemaMacro.init()`)
+        var compiled:Dynamic = haxe.rtti.Meta.getType(SchemaPlugin);
+        var classes:Array<Dynamic> = compiled != null ? Reflect.field(compiled, 'schemaClasses') : null;
+        if (classes != null && classes.length > 0) {
+            var paths:Array<String> = classes[0];
+            for (path in paths) Schema.registerCompiled(path);
+        }
 
         #if ceramic_schema
         // Register the enums and types generated from the schema files of the project
