@@ -412,6 +412,17 @@ class Project extends Entity {
             check('collection: array', key.sizes != null && key.sizes.length == 2 && key.sizes[1] == 2);
         }
 
+        // Its fields are filled by the schema, like the ones of any object created from a file
+        check('collection: a color written as a text', key != null && key.tint == Color.fromRGB(0xFF, 0x88, 0x00));
+        check('collection: a row points to a row, of a collection read with its own', key != null && key.upgrade != null && key.upgrade == items.get('COIN'));
+        check('collection: a field that points to nothing', items.get('COIN') != null && items.get('COIN').upgrade == null && items.get('COIN').tint == null);
+        // A row read from a CSV: every value is a text
+        final fromCsv = new Item('CSV', 'From a CSV');
+        fromCsv.setRawData({ price: '12', weight: '1,5', stackable: 'yes', rarity: 'RARE', tint: '', upgrade: 'KEY' });
+        check('collection: texts read as numbers, booleans and enum values', fromCsv.price == 12 && fromCsv.weight == 1.5 && fromCsv.stackable == true && fromCsv.rarity == Rarity.rare);
+        check('collection: an empty cell leaves the field as the class has it', fromCsv.tint == null && fromCsv.sizes != null && fromCsv.sizes.length == 0);
+        check('collection: a row is found when asked for', fromCsv.upgrade == null && { fromCsv.resolveRows(); fromCsv.upgrade == key; });
+
         final coin:Item = items.get('COIN');
         check('collection: second row', coin != null && coin.price == 5 && coin.weight == 0.1);
         if (coin != null) {

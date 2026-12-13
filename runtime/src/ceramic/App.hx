@@ -1691,6 +1691,15 @@ class App extends Entity {
                     }
                 }
 
+                // Every collection is filled: a row that points to a row of another collection gets it now
+                for (key in Reflect.fields(info.collections)) {
+                    for (collectionName in Reflect.fields(Reflect.field(info.collections, key))) {
+                        var filled:Collection<CollectionEntry> = Reflect.field(collections, collectionName);
+                        if (filled == null) continue;
+                        for (entry in filled) entry.resolveRows();
+                    }
+                }
+
             });
 
         }

@@ -111,8 +111,42 @@ class CollectionEntry {
         var classPath = Type.getClassName(clazz);
         var types = FieldInfo.types(classPath);
 
+        #if plugin_schema
+        // A class that is a type of the schema: its fields marked `@field` are filled by the schema, like the
+        // fields of any object created from a file. Its other fields, and a class that is not one, are read below.
+        var schemaInfo = Schema.type(classPath);
+        var schemaData:haxe.DynamicAccess<Dynamic> = null;
+        if (schemaInfo != null) {
+            for (field in schemaInfo.fields) {
+                var key = field.name;
+                if (!Reflect.hasField(data, key)) continue;
+                var rawValue:Dynamic = Reflect.field(data, key);
+                if (setRawField(key, rawValue)) continue;
+                var empty = rawValue == null || (Std.isOfType(rawValue, String) && ((rawValue : String).length == 0 || rawValue == 'null'));
+                // (an empty cell says nothing of a field that is not a text: it keeps the value of the class)
+                if (empty && (field.kind != SchemaKind.STRING || rawValue == null || rawValue == 'null' || FieldMeta.hasMeta(clazz, key, 'skipEmpty'))) {
+                    if (rawValue == 'null' && field.kind == SchemaKind.STRING) Reflect.setProperty(this, key, null);
+                    continue;
+                }
+                if (field.kind == SchemaKind.ROW) {
+                    // A row of another collection: found once every collection is filled (see `resolveRows()`)
+                    if (pendingRows == null) pendingRows = {};
+                    pendingRows.set(key, rawValue);
+                    continue;
+                }
+                if (schemaData == null) schemaData = {};
+                schemaData.set(key, rawValue);
+            }
+            if (schemaData != null) Schema.fill(this, classPath, schemaData);
+        }
+        #end
+
         for (key in types.keys()) {
             var type = types.get(key);
+
+            #if plugin_schema
+            if (schemaInfo != null && schemaInfo.field(key) != null) continue;
+            #end
 
             if (Reflect.hasField(data, key)) {
                 var rawValue:Dynamic = Reflect.field(data, key);
@@ -198,6 +232,27 @@ class CollectionEntry {
                 Reflect.setField(this, key, value);
             }
         }
+
+    }
+
+    #if plugin_schema
+    var pendingRows:haxe.DynamicAccess<Dynamic> = null;
+    #end
+
+    /**
+     * Gives this entry the rows its fields point to in other collections
+     * (a field of a type of the schema that holds a row: `ROW`). Called
+     * once every collection of the project is filled, so that a row can
+     * point to a row of a collection read after its own.
+     */
+    public function resolveRows():Void {
+
+        #if plugin_schema
+        if (pendingRows == null) return;
+        var data = pendingRows;
+        pendingRows = null;
+        Schema.fill(this, Type.getClassName(Type.getClass(this)), data);
+        #end
 
     }
 

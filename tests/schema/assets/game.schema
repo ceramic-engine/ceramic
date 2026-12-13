@@ -62,7 +62,9 @@
         "weight": { "type": "Float", "default": 1.5 },
         "rarity": { "type": "Enum", "enum": "schema.Rarity" },
         "stackable": { "type": "Bool" },
-        "sizes": { "type": "Array", "of": "Int" }
+        "sizes": { "type": "Array", "of": "Int" },
+        "upgrade": { "type": "Row", "collection": "items", "optional": true },
+        "tint": { "type": "Color", "optional": true }
       }
     }
   }
