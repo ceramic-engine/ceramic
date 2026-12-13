@@ -9,13 +9,13 @@ import haxe.macro.Expr;
  * It adds `spawnRestored` to the class, and with the `levels` plugin
  * `spawnEntity` and `spawnLevel` (unless a field of the class is marked
  * to stand for them), and writes `_spawnContext()`, which gives every
- * field marked `@spawnId`, `@spawnX`, `@spawnY`, `@spawnWidth`,
+ * field marked `@spawnId`, `@spawnName`, `@spawnX`, `@spawnY`, `@spawnWidth`,
  * `@spawnHeight`, `@spawnRestored`, `@spawnEntity`, `@spawnLevel`,
  * `@spawnCol`, `@spawnRow` or `@spawnFragment` its value.
  */
 class SpawnMacro {
 
-    static final ROLES:Array<String> = ['spawnId', 'spawnEntity', 'spawnLevel', 'spawnFragment', 'spawnRestored', 'spawnX', 'spawnY', 'spawnCol', 'spawnRow', 'spawnWidth', 'spawnHeight'];
+    static final ROLES:Array<String> = ['spawnId', 'spawnName', 'spawnEntity', 'spawnLevel', 'spawnFragment', 'spawnRestored', 'spawnX', 'spawnY', 'spawnCol', 'spawnRow', 'spawnWidth', 'spawnHeight'];
 
     macro static public function build():Array<Field> {
 
@@ -74,6 +74,7 @@ class SpawnMacro {
             inline function number(value:Expr):Expr return isInt ? macro Std.int($value) : value;
             assigns.push(switch entry.role {
                 case 'spawnId': macro this.$name = context.id;
+                case 'spawnName': macro this.$name = context.name;
                 case 'spawnEntity': macro this.$name = (Std.isOfType(context.source, ceramic.LevelEntity) ? cast context.source : null);
                 case 'spawnLevel': macro this.$name = (Std.isOfType(context.container, ceramic.Level) ? cast context.container : null);
                 case 'spawnFragment': macro this.$name = (Std.isOfType(context.container, ceramic.Fragment) ? cast context.container : null);

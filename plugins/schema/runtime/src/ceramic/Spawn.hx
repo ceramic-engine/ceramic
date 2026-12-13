@@ -25,7 +25,7 @@ package ceramic;
  *
  * A field of the class marked with one of these gets a value of its own,
  * wherever the object comes from: `@spawnId` (the id of the entity or of
- * the item), `@spawnX`, `@spawnY`, `@spawnWidth`, `@spawnHeight` (where it
+ * the item), `@spawnName` (the name it was given, if any), `@spawnX`, `@spawnY`, `@spawnWidth`, `@spawnHeight` (where it
  * is placed, in pixels), `@spawnRestored`.
  *
  * The interface adds `spawnRestored` to the class: whether the object

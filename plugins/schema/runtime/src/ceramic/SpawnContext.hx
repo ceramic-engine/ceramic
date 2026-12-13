@@ -6,8 +6,18 @@ package ceramic;
  */
 class SpawnContext {
 
-    /** The id of what the object was created from, in its file: an entity of a level, an item of a fragment. */
+    /**
+     * The id of what the object was created from, in its file: an entity
+     * of a level, an item of a fragment. Unique in the whole project when
+     * the file was written by the editor (see `Schema.spawned()`).
+     */
     public var id:String = null;
+
+    /**
+     * The name given to what the object was created from, when it has
+     * one: the name it is found by in its level or its fragment.
+     */
+    public var name:String = null;
 
     /** Where the object is placed, in pixels. */
     public var x:Float = 0;

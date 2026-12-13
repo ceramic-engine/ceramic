@@ -488,6 +488,93 @@ class Schema {
 
     }
 
+/// Objects created from a file, by id
+
+    static var spawnedById:Map<String,Dynamic> = new Map();
+
+    // Only for an id that several objects were created from
+    static var spawnedLists:Map<String,Array<Dynamic>> = new Map();
+
+    /**
+     * The object created from what has the given id in a file of the
+     * project: an entity of a level, an item of a fragment. Null when
+     * there is none (yet, or anymore).
+     *
+     * When the same fragment is displayed several times, each of them
+     * creates its own objects from the same items: this gives the last
+     * one created, and `spawnedAll()` gives all of them.
+     */
+    public static function spawned(id:String):Dynamic {
+
+        if (id == null) return null;
+        var object:Dynamic = spawnedById.get(id);
+        if (object != null && Std.isOfType(object, Entity) && (object : Entity).destroyed) {
+            // Destroyed by something else than what created it
+            unregisterSpawned(id, object);
+            object = spawnedById.get(id);
+        }
+        return object;
+
+    }
+
+    /**
+     * Every object created from what has the given id (see `spawned()`),
+     * in the order they were created.
+     */
+    public static function spawnedAll(id:String):Array<Dynamic> {
+
+        var one:Dynamic = spawned(id);
+        if (one == null) return [];
+        var list = spawnedLists.get(id);
+        if (list == null) return [one];
+        return [for (object in list) if (!Std.isOfType(object, Entity) || !(object : Entity).destroyed) object];
+
+    }
+
+    /**
+     * Called by what creates an object from a file (a level, a fragment),
+     * so that `spawned()` finds it.
+     */
+    public static function registerSpawned(id:String, object:Dynamic):Void {
+
+        if (id == null || object == null) return;
+        var previous:Dynamic = spawnedById.get(id);
+        if (previous != null && previous != object) {
+            var list = spawnedLists.get(id);
+            if (list == null) {
+                list = [previous];
+                spawnedLists.set(id, list);
+            }
+            if (list.indexOf(object) == -1) list.push(object);
+        }
+        spawnedById.set(id, object);
+
+    }
+
+    /**
+     * Called by what created an object from a file when the object goes away.
+     */
+    public static function unregisterSpawned(id:String, object:Dynamic):Void {
+
+        if (id == null) return;
+        var list = spawnedLists.get(id);
+        if (list != null) {
+            list.remove(object);
+            if (list.length == 0) {
+                spawnedLists.remove(id);
+                spawnedById.remove(id);
+            }
+            else {
+                spawnedById.set(id, list[list.length - 1]);
+                if (list.length == 1) spawnedLists.remove(id);
+            }
+        }
+        else if (spawnedById.get(id) == object) {
+            spawnedById.remove(id);
+        }
+
+    }
+
     static var sharedContext:SchemaContext = null;
 
     static function defaultContext():SchemaContext {
