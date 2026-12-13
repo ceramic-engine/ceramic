@@ -61,7 +61,7 @@ class SchemaMacro {
                         if (!classType.meta.has(':keep')) classType.meta.add(':keep', [], classType.pos);
                         var fields:Array<Expr> = [];
                         var fieldNames = new Map<String,Bool>();
-                        collectFields(classType, fields, fieldNames);
+                        collectFields(classType, fields, fieldNames, path);
                         var arguments = constructorArguments(classType, fieldNames, path);
                         // (a class of a module that is not named after it is reached through the module)
                         var modulePath = classType.module;
@@ -97,6 +97,47 @@ class SchemaMacro {
             }
         }
 
+        return macro $b{exprs};
+
+    }
+
+    /** The modules of the classes of Ceramic marked `@schema`, each with the define of the plugin it is of (null for the runtime itself). */
+    static final ENGINE_MODULES:Array<Array<String>> = [
+        ['ceramic.Visual', null], ['ceramic.Quad', null], ['ceramic.Text', null], ['ceramic.NineSlice', null], ['ceramic.Repeat', null],
+        ['ceramic.Fragment', null], ['ceramic.RoundedRect', null], ['ceramic.Ngon', null], ['ceramic.Arc', null], ['ceramic.Triangle', null],
+        ['ceramic.Border', null], ['ceramic.Line', null], ['ceramic.Shape', null],
+        ['ceramic.Spine', 'plugin_spine'], ['ceramic.Sprite', 'plugin_sprite'], ['ceramic.Tilemap', 'plugin_tilemap']
+    ];
+
+    /**
+     * Expands to the registration of the classes of Ceramic that are
+     * types of the schema (`ENGINE_MODULES`). Each one is registered by
+     * its path, found when the app runs: a class the app does not use is
+     * not kept for that, and none of its fields is.
+     */
+    macro public static function registerEngine():Expr {
+
+        var pos = Context.currentPos();
+        var exprs:Array<Expr> = [];
+        for (entry in ENGINE_MODULES) {
+            if (entry[1] != null && !Context.defined(entry[1])) continue;
+            var types:Array<Type> = try Context.getModule(entry[0]) catch (e:Dynamic) null;
+            if (types == null) continue;
+            for (type in types) {
+                switch type {
+                    case TInst(ref, _):
+                        var classType = ref.get();
+                        var meta = classType.meta.extract('schema');
+                        if (meta.length == 0) continue;
+                        var path = pathOf(classType.pack, classType.name);
+                        var fields:Array<Expr> = [];
+                        var fieldNames = new Map<String,Bool>();
+                        collectFields(classType, fields, fieldNames, path, false);
+                        exprs.push(macro ceramic.Schema.registerNamed($v{path}, $a{fields}));
+                    default:
+                }
+            }
+        }
         return macro $b{exprs};
 
     }
@@ -404,6 +445,12 @@ class SchemaMacro {
                         // (a list of lists is not something the schema names)
                         inner.isArray ? { kind: 0, isArray: false, optional: false, target: null } : { kind: inner.kind, isArray: true, optional: false, target: inner.target };
                     default:
+                        // An asset, loaded from the name the data gives: its class says what it is
+                        var asset = classType.meta.extract('schemaAsset');
+                        if (asset.length > 0) {
+                            var what = asset[0].params != null && asset[0].params.length > 0 ? textOf(asset[0].params[0]) : null;
+                            return { kind: 11, isArray: false, optional: true, target: what };
+                        }
                         var named = classType.meta.extract('schema');
                         // A field that holds an object of a type of the schema points to it
                         if (named.length > 0) { kind: 7, isArray: false, optional: true, target: path };
@@ -518,11 +565,12 @@ class SchemaMacro {
      * as the expression that makes its `SchemaField`, in declaration
      * order, a parent first.
      */
-    static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>):Void {
+    static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>, ?ofType:String, keep:Bool = true):Void {
 
         if (classType.superClass != null) {
-            collectFields(classType.superClass.t.get(), into, seen);
+            collectFields(classType.superClass.t.get(), into, seen, ofType, keep);
         }
+        var declaredBy = pathOf(classType.pack, classType.name);
         // A field of a model marked `@serialize` is kept as `unobservedName`, which is what holds the mark once the class is built
         var serialized = new Map<String,Bool>();
         for (field in classType.fields.get()) {
@@ -572,6 +620,15 @@ class SchemaMacro {
                     if (toc != null) kept.push({ field: 'toc', expr: toc });
                     var restore = restoreOf(field, serialized.exists(field.name));
                     if (restore == 'save') kept.push({ field: 'restore', expr: macro 'save' });
+                    // (a field of a class the type extends says where it comes from)
+                    if (ofType != null && declaredBy != ofType) kept.push({ field: 'owner', expr: macro $v{declaredBy} });
+                    // The field of a parent class is given its value by name too: never removed as unused, with what gets and sets it
+                    if (keep && declaredBy != ofType) {
+                        if (!field.meta.has(':keep')) field.meta.add(':keep', [], field.pos);
+                        for (other in classType.fields.get()) {
+                            if ((other.name == 'get_' + field.name || other.name == 'set_' + field.name) && !other.meta.has(':keep')) other.meta.add(':keep', [], other.pos);
+                        }
+                    }
                     var optionsExpr:Expr = kept.length > 0 ? { expr: EObjectDecl(kept), pos: field.pos } : macro null;
                     var optional = typed.optional || kind == 7 || kind == 8;
                     into.push(macro new ceramic.SchemaField($v{field.name}, $v{kind}, $v{typed.isArray}, $v{optional}, $v{target}, $v{haxeType}, $optionsExpr));

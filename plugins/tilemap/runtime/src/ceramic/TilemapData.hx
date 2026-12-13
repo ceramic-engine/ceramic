@@ -39,6 +39,7 @@ import ceramic.LdtkData;
  * @see TilemapLayerData Individual layer data
  * @see Tileset Tileset definitions
  */
+@schemaAsset('tilemap')
 class TilemapData extends Model {
 
     #if plugin_ldtk

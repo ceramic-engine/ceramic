@@ -49,6 +49,7 @@ using ceramic.Extensions;
  * });
  * ```
  */
+@schemaAsset('spine')
 class SpineData extends Entity {
 
     /**

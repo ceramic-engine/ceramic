@@ -509,6 +509,10 @@ class LevelsReading {
         for (field in info.fields) {
             final kind = field.kind.toString();
             if (kind == null) continue;
+            // (the fields of a class of Ceramic a type extends are not fields of its entities: a level places an entity itself)
+            if (field.owner != null && StringTools.startsWith(field.owner, 'ceramic.')) continue;
+            // (an asset is not something a level holds)
+            if (field.kind == ASSET) continue;
             // (an entity is of a type of the schema: a field that holds an object of another class is not for a level)
             if (field.kind == REF && field.target != null && Schema.type(field.target) == null) continue;
             final item = new LevelsJsonObject();

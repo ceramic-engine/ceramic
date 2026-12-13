@@ -48,6 +48,7 @@ using ceramic.Extensions;
  *
  * @see Mesh
  */
+@schema
 class Triangle extends Mesh {
 
 /// Overrides

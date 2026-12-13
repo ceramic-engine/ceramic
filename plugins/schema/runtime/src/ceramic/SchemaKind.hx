@@ -41,6 +41,13 @@ enum abstract SchemaKind(Int) from Int to Int {
     /** A rectangle of the image of a tileset. */
     var TILE = 10;
 
+    /**
+     * An asset, loaded from the name the data gives (`SchemaField.target`
+     * is what it is: `image`, `font`...). Its class is marked
+     * `@schemaAsset`, and has a converter (`App.converters`).
+     */
+    var ASSET = 11;
+
     /** The name of the kind, as a file writes it (`"Int"`, `"Ref"`...), or null for `OTHER`. */
     public function toString():String {
 
@@ -55,6 +62,7 @@ enum abstract SchemaKind(Int) from Int to Int {
             case ROW: 'Row';
             case POINT: 'Point';
             case TILE: 'Tile';
+            case ASSET: 'Asset';
             case OTHER: null;
         }
 

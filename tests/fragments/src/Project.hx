@@ -59,6 +59,7 @@ class Project extends Entity {
             nestedFragments();
             assetReload();
             schemaItems();
+            engineTypes();
         }
         catch (e:Dynamic) {
             fail('uncaught: $e');
@@ -193,6 +194,58 @@ class Project extends Entity {
     }
 
 /// Fragment items
+
+    /**
+     * The visuals of Ceramic are types of the schema: a fragment needs
+     * nothing but their class to know what their fields are.
+     */
+    function engineTypes():Void {
+
+        final quad = ceramic.Schema.type('ceramic.Quad');
+        check('engine: a visual of Ceramic is a type of the schema', quad != null && quad.typeClass == Quad);
+        check('engine: its own fields', quad != null && quad.field('color') != null && quad.field('color').kind == COLOR && quad.field('color').owner == null);
+        check('engine: the fields of the class it extends', quad != null && quad.field('x') != null && quad.field('x').kind == FLOAT && quad.field('x').owner == 'ceramic.Visual');
+        check('engine: a texture is an asset', quad != null && quad.field('texture') != null && quad.field('texture').kind == ASSET && quad.field('texture').target == 'image');
+        check('engine: the limits of a field', quad != null && quad.field('alpha').min == 0 && quad.field('alpha').max == 1);
+        check('engine: a class the app does not use is not registered', ceramic.Schema.type('ceramic.Arc') == null || ceramic.Schema.type('ceramic.Arc').typeClass != null);
+        check('engine: a visual of the project has the fields of a quad', ceramic.Schema.type('game.Tooltip') != null && ceramic.Schema.type('game.Tooltip').field('texture') != null
+            && ceramic.Schema.type('game.Tooltip').field('texture').owner == 'ceramic.Quad' && ceramic.Schema.type('game.Tooltip').field('label').owner == null);
+
+        // No `schema` in the data: the types come from the classes
+        final fragment = new Fragment();
+        fragment.autoUpdateTimeline = false;
+        final d = data('engine', [
+            { id: 'q', type: 'ceramic.Quad', fields: { x: 12, width: 40, height: 20, alpha: 0.5, color: '#FF8800', blending: 'ADD', visible: false, rotation: 45 } },
+            { id: 'v', type: 'ceramic.Visual', fields: { x: 3, y: 4 } },
+            { id: 'c', type: 'ceramic.Quad', fields: { width: 4, height: 4 } }
+        ]);
+        d.fps = 60;
+        d.tracks = [
+            track('v', 'x', [0, 10], [0, 100], ['LINEAR', 'LINEAR']),
+            track('c', 'color', [0, 10], [0xFF0000, 0x0000FF], ['LINEAR', 'LINEAR'])
+        ];
+        fragment.fragmentData = d;
+        final q = fragment.get('q', Quad);
+        check('engine: plain fields without a schema in the data', q != null && q.x == 12 && q.alpha == 0.5 && q.visible == false && q.rotation == 45);
+        check('engine: the size given by the item', q != null && q.width == 40 && q.height == 20);
+        check('engine: a color written as a text', q != null && q.color == Color.fromRGB(0xFF, 0x88, 0x00));
+        check('engine: a blending by its name', q != null && q.blending == Blending.ADD);
+        check('engine: tracks know the type of their field', fragment.timeline != null && fragment.tracks.length == 2);
+        if (fragment.timeline != null) {
+            fragment.timeline.seek(5);
+            final v:Visual = fragment.get('v', Visual);
+            final c:Quad = fragment.get('c', Quad);
+            check('engine: a float track', v != null && v.x == 50);
+            check('engine: a color track', c != null && c.color.red > 0 && c.color.blue > 0 && c.color.green == 0);
+        }
+        // A field taken away gets the value of a new object back
+        fragment.fragmentData = data('engine', [
+            { id: 'q', type: 'ceramic.Quad', fields: { x: 12, width: 40, height: 20 } }
+        ]);
+        check('engine: a field that is not given anymore', q != null && q.alpha == 1 && q.visible == true && fragment.get('v') == null);
+        fragment.destroy();
+
+    }
 
     /**
      * Items whose class is a type of the schema: their fields are filled

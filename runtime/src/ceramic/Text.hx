@@ -10,6 +10,7 @@ using ceramic.Extensions;
  * A visual to layout and display text.
  * Works with UTF-8 strings.
  */
+@schema
 class Text extends Visual {
 
     /**
@@ -36,7 +37,7 @@ class Text extends Visual {
      * The color of the text.
      * Default is white.
      */
-    public var color(default, set):Color = Color.WHITE;
+    @field public var color(default, set):Color = Color.WHITE;
     function set_color(color:Color):Color {
         if (this.color == color) return color;
         this.color = color;
@@ -63,7 +64,7 @@ class Text extends Visual {
      * The text content to display.
      * Must not be null.
      */
-    public var content(default, set):String = '';
+    @field public var content(default, set):String = '';
     function set_content(content:String):String {
         Assert.assert(content != null, 'Text.content should not be null');
         if (this.content == content) return content;
@@ -76,7 +77,7 @@ class Text extends Visual {
      * The font size in points.
      * Default is 20.
      */
-    public var pointSize(default, set):Float = 20;
+    @field public var pointSize(default, set):Float = 20;
     function set_pointSize(pointSize:Float):Float {
         if (this.pointSize == pointSize) return pointSize;
         contentDirty = true;
@@ -89,7 +90,7 @@ class Text extends Visual {
      * 1.0 means default line height, 2.0 means double line height, etc.
      * Default is 1.0.
      */
-    public var lineHeight(default, set):Float = 1.0;
+    @field public var lineHeight(default, set):Float = 1.0;
     function set_lineHeight(lineHeight:Float):Float {
         if (this.lineHeight == lineHeight) return lineHeight;
         contentDirty = true;
@@ -101,7 +102,7 @@ class Text extends Visual {
      * Additional spacing between letters in pixels.
      * Default is 0.0.
      */
-    public var letterSpacing(default, set):Float = 0.0;
+    @field public var letterSpacing(default, set):Float = 0.0;
     function set_letterSpacing(letterSpacing:Float):Float {
         if (this.letterSpacing == letterSpacing) return letterSpacing;
         contentDirty = true;
@@ -113,7 +114,7 @@ class Text extends Visual {
      * The bitmap font used to render the text.
      * If null, the default font will be used.
      */
-    public var font(default, set):BitmapFont;
+    @field public var font(default, set):BitmapFont;
     function set_font(font:BitmapFont):BitmapFont {
 
         if (font == null) {
@@ -231,7 +232,7 @@ class Text extends Visual {
      * Text alignment (LEFT, CENTER, or RIGHT).
      * Default is LEFT.
      */
-    public var align(default, set):TextAlign = LEFT;
+    @field public var align(default, set):TextAlign = LEFT;
     function set_align(align:TextAlign):TextAlign {
         if (this.align == align) return align;
         contentDirty = true;
@@ -243,7 +244,7 @@ class Text extends Visual {
      * If set to `true`, text will be displayed with line breaks
      * as needed so that it fits in the requested width.
      */
-    public var fitWidth(default, set):Float = -1;
+    @field public var fitWidth(default, set):Float = -1;
     function set_fitWidth(fitWidth:Float):Float {
         if (this.fitWidth == fitWidth) return fitWidth;
         this.fitWidth = fitWidth;

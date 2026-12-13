@@ -11,6 +11,7 @@ using ceramic.Extensions;
  * This class manages font textures, character data, kerning, and optional pre-rendering of characters.
  * It supports multiple texture pages and custom shaders, particularly useful for MSDF fonts.
  */
+@schemaAsset('font')
 class BitmapFont extends Entity {
 
     /**

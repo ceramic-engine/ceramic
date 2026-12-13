@@ -28,6 +28,20 @@ class Schema {
     }
 
     /**
+     * Register a class of Ceramic that is a type of the schema (a visual a
+     * fragment places), when the app has it: a class nothing of the app
+     * uses is not compiled in, and is not registered. Called by the
+     * plugin when it starts.
+     */
+    public static function registerNamed(name:String, fields:Array<SchemaField>, ?constructorArguments:Array<String>, ?editor:SchemaEditorInfo, isComponent:Bool = false):Void {
+
+        var typeClass = Type.resolveClass(name);
+        if (typeClass == null) return;
+        types.set(name, new SchemaTypeInfo(name, typeClass, fields, constructorArguments, editor, isComponent));
+
+    }
+
+    /**
      * What the app knows of the type with the given name: its class, its
      * fields, what places its objects in a level. Null if there is no
      * such type.
@@ -184,7 +198,7 @@ class Schema {
             switch field.kind {
                 case REF | ROW if (!hasConverter(field)):
                     Reflect.setProperty(object, fieldName, resolve(field, raw, context));
-                case OTHER | REF | ROW:
+                case OTHER | ASSET | REF | ROW:
                     // (a class that has a converter is an asset loaded from what the data names, not an object of the file)
                     var converter = field.haxeType != null ? ceramic.App.app.converters.get(field.haxeType) : null;
                     if (converter != null && Std.isOfType(object, Entity)) {

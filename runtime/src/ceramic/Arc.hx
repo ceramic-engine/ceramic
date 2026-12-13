@@ -50,6 +50,7 @@ using ceramic.Extensions;
  * @see Mesh
  * @see BorderPosition
  */
+@schema
 class Arc extends Mesh {
 
     /**
@@ -63,7 +64,7 @@ class Arc extends Mesh {
      *
      * Performance consideration: vertex count = sides * 2 for rings
      */
-    public var sides(default,set):Int = 32;
+    @field public var sides(default,set):Int = 32;
     inline function set_sides(sides:Int):Int {
         if (this.sides == sides) return sides;
         this.sides = sides;
@@ -79,7 +80,7 @@ class Arc extends Mesh {
      *
      * Default: 64
      */
-    public var radius(default,set):Float = 64;
+    @field public var radius(default,set):Float = 64;
     function set_radius(radius:Float):Float {
         if (this.radius == radius) return radius;
         this.radius = radius;
@@ -99,7 +100,7 @@ class Arc extends Mesh {
      *
      * The arc starts at 0° (right) and draws counter-clockwise.
      */
-    public var angle(default,set):Float = 270;
+    @field({ min: 0, max: 360 }) public var angle(default,set):Float = 270;
     function set_angle(angle:Float):Float {
         if (this.angle == angle) return angle;
         this.angle = angle;
@@ -116,7 +117,7 @@ class Arc extends Mesh {
      *
      * Use INSIDE with thickness = radius to create filled shapes.
      */
-    public var borderPosition(default,set):BorderPosition = MIDDLE;
+    @field public var borderPosition(default,set):BorderPosition = MIDDLE;
     inline function set_borderPosition(borderPosition:BorderPosition):BorderPosition {
         if (this.borderPosition == borderPosition) return borderPosition;
         this.borderPosition = borderPosition;
@@ -134,7 +135,7 @@ class Arc extends Mesh {
      *
      * Default: 16
      */
-    public var thickness(default,set):Float = 16;
+    @field public var thickness(default,set):Float = 16;
     function set_thickness(thickness:Float):Float {
         if (this.thickness == thickness) return thickness;
         this.thickness = thickness;

@@ -50,6 +50,7 @@ using ceramic.Extensions;
  * @see ceramic.TextureTile For texture region support
  * @see ceramic.NineSlice For non-repeating scalable graphics
  */
+@schema
 class Repeat extends Visual {
 
     static var _pool(default, null):Pool<Quad> = null;
@@ -96,7 +97,7 @@ class Repeat extends Visual {
      * Horizontal spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    public var spacingX(default, set):Float = 0;
+    @field public var spacingX(default, set):Float = 0;
     function set_spacingX(spacingX:Float):Float {
         if (this.spacingX != spacingX) {
             this.spacingX = spacingX;
@@ -109,7 +110,7 @@ class Repeat extends Visual {
      * Vertical spacing between repeated tiles in pixels.
      * Positive values create gaps between tiles.
      */
-    public var spacingY(default, set):Float = 0;
+    @field public var spacingY(default, set):Float = 0;
     function set_spacingY(spacingY:Float):Float {
         if (this.spacingY != spacingY) {
             this.spacingY = spacingY;
@@ -140,7 +141,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture horizontally.
      * When false, the texture is stretched to fill the width instead of tiling.
      */
-    public var repeatX(default, set):Bool = true;
+    @field public var repeatX(default, set):Bool = true;
     function set_repeatX(repeatX:Bool):Bool {
         if (this.repeatX != repeatX) {
             this.repeatX = repeatX;
@@ -153,7 +154,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture vertically.
      * When false, the texture is stretched to fill the height instead of tiling.
      */
-    public var repeatY(default, set):Bool = true;
+    @field public var repeatY(default, set):Bool = true;
     function set_repeatY(repeatY:Bool):Bool {
         if (this.repeatY != repeatY) {
             this.repeatY = repeatY;
@@ -184,7 +185,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles horizontally.
      * Creates a seamless pattern by flipping every other column.
      */
-    public var mirrorX(default,set):Bool = false;
+    @field public var mirrorX(default,set):Bool = false;
     inline function set_mirrorX(mirrorX:Bool):Bool {
         if (this.mirrorX != mirrorX) {
             this.mirrorX = mirrorX;
@@ -197,7 +198,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles vertically.
      * Creates a seamless pattern by flipping every other row.
      */
-    public var mirrorY(default,set):Bool = false;
+    @field public var mirrorY(default,set):Bool = false;
     inline function set_mirrorY(mirrorY:Bool):Bool {
         if (this.mirrorY != mirrorY) {
             this.mirrorY = mirrorY;
@@ -228,7 +229,7 @@ class Repeat extends Visual {
      * The texture to repeat across the area.
      * Setting this will clear any previously set tile.
      */
-    public var texture(get,set):Texture;
+    @field public var texture(get,set):Texture;
     inline function get_texture():Texture {
         return quads.unsafeGet(0).texture;
     }
@@ -337,7 +338,7 @@ class Repeat extends Visual {
      * The color tint applied to all repeated tiles.
      * White (0xFFFFFF) means no tinting.
      */
-    public var color(get,set):Color;
+    @field public var color(get,set):Color;
     inline function get_color():Color {
         return quads.unsafeGet(0).color;
     }

@@ -48,6 +48,7 @@ using ceramic.Extensions;
  * @see Mesh
  * @see Arc
  */
+@schema
 class Ngon extends Mesh {
 
     /**
@@ -58,7 +59,7 @@ class Ngon extends Mesh {
      *
      * Default: 32 (smooth circle approximation)
      */
-    public var sides(default,set):Int = 32;
+    @field public var sides(default,set):Int = 32;
     inline function set_sides(sides:Int):Int {
         if (this.sides == sides) return sides;
         this.sides = sides;
@@ -74,7 +75,7 @@ class Ngon extends Mesh {
      *
      * Default: 50
      */
-    public var radius(default,set):Float = 50;
+    @field public var radius(default,set):Float = 50;
     function set_radius(radius:Float):Float {
         if (this.radius == radius) return radius;
         this.radius = radius;

@@ -135,7 +135,7 @@ class Mesh extends Visual {
      * When getting, returns the first vertex color or WHITE if no colors are set.
      * For multi-colored meshes, use the colors array directly.
      */
-    public var color(get,set):Color;
+    @field public var color(get,set):Color;
     function get_color():Color {
         return if (floatColors != null && floatColors.length >= 3) {
             Color.fromRGBFloat(floatColors[0], floatColors[1], floatColors[2]);

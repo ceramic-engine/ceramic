@@ -51,12 +51,13 @@ package ceramic;
  * @see NineSliceRendering
  * @see Visual
  */
+@schema
 class NineSlice extends Visual {
 
     /**
      * Distance from top border to cut slices at the top
      */
-    public var sliceTop(default, set):Float = 0;
+    @field public var sliceTop(default, set):Float = 0;
     function set_sliceTop(sliceTop:Float):Float {
         if (this.sliceTop != sliceTop) {
             this.sliceTop = sliceTop;
@@ -68,7 +69,7 @@ class NineSlice extends Visual {
     /**
      * Distance from right border to cut slices on the right
      */
-    public var sliceRight(default, set):Float = 0;
+    @field public var sliceRight(default, set):Float = 0;
     function set_sliceRight(sliceRight:Float):Float {
         if (this.sliceRight != sliceRight) {
             this.sliceRight = sliceRight;
@@ -80,7 +81,7 @@ class NineSlice extends Visual {
     /**
      * Distance from bottom border to cut slices at the bottom
      */
-    public var sliceBottom(default, set):Float = 0;
+    @field public var sliceBottom(default, set):Float = 0;
     function set_sliceBottom(sliceBottom:Float):Float {
         if (this.sliceBottom != sliceBottom) {
             this.sliceBottom = sliceBottom;
@@ -92,7 +93,7 @@ class NineSlice extends Visual {
     /**
      * Distance from left border to cut slices on the left
      */
-    public var sliceLeft(default, set):Float = 0;
+    @field public var sliceLeft(default, set):Float = 0;
     function set_sliceLeft(sliceLeft:Float):Float {
         if (this.sliceLeft != sliceLeft) {
             this.sliceLeft = sliceLeft;
@@ -200,7 +201,7 @@ class NineSlice extends Visual {
     /**
      * The texture to use for this NineSlice object
      */
-    public var texture(get,set):Texture;
+    @field public var texture(get,set):Texture;
     inline function get_texture():Texture {
         return quadTopLeft.texture;
     }
@@ -338,7 +339,7 @@ class NineSlice extends Visual {
      * The tint color applied to all sections of the nine-slice.
      * Use Color.WHITE for no tinting.
      */
-    public var color(get,set):Color;
+    @field public var color(get,set):Color;
     inline function get_color():Color {
         return quadTopLeft.color;
     }

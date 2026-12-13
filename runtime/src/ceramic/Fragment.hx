@@ -30,6 +30,7 @@ using ceramic.Extensions;
  * @see FragmentItem
  * @see Timeline
  */
+@schema
 class Fragment extends Layer {
 
     /**
@@ -717,9 +718,26 @@ class Fragment extends Layer {
         if (info == null || item.fields == null) return;
         pendingLoads++;
         // (what the constructor took is not given again)
-        Schema.fill(object, item.type, item.fields, schemaContext(), cast info.constructorArguments, function() {
+        var skip:Array<String> = [for (argument in info.constructorArguments) argument];
+        // The size of a visual is given last, once its assets are loaded: some fields change it when they are
+        // given (the texture of a quad), and the size the item gives wins
+        var sized = Std.isOfType(object, Visual);
+        if (sized) {
+            skip.push('width');
+            skip.push('height');
+        }
+        Schema.fill(object, item.type, item.fields, schemaContext(), skip, function() {
             pendingLoads--;
             if (destroyed) return;
+            if (sized && !(object : Visual).destroyed) {
+                var current = getItem(item.id);
+                var given:Dynamic = current != null ? current.fields : null;
+                if (given != null) {
+                    var visual:Visual = object;
+                    if (Reflect.hasField(given, 'width') && info.field('width') != null) visual.width = Reflect.field(given, 'width');
+                    if (Reflect.hasField(given, 'height') && info.field('height') != null) visual.height = Reflect.field(given, 'height');
+                }
+            }
             if (pendingLoads == 0) emitReady();
         });
         #end
@@ -862,7 +880,8 @@ class Fragment extends Layer {
 
         #if plugin_schema
         // A type of the schema: created by the schema, the arguments of its constructor taken from its fields
-        if (Schema.type(item.type) != null) return Schema.create(item.type, item.fields);
+        // (a fragment inside this one is created below, with the assets of this one)
+        if (item.type != 'ceramic.Fragment' && Schema.type(item.type) != null) return Schema.create(item.type, item.fields);
         #end
 
         var entityClass = Type.resolveClass(item.type);
@@ -1096,6 +1115,15 @@ class Fragment extends Layer {
                 return Reflect.field(classSchema, field);
             }
         }
+
+        // A type of the schema knows the type of its fields: a visual of Ceramic, or a class of the project
+        #if plugin_schema
+        var info = Schema.type(entityType);
+        if (info != null) {
+            var known = info.field(field);
+            if (known != null) return known.haxeType;
+        }
+        #end
 
         // Try to resolve type from reflection if we
         // don't have the info from the fragment data

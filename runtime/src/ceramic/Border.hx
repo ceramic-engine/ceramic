@@ -5,6 +5,7 @@ using ceramic.Extensions;
 /**
  * A rectangle visual that display a border
  */
+@schema
 class Border extends Mesh {
 
     @:noCompletion public var autoComputeVertices(default,set):Bool = true;
@@ -43,7 +44,7 @@ class Border extends Mesh {
      * Position of the border relative to the rectangle bounds.
      * Can be INSIDE, OUTSIDE, or CENTERED.
      */
-    public var borderPosition(default,set):BorderPosition = INSIDE;
+    @field public var borderPosition(default,set):BorderPosition = INSIDE;
     inline function set_borderPosition(borderPosition:BorderPosition):BorderPosition {
         if (this.borderPosition == borderPosition) return borderPosition;
         this.borderPosition = borderPosition;
@@ -55,7 +56,7 @@ class Border extends Mesh {
      * Default size of all borders in pixels.
      * Individual border sizes override this value.
      */
-    public var borderSize(default,set):Float = 1;
+    @field public var borderSize(default,set):Float = 1;
     inline function set_borderSize(borderSize:Float):Float {
         if (this.borderSize == borderSize) return borderSize;
         this.borderSize = borderSize;
@@ -115,7 +116,7 @@ class Border extends Mesh {
      * Default color for all borders.
      * Individual border colors override this value.
      */
-    public var borderColor(default,set):Color = Color.GRAY;
+    @field public var borderColor(default,set):Color = Color.GRAY;
     inline function set_borderColor(borderColor:Color):Color {
         if (this.borderColor == borderColor) return borderColor;
         this.borderColor = borderColor;

@@ -24,6 +24,9 @@ typedef SchemaFieldOptions = {
     /** For a field of a type placed in a level: its value is listed in the table of contents. */
     @:optional var toc:Bool;
 
+    /** The path of the class that declares the field, when it is not the class of the type itself (a class it extends). */
+    @:optional var owner:String;
+
     /** `'save'` when the field keeps its value when its object comes back from a save. */
     @:optional var restore:String;
 
@@ -75,6 +78,13 @@ class SchemaField {
 
     public var toc(default, null):Bool = false;
 
+    /**
+     * The path of the class that declares the field: the class of the
+     * type, or a class it extends (`ceramic.Visual` for the `x` of a
+     * visual of the project).
+     */
+    public var owner(default, null):String = null;
+
     /** The field keeps its value when its object comes back from a save (see `Spawn`). */
     public var keptOnRestore(default, null):Bool = false;
 
@@ -98,6 +108,7 @@ class SchemaField {
             if (options.tileset != null) tileset = options.tileset;
             if (options.toc == true) toc = true;
             if (options.restore == 'save') keptOnRestore = true;
+            if (options.owner != null) owner = options.owner;
         }
 
     }

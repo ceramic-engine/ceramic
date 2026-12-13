@@ -53,6 +53,7 @@ using ceramic.Extensions;
  * @see Mesh
  * @see Triangulate
  */
+@schema
 class Shape extends Mesh {
 
     /**
@@ -66,7 +67,7 @@ class Shape extends Mesh {
      * Points should be in counter-clockwise order for proper rendering.
      * The shape is automatically closed (last point connects to first).
      */
-    public var points(get, set):Array<Float>;
+    @field public var points(get, set):Array<Float>;
     inline function get_points():Array<Float> {
         return vertices;
     }
