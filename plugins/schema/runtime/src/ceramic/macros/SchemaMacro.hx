@@ -117,52 +117,62 @@ class SchemaMacro {
 
         #if macro
         Context.onGenerate(function(types:Array<Type>) {
+            var started = haxe.Timer.stamp();
             var paths:Array<Expr> = [];
             var plugin:ClassType = null;
-            for (type in types) {
-                switch type {
-                    case TInst(ref, _):
-                        var classType = ref.get();
-                        if (classType.pack.length == 1 && classType.pack[0] == 'ceramic' && classType.name == 'SchemaPlugin') plugin = classType;
-                        if (classType.isInterface || classType.isExtern || marks(classType.meta, 'schema').length == 0) continue;
-                        var path = pathOf(classType.pack, classType.name);
-                        var fields:Array<Expr> = [];
-                        collectFields(classType, fields, new Map<String,Bool>(), path, false);
-                        var rows:Array<Expr> = [];
-                        var constant = true;
-                        for (field in fields) {
-                            switch field.expr {
-                                case ENew(_, params):
-                                    var row = [for (param in params) constantOf(param)];
-                                    if (row.indexOf(null) != -1) constant = false;
-                                    rows.push(macro $a{row});
-                                default:
-                                    constant = false;
-                            }
-                        }
-                        // (a field whose options are not plain values: the class is left to `register()`)
-                        if (!constant) continue;
-                        classType.meta.remove('schemaFields');
-                        classType.meta.add('schemaFields', [macro $a{rows}], classType.pos);
-                        paths.push(macro $v{path});
-                    default:
-                }
-            }
-            // The marks have been read: they are not written in the app, where nothing reads them
+            // One pass: a class is looked at once, and describes the fields it declares itself (the app puts
+            // them together with those of the classes it extends when it starts)
             for (type in types) {
                 switch type {
                     case TInst(ref, _):
                         var classType = ref.get();
                         if (classType.isExtern) continue;
-                        compileOnly(classType.meta, 'schema');
-                        compileOnly(classType.meta, 'schemaAsset');
-                        for (field in classType.fields.get()) compileOnly(field.meta, 'field');
+                        if (classType.name == 'SchemaPlugin' && classType.pack.length == 1 && classType.pack[0] == 'ceramic') plugin = classType;
+                        var isType = !classType.isInterface && (classType.meta.has('schema') || classType.meta.has(':schema'));
+                        var marked = false;
+                        var classFields = classType.fields.get();
+                        for (field in classFields) {
+                            if (field.meta.has('field') || field.meta.has(':field')) {
+                                marked = true;
+                                break;
+                            }
+                        }
+                        if (marked) {
+                            var path = pathOf(classType.pack, classType.name);
+                            var fields:Array<Expr> = [];
+                            collectFields(classType, fields, new Map<String,Bool>(), path, false, true);
+                            var rows:Array<Expr> = [];
+                            var constant = true;
+                            for (field in fields) {
+                                switch field.expr {
+                                    case ENew(_, params):
+                                        var row = [for (param in params) constantOf(param)];
+                                        if (row.indexOf(null) != -1) constant = false;
+                                        rows.push(macro $a{row});
+                                    default:
+                                        constant = false;
+                                }
+                            }
+                            classType.meta.remove('schemaFields');
+                            // (a field whose options are not plain values: the class is left to `register()`)
+                            if (constant) classType.meta.add('schemaFields', [macro $a{rows}], classType.pos);
+                            else isType = false;
+                            // The marks have been read: they are not written in the app, where nothing reads them
+                            for (field in classFields) compileOnly(field.meta, 'field');
+                        }
+                        if (isType) paths.push(macro $v{pathOf(classType.pack, classType.name)});
+                        if (classType.meta.has('schema')) compileOnly(classType.meta, 'schema');
+                        if (classType.meta.has('schemaAsset')) compileOnly(classType.meta, 'schemaAsset');
                     default:
                 }
             }
             if (plugin != null) {
                 plugin.meta.remove('schemaClasses');
                 plugin.meta.add('schemaClasses', [macro $a{paths}], plugin.pos);
+            }
+            // (-D ceramic_schema_time: what this pass took, to keep an eye on it)
+            if (Context.defined('ceramic_schema_time')) {
+                Sys.println('Schema: ' + paths.length + ' classes described among ' + types.length + ' types in ' + Math.round((haxe.Timer.stamp() - started) * 1000) + ' ms');
             }
         });
         #end
@@ -642,9 +652,10 @@ class SchemaMacro {
      * as the expression that makes its `SchemaField`, in declaration
      * order, a parent first.
      */
-    static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>, ?ofType:String, keep:Bool = true):Void {
+    static function collectFields(classType:ClassType, into:Array<Expr>, seen:Map<String,Bool>, ?ofType:String, keep:Bool = true, own:Bool = false):Void {
 
-        if (classType.superClass != null) {
+        // (`own`: the fields the class declares itself, without those of the classes it extends)
+        if (!own && classType.superClass != null) {
             collectFields(classType.superClass.t.get(), into, seen, ofType, keep);
         }
         var declaredBy = pathOf(classType.pack, classType.name);

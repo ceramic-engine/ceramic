@@ -39,14 +39,32 @@ class Schema {
         if (types.exists(name)) return;
         var typeClass = Type.resolveClass(name);
         if (typeClass == null) return;
-        var meta:Dynamic = haxe.rtti.Meta.getType(typeClass);
-        var written:Array<Dynamic> = meta != null ? Reflect.field(meta, 'schemaFields') : null;
-        if (written == null || written.length == 0) return;
-        var rows:Array<Array<Dynamic>> = written[0];
+        // Each class says the fields it declares itself: those of the classes it extends first, as theirs
+        var chain:Array<Class<Dynamic>> = [];
+        var current:Class<Dynamic> = typeClass;
+        while (current != null) {
+            chain.unshift(current);
+            current = Type.getSuperClass(current);
+        }
         var fields:Array<SchemaField> = [];
-        for (row in rows) {
-            var kind:Int = row[1];
-            fields.push(new SchemaField(row[0], cast kind, row[2], row[3], row[4], row[5], row[6]));
+        for (declaring in chain) {
+            var meta:Dynamic = haxe.rtti.Meta.getType(declaring);
+            var written:Array<Dynamic> = meta != null ? Reflect.field(meta, 'schemaFields') : null;
+            if (written == null || written.length == 0) continue;
+            var rows:Array<Array<Dynamic>> = written[0];
+            var owner:String = declaring != typeClass ? Type.getClassName(declaring) : null;
+            for (row in rows) {
+                var kind:Int = row[1];
+                var options:Dynamic = row[6];
+                if (owner != null) {
+                    // (a copy: what is written of a class is shared by every class that extends it)
+                    var own:Dynamic = {};
+                    if (options != null) for (key in Reflect.fields(options)) Reflect.setField(own, key, Reflect.field(options, key));
+                    Reflect.setField(own, 'owner', owner);
+                    options = own;
+                }
+                fields.push(new SchemaField(row[0], cast kind, row[2], row[3], row[4], row[5], options));
+            }
         }
         types.set(name, new SchemaTypeInfo(name, typeClass, fields, null, null, false));
 
