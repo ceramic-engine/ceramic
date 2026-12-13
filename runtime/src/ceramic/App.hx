@@ -1597,7 +1597,6 @@ class App extends Entity {
      * Registers default converters for common types like:
      * - Textures, Fonts, Colors
      * - Maps and Arrays
-     * - Components
      */
     function initFieldConverters():Void {
 
@@ -1616,11 +1615,16 @@ class App extends Entity {
         converters.set('ceramic.ReadOnlyArray<Float>', new ConvertArray<Float>());
         converters.set('ceramic.ReadOnlyArray<Int>', new ConvertArray<Int>());
         converters.set('ceramic.ReadOnlyArray<String>', new ConvertArray<String>());
-        converters.set('Map<String,ceramic.Component>', new ConvertComponentMap());
-        converters.set('ceramic.ReadOnlyMap<String,ceramic.Component>', new ConvertComponentMap());
         converters.set('ceramic.IntBoolMap', new ConvertIntBoolMap());
 
     }
+
+    /**
+     * The collections of the project: the object `settings.collections`
+     * created, with one field per collection. Null when the project has
+     * none.
+     */
+    public var collections(default, null):AutoCollections = null;
 
     /**
      * Initialize collections from app info configuration.
@@ -1629,6 +1633,8 @@ class App extends Entity {
      * @param info Optional info object containing collection definitions
      */
     function initCollections(collections:AutoCollections, ?info:Dynamic):Void {
+
+        this.collections = collections;
 
         if (info == null)
             info = this.info;

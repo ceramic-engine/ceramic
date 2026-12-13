@@ -51,6 +51,7 @@ class Project extends Entity {
             generatedModel();
             registry();
             collection();
+            filling();
             generatorOutput();
             generatorErrors();
         }
@@ -91,7 +92,6 @@ class Project extends Entity {
                 components: {
                     hover: {
                         type: 'Hover',
-                        schema: { scaleOver: 'Float', tint: 'ceramic.Color', channel: 'schema.Channel' },
                         props: { scaleOver: 1.25, tint: '#FF8800', channel: 'blue', label: 'plain' }
                     },
                     plain: 'Hover',
@@ -124,9 +124,9 @@ class Project extends Entity {
                 if (hover != null) {
                     check('components: bound to its entity', hover.bound && hover.visual == quad);
                     check('components: float prop', hover.scaleOver == 1.25);
-                    check('components: prop through a converter', hover.tint == ceramic.Color.fromRGB(0xFF, 0x88, 0x00));
+                    check('components: color prop', hover.tint == ceramic.Color.fromRGB(0xFF, 0x88, 0x00));
                     check('components: schema enum prop', hover.channel == Channel.Blue);
-                    check('components: prop without a type', hover.label == 'plain');
+                    check('components: text prop', hover.label == 'plain');
                 }
                 // A component that is a type of the schema: named by its type, its fields typed by the registry
                 final glow:game.Glow.GlowEffect = quad != null ? cast quad.component('glow') : null;
@@ -241,6 +241,73 @@ class Project extends Entity {
         check('model: field info', types.get('opened') == 'Bool' && types.get('progress') == 'Float');
 
         state.destroy();
+
+    }
+
+/// Objects filled from data
+
+    function filling():Void {
+
+        // An object of a type, from what a file writes for its fields
+        final first:Generator = Schema.create('Generator');
+        final second:Generator = Schema.create('Generator', { count: 9 });
+        check('fill: created with the defaults of the class', first != null && first.count == 3 && second.count == 3);
+        final objects:Map<String,Dynamic> = ['g1' => first, 'g2' => second];
+        final context = new ceramic.SchemaContext();
+        final asked:Array<String> = [];
+        context.reference = (field, id) -> {
+            asked.push(field.name + ':' + id);
+            return objects.get(id);
+        };
+        final door:Door = Schema.create('Door');
+        var done = false;
+        Schema.fill(door, 'Door', {
+            generators: ['g2', 'nope', 'g1'],
+            screen: 'g1',
+            key: 'COIN',
+            spot: { x: 12, y: 34 },
+            sign: { x: 16, y: 32, w: 8, h: 8 },
+            anything: 'nope',
+            unknown: 1
+        }, context, null, () -> done = true);
+        check('fill: done is called', done);
+        check('fill: a reference is the object of its id', door.screen == first);
+        check('fill: a list of references, in the order written, without the ids nothing has', door.generators.length == 2 && door.generators[0] == second && door.generators[1] == first);
+        check('fill: an id nothing has gives nothing', door.anything == null && asked.indexOf('anything:nope') != -1);
+        check('fill: a row of a collection is found by its id', door.key != null && door.key == Collections.collections.items.get('COIN'));
+        check('fill: a point', door.spot != null && door.spot.x == 12 && door.spot.y == 34);
+        check('fill: a tile, with the tileset of its field', door.sign != null && door.sign.tileset == 'Tiles' && door.sign.x == 16 && door.sign.width == 8);
+
+        Schema.fill(first, 'Generator', {
+            channel: 'blue',
+            delay: '1,5',
+            count: '12',
+            enabled: 'no',
+            label: 42,
+            tint: '#00FF80',
+            steps: ([4, '5'] : Array<Dynamic>),
+            limit: null
+        });
+        check('fill: an enum by its name, whatever the case', first.channel == Channel.Blue);
+        check('fill: numbers and booleans written as texts', first.delay == 1.5 && first.count == 12 && first.enabled == false);
+        check('fill: a text', first.label == '42');
+        check('fill: a color', first.tint == Color.fromRGB(0x00, 0xFF, 0x80));
+        check('fill: a list of numbers', first.steps.length == 2 && first.steps[1] == 5);
+        check('fill: a field the data does not name keeps its value', first.note == null && second.count == 3);
+
+        // Fields left as they are
+        Schema.fill(second, 'Generator', { count: 7, delay: 2 }, null, ['count']);
+        check('fill: a field to skip', second.count == 3 && second.delay == 2);
+
+        // What the data of an object points to
+        final found:Array<String> = [];
+        Schema.eachReference('Door', { generators: ['a', 'b'], screen: 'c', key: 'KEY', anything: null }, (field, id) -> found.push(field.name + ':' + id));
+        check('references: every id of the fields that point to objects', found.join(',') == 'generators:a,generators:b,screen:c');
+        final ofComponents:Array<String> = [];
+        Schema.eachComponentReference({ glow: 'Glow', other: { type: 'Nope', fields: { x: 'y' } } }, (field, id) -> ofComponents.push(id));
+        check('references: components that point to nothing', ofComponents.length == 0);
+
+        check('fill: nothing to fill', { Schema.fill(null, 'Door', {}); Schema.fill(door, 'Nope', {}); Schema.fill(door, 'Door', null); true; });
 
     }
 

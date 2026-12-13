@@ -104,18 +104,6 @@ class Schema {
     }
 
     /**
-     * Create an instance of the type with the given name, with the default
-     * value of each field. Returns `null` if the type is unknown.
-     */
-    public static function create(name:String):Dynamic {
-
-        var info = types.get(name);
-        if (info == null) return null;
-        return Type.createInstance(info.typeClass, []);
-
-    }
-
-    /**
      * The values of the enum with the given name, or `null` if there is none.
      */
     public static function enumValues(name:String):ReadOnlyArray<String> {
@@ -151,6 +139,326 @@ class Schema {
             if (values[i].toLowerCase() == lower) return values[i];
         }
         return null;
+
+    }
+
+/// Objects from data
+
+    /**
+     * Create an object of the type with the given name. With `data`, what
+     * a file gives for its fields, the arguments of its constructor are
+     * taken from the fields they are named after (see
+     * `constructorArguments()`). The other fields keep the default of the
+     * class until `fill()`. Returns `null` if the type is unknown.
+     * @param data The values of its fields by name, as a file writes them, or null
+     */
+    public static function create(name:String, ?data:Dynamic):Dynamic {
+
+        var info = types.get(name);
+        if (info == null) return null;
+        var arguments:Array<Dynamic> = [];
+        for (argument in info.constructorArguments) {
+            var field = info.field(argument);
+            var given = data != null && Reflect.hasField(data, argument);
+            arguments.push(given && field != null && field.kind != SchemaKind.REF && field.kind != SchemaKind.ROW ? convert(field, Reflect.field(data, argument)) : null);
+        }
+        return Type.createInstance(info.typeClass, arguments);
+
+    }
+
+    /**
+     * Give an object of a type the values a file gives for its fields:
+     * each one is made a value of the kind of its field, an id is
+     * replaced by the object (`REF`) or the row (`ROW`) the `context`
+     * finds for it, and a field whose type has a converter (a texture, a
+     * font: see `App.converters`) goes through it. A field the data says
+     * nothing of keeps the value it has.
+     *
+     * @param object The object to fill
+     * @param name The name of its type
+     * @param data The values of its fields by name, as a file writes them
+     * @param context What finds the objects behind ids, and the assets to load from
+     * @param skip Names of fields to leave as they are
+     * @param done Called once every field is filled: a field that loads an asset is filled later
+     */
+    public static function fill(object:Dynamic, name:String, data:Dynamic, ?context:SchemaContext, ?skip:Array<String>, ?done:Void->Void):Void {
+
+        var info = types.get(name);
+        if (info == null || object == null || data == null) {
+            if (done != null) done();
+            return;
+        }
+        if (context == null) context = defaultContext();
+
+        // One more than the pending conversions, so that `done` cannot be
+        // called before every field has been walked through
+        var pending = 1;
+        var finished = false;
+        function release() {
+            pending--;
+            if (pending == 0 && !finished) {
+                finished = true;
+                if (done != null) done();
+            }
+        }
+
+        for (field in info.fields) {
+            var fieldName = field.name;
+            if (!Reflect.hasField(data, fieldName)) continue;
+            if (skip != null && skip.indexOf(fieldName) != -1) continue;
+            var raw:Dynamic = Reflect.field(data, fieldName);
+            switch field.kind {
+                case REF | ROW:
+                    Reflect.setProperty(object, fieldName, resolve(field, raw, context));
+                case OTHER:
+                    var converter = field.haxeType != null ? ceramic.App.app.converters.get(field.haxeType) : null;
+                    if (converter != null && Std.isOfType(object, Entity)) {
+                        pending++;
+                        var entity:Entity = object;
+                        converter.basicToField(entity, fieldName, context.assets, raw, function(converted:Dynamic) {
+                            if (!entity.destroyed) Reflect.setProperty(entity, fieldName, converted);
+                            release();
+                        });
+                    }
+                    else {
+                        // (an enum of the code that the schema does not know: its value by name)
+                        if (field.haxeType != null && Std.isOfType(raw, String)) {
+                            var resolvedEnum = Type.resolveEnum(field.haxeType);
+                            if (resolvedEnum != null) {
+                                var text:String = raw;
+                                for (constructName in Type.getEnumConstructs(resolvedEnum)) {
+                                    if (constructName.toLowerCase() == text.toLowerCase()) {
+                                        raw = Type.createEnum(resolvedEnum, constructName);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        Reflect.setProperty(object, fieldName, raw);
+                    }
+                default:
+                    Reflect.setProperty(object, fieldName, convert(field, raw));
+            }
+        }
+
+        release();
+
+    }
+
+    /**
+     * Create the components a file describes for an object, each one
+     * filled like any object of a type of the schema (see `fill()`):
+     *
+     * ```json
+     * "components": {
+     *     "hover": { "type": "Hover", "fields": { "scaleOver": 1.2, "target": "title" } },
+     *     "pulse": "Pulse"
+     * }
+     * ```
+     *
+     * - `type` is the name of a type of the schema whose class is a `Component`;
+     * - `fields` are the values of its fields (`props` is read as well);
+     * - an entry that is a text is a type without values.
+     *
+     * The components are not attached: `done` gets them by name once each
+     * one is filled, and what asked for them attaches them.
+     *
+     * @param description The components by name, as a file writes them, or null
+     * @param context What finds the objects behind ids, and the assets to load from
+     * @param done Called with the components by name (null when there is no description)
+     */
+    public static function createComponents(description:Dynamic, ?context:SchemaContext, done:Map<String,Component>->Void):Void {
+
+        if (description == null) {
+            done(null);
+            return;
+        }
+        if (context == null) context = defaultContext();
+
+        var value = new Map<String,Component>();
+        var pending = 1;
+        var finished = false;
+        function release() {
+            pending--;
+            if (pending == 0 && !finished) {
+                finished = true;
+                done(value);
+            }
+        }
+
+        for (name in Reflect.fields(description)) {
+            var entry:Dynamic = Reflect.field(description, name);
+            if (entry == null) continue;
+            var typeName:String = null;
+            var data:Dynamic = null;
+            if (Std.isOfType(entry, String)) {
+                typeName = entry;
+            }
+            else {
+                typeName = Reflect.field(entry, 'type');
+                data = Reflect.hasField(entry, 'fields') ? Reflect.field(entry, 'fields') : Reflect.field(entry, 'props');
+            }
+            if (typeName == null) {
+                ceramic.Shortcuts.log.warning('Component $name has no type');
+                continue;
+            }
+            var info = types.get(typeName);
+            if (info == null) {
+                ceramic.Shortcuts.log.warning('Component $name: no type of the schema is named $typeName');
+                continue;
+            }
+            var created:Dynamic = create(typeName, data);
+            if (!Std.isOfType(created, Component) || !Std.isOfType(created, Entity)) {
+                ceramic.Shortcuts.log.warning('Component $name: type $typeName is not a component');
+                continue;
+            }
+            // (by name: the interface only lets the name be read, which a target that checks it refuses to go around)
+            Reflect.setField(created, 'initializerName', typeName);
+            var component:Component = created;
+            value.set(name, component);
+            if (data != null) {
+                pending++;
+                fill(created, typeName, data, context, cast info.constructorArguments, release);
+            }
+        }
+
+        release();
+
+    }
+
+    /**
+     * The ids the components a file describes point to, through their
+     * fields of kind `REF` (see `eachReference()`).
+     */
+    public static function eachComponentReference(description:Dynamic, found:(field:SchemaField, id:String)->Void):Void {
+
+        if (description == null) return;
+        for (name in Reflect.fields(description)) {
+            var entry:Dynamic = Reflect.field(description, name);
+            if (entry == null || Std.isOfType(entry, String)) continue;
+            var typeName:Dynamic = Reflect.field(entry, 'type');
+            if (typeName == null || !Std.isOfType(typeName, String)) continue;
+            eachReference(typeName, Reflect.hasField(entry, 'fields') ? Reflect.field(entry, 'fields') : Reflect.field(entry, 'props'), found);
+        }
+
+    }
+
+    /**
+     * The ids the data of an object points to, through its fields of kind
+     * `REF`: `found` is called with the field and each id, in the order of
+     * the fields and of the lists.
+     */
+    public static function eachReference(name:String, data:Dynamic, found:(field:SchemaField, id:String)->Void):Void {
+
+        var info = types.get(name);
+        if (info == null || data == null) return;
+        for (field in info.fields) {
+            if (field.kind != SchemaKind.REF || !Reflect.hasField(data, field.name)) continue;
+            var raw:Dynamic = Reflect.field(data, field.name);
+            if (raw == null) continue;
+            if (Std.isOfType(raw, String)) {
+                found(field, raw);
+            }
+            else if (Std.isOfType(raw, Array)) {
+                var ids:Array<Dynamic> = raw;
+                for (id in ids) if (id != null && Std.isOfType(id, String)) found(field, id);
+            }
+        }
+
+    }
+
+    /**
+     * The value of a field that is not an id, from what a file writes for
+     * it: a number, a color from `"#RRGGBB"`, the value of an enum from
+     * its name, a point, a tile, or a list of them. A text where a number
+     * or a boolean is expected is read as one, the way a CSV writes them.
+     */
+    public static function convert(field:SchemaField, raw:Dynamic):Dynamic {
+
+        if (field.isArray) {
+            if (raw == null || !Std.isOfType(raw, Array)) return raw == null ? null : [];
+            var items:Array<Dynamic> = raw;
+            return [for (item in items) convertOne(field, item)];
+        }
+        return convertOne(field, raw);
+
+    }
+
+    static function convertOne(field:SchemaField, raw:Dynamic):Dynamic {
+
+        if (raw == null) return null;
+        switch field.kind {
+            case INT:
+                if (Std.isOfType(raw, Int) || Std.isOfType(raw, Float)) return Std.int(raw);
+                var parsed:Null<Int> = Std.parseInt(StringTools.trim('' + raw));
+                return parsed != null ? parsed : 0;
+            case FLOAT:
+                if (Std.isOfType(raw, Int) || Std.isOfType(raw, Float)) return (raw : Float);
+                var parsed = Std.parseFloat(StringTools.replace(StringTools.trim('' + raw), ',', '.'));
+                return Math.isNaN(parsed) ? 0.0 : parsed;
+            case BOOL:
+                if (Std.isOfType(raw, Bool)) return raw;
+                var text = StringTools.trim('' + raw).toLowerCase();
+                return text != '' && text != '0' && text != 'false' && text != 'no';
+            case STRING:
+                return '' + raw;
+            case COLOR:
+                if (Std.isOfType(raw, Int) || Std.isOfType(raw, Float)) return Std.int(raw);
+                var text = StringTools.trim('' + raw);
+                if (StringTools.startsWith(text, '#') || StringTools.startsWith(text, '0x')) return (Color.fromString(text) : Int);
+                var parsed:Null<Int> = Std.parseInt(text);
+                return parsed != null ? parsed : 0;
+            case ENUM:
+                return enumValue(field.target, StringTools.trim('' + raw));
+            case POINT:
+                if (Std.isOfType(raw, Point)) return raw;
+                return new Point(numberOf(raw, 'x'), numberOf(raw, 'y'));
+            case TILE:
+                if (Std.isOfType(raw, SchemaTile)) return raw;
+                var width = Reflect.hasField(raw, 'w') ? numberOf(raw, 'w') : numberOf(raw, 'width');
+                var height = Reflect.hasField(raw, 'h') ? numberOf(raw, 'h') : numberOf(raw, 'height');
+                var tileset:Dynamic = Reflect.field(raw, 'tileset');
+                return new SchemaTile(tileset != null ? '' + tileset : field.tileset, Std.int(numberOf(raw, 'x')), Std.int(numberOf(raw, 'y')), Std.int(width), Std.int(height));
+            default:
+                return raw;
+        }
+
+    }
+
+    static function numberOf(holder:Dynamic, key:String):Float {
+
+        var value:Dynamic = Reflect.field(holder, key);
+        return value != null && (Std.isOfType(value, Int) || Std.isOfType(value, Float)) ? (value : Float) : 0;
+
+    }
+
+    /** What a field of kind `REF` or `ROW` holds for what a file writes: the object of an id, or the objects of a list of ids (the ones that are found). */
+    static function resolve(field:SchemaField, raw:Dynamic, context:SchemaContext):Dynamic {
+
+        inline function one(id:Dynamic):Dynamic {
+            return id == null || !Std.isOfType(id, String) ? null : (field.kind == SchemaKind.ROW ? context.row(field.target, id) : context.reference(field, id));
+        }
+        if (field.isArray) {
+            var objects:Array<Dynamic> = [];
+            if (raw != null && Std.isOfType(raw, Array)) {
+                var ids:Array<Dynamic> = raw;
+                for (id in ids) {
+                    var found:Dynamic = one(id);
+                    if (found != null) objects.push(found);
+                }
+            }
+            return objects;
+        }
+        return one(raw);
+
+    }
+
+    static var sharedContext:SchemaContext = null;
+
+    static function defaultContext():SchemaContext {
+
+        if (sharedContext == null) sharedContext = new SchemaContext();
+        return sharedContext;
 
     }
 
