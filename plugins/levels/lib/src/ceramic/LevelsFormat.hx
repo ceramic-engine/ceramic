@@ -258,6 +258,28 @@ class LevelsFormat {
 
 /// Helpers shared by the two directions
 
+    /**
+     * The objects of a list, each with one of its keys under another
+     * name, at the same place. An object that does not have the key is
+     * given as it is.
+     */
+    public static function renamedKey(list:Dynamic, from:String, to:String):Array<Dynamic> {
+
+        final result:Array<Dynamic> = [];
+        for (item in items(list)) {
+            if (!item.exists(from)) {
+                result.push(item);
+                continue;
+            }
+            final copy = new LevelsJsonObject();
+            copy.inlined = item.inlined;
+            for (key in item.keys) copy.set(key == from ? to : key, item.get(key));
+            result.push(copy);
+        }
+        return result;
+
+    }
+
     /** The objects of a list, or nothing when it is not a list. */
     public static function items(list:Dynamic):Array<LevelsJsonObject> {
 
@@ -795,6 +817,10 @@ private class Importer extends Conversion {
     function layerDef(item:LevelsJsonObject):LevelsJsonObject {
 
         final out = definition(item, Kinds.layerDef, 'layer');
+        // (a value of a grid layer and a group of values have a name, like every other definition)
+        for (key in ['intGridValues', 'intGridValuesGroups']) {
+            if (out.exists(key)) out.set(key, LevelsFormat.renamedKey(out.get(key), 'identifier', 'name'));
+        }
         if (item.get('biomeFieldUid') != null) {
             final field = fieldDefs.get(item.get('biomeFieldUid'));
             if (field != null) out.set('biomeField', field.get('identifier'));
@@ -1381,6 +1407,9 @@ private class Exporter extends Conversion {
 
         final values = new LevelsJsonObject();
         copyOut(item, Kinds.layerDef, values);
+        for (key in ['intGridValues', 'intGridValuesGroups']) {
+            if (values.exists(key)) values.set(key, LevelsFormat.renamedKey(values.get(key), 'name', 'identifier'));
+        }
         values.set('uid', uids.get('layer').get(item.get('id')));
         values.set('__type', item.get('type'));
         values.set('biomeFieldUid', item.get('biomeField') != null ? fieldUids.get('/' + item.get('biomeField')) : null);

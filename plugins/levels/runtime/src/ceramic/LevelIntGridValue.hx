@@ -32,7 +32,7 @@ class LevelIntGridValue {
 
         if (node != null) {
             color = Color.fromString(node.get('color'));
-            name = node.get('identifier');
+            name = node.get('name');
             value = Std.int(node.get('value'));
             groupUid = node.get('groupUid') != null ? Std.int(node.get('groupUid')) : 0;
         }

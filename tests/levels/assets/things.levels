@@ -106,10 +106,10 @@
       "color": "#3E8948",
       "gridSize": 8,
       "intGridValues": [
-        { "value": 1, "identifier": "walls", "color": "#6C8F1D", "groupUid": 0 },
-        { "value": 2, "identifier": "water", "color": "#33ADCC", "icon": { "parts": [{ "name": "droplet" }] }, "groupUid": 0 },
-        { "value": 3, "identifier": "ladder", "color": "#CF805E", "icon": { "parts": [{ "name": "chevrons-up" }] }, "groupUid": 0 },
-        { "value": 4, "identifier": "lava", "color": "#FF0000", "icon": { "parts": [{ "name": "flame-kindling" }] }, "groupUid": 0 }
+        { "value": 1, "name": "walls", "color": "#6C8F1D", "groupUid": 0 },
+        { "value": 2, "name": "water", "color": "#33ADCC", "icon": { "parts": [{ "name": "droplet" }] }, "groupUid": 0 },
+        { "value": 3, "name": "ladder", "color": "#CF805E", "icon": { "parts": [{ "name": "chevrons-up" }] }, "groupUid": 0 },
+        { "value": 4, "name": "lava", "color": "#FF0000", "icon": { "parts": [{ "name": "flame-kindling" }] }, "groupUid": 0 }
       ],
       "tileset": "def-0001",
       "ruleGroups": [
