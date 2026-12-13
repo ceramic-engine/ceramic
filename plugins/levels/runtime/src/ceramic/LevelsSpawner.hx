@@ -51,6 +51,52 @@ class LevelsSpawner {
     }
     #end
 
+    #if plugin_schema
+    /**
+     * What an entity gives for the fields that are not references, by
+     * name, as `Schema.fill()` takes them: the values the level read,
+     * for the fields the entity or their default give a value to.
+     */
+    static function plainData(entity:LevelEntity):Dynamic {
+
+        var data:haxe.DynamicAccess<Dynamic> = {};
+        for (field in entity.fieldInstances) {
+            if (!field.given || field.value == null || isReference(field.value)) continue;
+            data.set(field.def.identifier, plainValue(field.value));
+        }
+        return data;
+
+    }
+
+    /**
+     * What an entity gives for the fields that are references, by name:
+     * the id of the entity each one points to, or their ids for a list.
+     */
+    static function referenceData(entity:LevelEntity):Dynamic {
+
+        var data:haxe.DynamicAccess<Dynamic> = {};
+        for (field in entity.fieldInstances) {
+            if (field.value == null || !isReference(field.value)) continue;
+            var value:Any = field.value;
+            if (Std.isOfType(value, LevelEntity)) {
+                var target:LevelEntity = value;
+                data.set(field.def.identifier, target.iid);
+            }
+            else {
+                var items:Array<Any> = value;
+                var ids:Array<Dynamic> = [];
+                for (item in items) {
+                    var target:LevelEntity = item;
+                    if (target != null) ids.push(target.iid);
+                }
+                data.set(field.def.identifier, ids);
+            }
+        }
+        return data;
+
+    }
+    #end
+
     /**
      * Creates the objects of the given entities, and of those they refer
      * to. Entities that already have an object keep it.
@@ -99,6 +145,7 @@ class LevelsSpawner {
         // 1. Create
         var created:Array<Dynamic> = [];
         var restored:Array<Bool> = [];
+        var context = contextOf(levels);
         for (entity in batch) {
             var name = entity.def.identifier;
             var object:Dynamic = null;
@@ -111,12 +158,8 @@ class LevelsSpawner {
                 object = levels.spawnCreate(entity);
             }
             if (object == null) {
-                var arguments:Array<Dynamic> = [];
-                for (argument in Schema.constructorArguments(name)) {
-                    var field = entity.fieldInstance(argument);
-                    arguments.push(field != null && field.given ? plainValue(field.value) : null);
-                }
-                object = Type.createInstance(Schema.typeClass(name), arguments);
+                // (the arguments of its constructor are the fields they are named after)
+                object = Schema.create(name, plainData(entity));
             }
             created.push(object);
             restored.push(wasRestored);
@@ -134,17 +177,14 @@ class LevelsSpawner {
             var entity = batch[i];
             var object:Dynamic = created[i];
             var name = entity.def.identifier;
-            var arguments = Schema.constructorArguments(name);
-            for (schemaField in Schema.type(name).fields) {
-                var fieldName = schemaField.name;
-                // Given to the constructor already
-                if (arguments.indexOf(fieldName) != -1) continue;
-                var field = entity.fieldInstance(fieldName);
-                if (field == null || !field.given || field.value == null || isReference(field.value)) continue;
+            var info = Schema.type(name);
+            // Given to the constructor already
+            var skip:Array<String> = [for (argument in info.constructorArguments) argument];
+            if (restored[i]) {
                 // An object that came back from a save keeps what the save holds (see `Schema.fieldKeptOnRestore()`)
-                if (restored[i] && Schema.fieldKeptOnRestore(name, fieldName)) continue;
-                Reflect.setProperty(object, fieldName, plainValue(field.value));
+                for (field in info.fields) if (field.keptOnRestore) skip.push(field.name);
             }
+            Schema.fill(object, name, plainData(entity), context, skip);
             var level = levelOf(entity);
             if (Std.isOfType(object, Spawn)) {
                 var spawned:Spawn = object;
@@ -162,29 +202,7 @@ class LevelsSpawner {
 
         // 3. References: the objects, not the entities
         for (i in 0...batch.length) {
-            var entity = batch[i];
-            var object:Dynamic = created[i];
-            var name = entity.def.identifier;
-            for (schemaField in Schema.type(name).fields) {
-                var fieldName = schemaField.name;
-                var field = entity.fieldInstance(fieldName);
-                if (field == null || field.value == null || !isReference(field.value)) continue;
-                var value:Any = field.value;
-                if (Std.isOfType(value, LevelEntity)) {
-                    var target:LevelEntity = value;
-                    Reflect.setProperty(object, fieldName, levels.spawnedByIid.get(target.iid));
-                }
-                else {
-                    var items:Array<Any> = value;
-                    var objects:Array<Dynamic> = [];
-                    for (item in items) {
-                        var target:LevelEntity = item;
-                        var found:Dynamic = target != null ? levels.spawnedByIid.get(target.iid) : null;
-                        if (found != null) objects.push(found);
-                    }
-                    Reflect.setProperty(object, fieldName, objects);
-                }
-            }
+            Schema.fill(created[i], batch[i].def.identifier, referenceData(batch[i]), context);
         }
 
         // The components an entity attaches to its object: once its fields are there, so that a component can read
@@ -195,7 +213,7 @@ class LevelsSpawner {
             var object:Dynamic = created[i];
             if (entity.components == null || !Std.isOfType(object, Entity)) continue;
             var holder:Entity = object;
-            Schema.createComponents(entity.components, contextOf(levels), function(components) {
+            Schema.createComponents(entity.components, context, function(components) {
                 if (components == null || holder.destroyed) return;
                 for (name => component in components) {
                     if (holder.hasComponent(name)) {
