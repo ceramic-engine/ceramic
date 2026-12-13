@@ -1398,7 +1398,7 @@ class Fragment extends Layer {
 
         #if plugin_schema
         for (entity in entities) Schema.unregisterSpawned(entity.id, entity);
-        for (itemId => object in plainObjects) Schema.unregisterSpawned(itemId, object);
+        for (itemId in plainObjects.keys()) Schema.unregisterSpawned(itemId, plainObjects.get(itemId));
         #end
 
         for (entity in [].concat(entities)) {

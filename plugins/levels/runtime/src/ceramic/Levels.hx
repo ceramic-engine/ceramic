@@ -198,12 +198,17 @@ class Levels extends Entity {
      */
     public function destroySpawned():Void {
 
-        var objects = [for (object in spawnedById) object];
-        for (id => object in spawnedById) Schema.unregisterSpawned(id, object);
+        // (typed as any object: what is created from an entity is not always an entity of Ceramic)
+        var objects:Array<Dynamic> = [];
+        for (id in spawnedById.keys()) {
+            var created:Dynamic = spawnedById.get(id);
+            objects.push(created);
+            Schema.unregisterSpawned(id, created);
+        }
         spawnedById = new Map();
-        for (object in objects) {
-            if (Std.isOfType(object, Entity)) {
-                var asEntity:Entity = object;
+        for (created in objects) {
+            if (Std.isOfType(created, Entity)) {
+                var asEntity:Entity = created;
                 if (!asEntity.destroyed) asEntity.destroy();
             }
         }
