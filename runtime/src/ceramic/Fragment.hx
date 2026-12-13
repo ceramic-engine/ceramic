@@ -283,11 +283,7 @@ class Fragment extends Layer {
         // Add fragment-level components
         if (fragmentData != null) {
             pendingLoads++;
-            var converter = app.converters.get('ceramic.ReadOnlyMap<String,ceramic.Component>');
-            converter.basicToField(
-                this,
-                'components',
-                assets,
+            createComponents(
                 fragmentData.components,
                 function(value) {
                     if (destroyed) return;
@@ -512,17 +508,22 @@ class Fragment extends Layer {
 
         // Components
         if (item.components != null && Reflect.fields(item.components).length > 0) {
-            // The components of an entity always have the same type, so this
-            // does not depend on the field info of the entity class
-            var fieldType = typeOfItemField(item, 'components');
-            if (fieldType == null) fieldType = 'ceramic.ReadOnlyMap<String,ceramic.Component>';
-            var converter = app.converters.get(fieldType);
-            if (converter != null) {
-                putItemField(item, instance, 'components', item.components, converter);
-            }
-            else {
-                log.warning('No converter found for field: components (type: $fieldType)');
-            }
+            pendingLoads++;
+            createComponents(item.components, function(map) {
+                pendingLoads--;
+                if (destroyed) return;
+                if (!instance.destroyed && map != null) {
+                    onceReady(this, function() {
+                        for (k in map.keys()) {
+                            var c = map.get(k);
+                            if (c != null) {
+                                instance.component(k, c);
+                            }
+                        }
+                    });
+                }
+                if (pendingLoads == 0) emitReady();
+            });
         }
 
         // A few more stuff to do if item is new
@@ -772,6 +773,24 @@ class Fragment extends Layer {
 
     }
 
+    /**
+     * Create the components a fragment or one of its items describes (see
+     * `Schema.createComponents()`). Without the `schema` plugin, nothing
+     * knows what a component described in a file is: none is created.
+     */
+    function createComponents(description:Dynamic, done:Map<String,Component>->Void):Void {
+
+        #if plugin_schema
+        Schema.createComponents(description, new SchemaContext(assets), done);
+        #else
+        if (description != null && Reflect.fields(description).length > 0) {
+            log.warning('Components described in a fragment need the schema plugin');
+        }
+        done(null);
+        #end
+
+    }
+
     private function typeOfItemField(item:FragmentItem, field:String):String {
 
         return if (item.schema != null) {
@@ -818,36 +837,18 @@ class Fragment extends Layer {
                 if (destroyed) return;
 
                 if (!instance.destroyed) {
-                    if (field != 'components') {
-                        instance.setProperty(field, value);
+                    instance.setProperty(field, value);
 
-                        // The size given by the item wins over the one
-                        // a property brings when it is assigned
-                        var currentItem = getItem(item.id);
-                        if (currentItem != null && currentItem.props != null && field != 'width' && field != 'height') {
-                            if (Reflect.hasField(currentItem.props, 'width') && typeOfItemField(currentItem, 'width') == 'Float') {
-                                instance.setProperty('width', Reflect.field(currentItem.props, 'width'));
-                            }
-                            if (Reflect.hasField(currentItem.props, 'height') && typeOfItemField(currentItem, 'height') == 'Float') {
-                                instance.setProperty('height', Reflect.field(currentItem.props, 'height'));
-                            }
+                    // The size given by the item wins over the one
+                    // a property brings when it is assigned
+                    var currentItem = getItem(item.id);
+                    if (currentItem != null && currentItem.props != null && field != 'width' && field != 'height') {
+                        if (Reflect.hasField(currentItem.props, 'width') && typeOfItemField(currentItem, 'width') == 'Float') {
+                            instance.setProperty('width', Reflect.field(currentItem.props, 'width'));
                         }
-                    }
-                    else {
-                        onceReady(this, function() {
-                            var map:Map<String,Component> = null;
-                            if (value != null) {
-                                map = cast value;
-                                if (map != null) {
-                                    for (k in map.keys()) {
-                                        var c = map.get(k);
-                                        if (c != null) {
-                                            instance.component(k, c);
-                                        }
-                                    }
-                                }
-                            }
-                        });
+                        if (Reflect.hasField(currentItem.props, 'height') && typeOfItemField(currentItem, 'height') == 'Float') {
+                            instance.setProperty('height', Reflect.field(currentItem.props, 'height'));
+                        }
                     }
                 }
 

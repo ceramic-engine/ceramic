@@ -113,7 +113,22 @@ class Levels extends Entity {
             defs = new LevelDefinitions(this, reading);
 
             worlds = [for (world in LevelsFormat.items(doc.get('worlds'))) new LevelWorld(this, world, reading)];
+            entitiesByIid = @:privateAccess reading.entities;
         }
+
+    }
+
+/// Entities by id
+
+    var entitiesByIid:Map<String,LevelEntity> = null;
+
+    /**
+     * The entity of the given id (`iid`), in any level of the file. Null
+     * when no entity has that id.
+     */
+    public function entity(iid:String):LevelEntity {
+
+        return entitiesByIid != null && iid != null ? entitiesByIid.get(iid) : null;
 
     }
 

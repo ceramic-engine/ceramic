@@ -148,7 +148,6 @@ import ceramic.Component;
 import ceramic.ComputeFps;
 import ceramic.ConvertArray;
 import ceramic.ConvertIntBoolMap;
-import ceramic.ConvertComponentMap;
 import ceramic.ConvertField;
 import ceramic.ConvertFont;
 import ceramic.ConvertFragmentData;
@@ -729,7 +728,6 @@ class AllApi {
         interp.variables.set('Color', ceramic.scriptable.ScriptableColor);
         interp.variables.set('Component', ceramic.Component);
         interp.variables.set('ComputeFps', ceramic.ComputeFps);
-        interp.variables.set('ConvertComponentMap', ceramic.ConvertComponentMap);
         interp.variables.set('ConvertField', ceramic.ConvertField);
         interp.variables.set('ConvertFont', ceramic.ConvertFont);
         interp.variables.set('ConvertFragmentData', ceramic.ConvertFragmentData);

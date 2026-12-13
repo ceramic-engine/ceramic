@@ -7,19 +7,21 @@ import ceramic.Visual;
 import schema.Channel;
 
 /**
- * A component written by hand, attached to fragment items by the checks.
+ * A component written by hand, attached to fragment items by the checks:
+ * a type of the schema, like any component a file describes.
  */
+@schema
 class Hover extends Entity implements Component {
 
     @entity var visual:Visual;
 
-    public var scaleOver:Float = 1.0;
+    @field public var scaleOver:Float = 1.0;
 
-    public var tint:Color = Color.WHITE;
+    @field public var tint:Color = Color.WHITE;
 
-    public var channel:Channel = Channel.White;
+    @field public var channel:Channel = Channel.White;
 
-    public var label:String = null;
+    @field public var label:String = null;
 
     public var bound:Bool = false;
 

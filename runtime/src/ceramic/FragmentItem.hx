@@ -42,7 +42,7 @@ typedef FragmentItem = {
     /**
      * Components to attach to this entity after creation.
      * Keys are component names, values describe the component to create:
-     * `{ "type": "Hover", "props": { ... } }` (see `ConvertComponentMap`).
+     * `{ "type": "Hover", "props": { ... } }` (see `Schema.createComponents()`).
      * Components are processed after all other properties are set.
      */
     var components:Dynamic<Dynamic>;

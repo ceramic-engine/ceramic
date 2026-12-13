@@ -36,125 +36,19 @@ class LevelsSpawner {
     }
 
     #if plugin_schema
-
-    static var referenceFieldsByType:Map<String,Map<String,Bool>> = new Map();
-
     /**
-     * The fields of a type of the schema that hold objects of a type of
-     * the schema, by name: true for a list of them. Read from the
-     * description of the type.
+     * What fills an object from the data of a levels file: an id is the
+     * one of an entity, and stands for the object created from it.
      */
-    static function referenceFields(type:String):Map<String,Bool> {
+    static function contextOf(levels:Levels):SchemaContext {
 
-        var known = referenceFieldsByType.get(type);
-        if (known != null) return known;
-        known = new Map();
-        referenceFieldsByType.set(type, known);
-        var info = Schema.type(type);
-        if (info != null) {
-            for (field in info.fields) {
-                if (field.kind == SchemaKind.REF) known.set(field.name, field.isArray);
-            }
-        }
-        return known;
+        var context = new SchemaContext(levels.asset != null ? levels.asset.owner : null);
+        context.reference = function(field:SchemaField, id:String):Dynamic {
+            return levels.spawnedByIid.get(id);
+        };
+        return context;
 
     }
-
-    /**
-     * The entities the components of an entity point to, from what the
-     * entity writes for them (see `LevelEntity.componentReferences`).
-     * Null when there is none.
-     */
-    @:allow(ceramic.LevelEntity)
-    static function componentReferences(components:haxe.DynamicAccess<Dynamic>, reading:LevelsReading):Map<String,Map<String,Any>> {
-
-        var result:Map<String,Map<String,Any>> = null;
-        for (name in components.keys()) {
-            var entry:Dynamic = components.get(name);
-            if (entry == null || Std.isOfType(entry, String)) continue;
-            var type:Dynamic = Reflect.field(entry, 'type');
-            var props:Dynamic = Reflect.field(entry, 'props');
-            if (type == null || props == null || !Std.isOfType(type, String)) continue;
-            var references = referenceFields(type);
-            for (prop => isList in references) {
-                var written:Dynamic = Reflect.field(props, prop);
-                if (written == null) continue;
-                var value:Any = null;
-                if (isList) {
-                    if (!Std.isOfType(written, Array)) continue;
-                    var ids:Array<Dynamic> = written;
-                    var targets:Array<LevelEntity> = [];
-                    for (id in ids) {
-                        var target = Std.isOfType(id, String) ? reading.entity(id) : null;
-                        if (target != null) targets.push(target);
-                    }
-                    value = targets;
-                }
-                else {
-                    value = Std.isOfType(written, String) ? reading.entity(written) : null;
-                    if (value == null) continue;
-                }
-                if (result == null) result = new Map();
-                var ofComponent = result.get(name);
-                if (ofComponent == null) {
-                    ofComponent = new Map();
-                    result.set(name, ofComponent);
-                }
-                ofComponent.set(prop, value);
-            }
-        }
-        return result;
-
-    }
-
-    /**
-     * What an entity writes for its components, with the objects in place
-     * of the ids of the entities a component points to. An entity whose
-     * object could not be created leaves the field as the class has it.
-     */
-    static function componentsWithObjects(levels:Levels, entity:LevelEntity):haxe.DynamicAccess<Dynamic> {
-
-        var written = entity.components;
-        var references = entity.componentReferences;
-        if (written == null || references == null) return written;
-        var result:haxe.DynamicAccess<Dynamic> = {};
-        for (name in written.keys()) {
-            var entry:Dynamic = written.get(name);
-            var targets = references.get(name);
-            if (targets == null) {
-                result.set(name, entry);
-                continue;
-            }
-            var props:haxe.DynamicAccess<Dynamic> = {};
-            var given:Dynamic = Reflect.field(entry, 'props');
-            for (prop in Reflect.fields(given)) {
-                if (!targets.exists(prop)) props.set(prop, Reflect.field(given, prop));
-            }
-            for (prop => value in targets) {
-                if (Std.isOfType(value, LevelEntity)) {
-                    var target:LevelEntity = cast value;
-                    var object:Dynamic = levels.spawnedByIid.get(target.iid);
-                    if (object != null) props.set(prop, object);
-                }
-                else {
-                    var items:Array<LevelEntity> = cast value;
-                    var objects:Array<Dynamic> = [];
-                    for (item in items) {
-                        var object:Dynamic = levels.spawnedByIid.get(item.iid);
-                        if (object != null) objects.push(object);
-                    }
-                    props.set(prop, objects);
-                }
-            }
-            var copy:haxe.DynamicAccess<Dynamic> = {};
-            for (key in Reflect.fields(entry)) copy.set(key, Reflect.field(entry, key));
-            copy.set('props', props);
-            result.set(name, copy);
-        }
-        return result;
-
-    }
-
     #end
 
     /**
@@ -194,18 +88,11 @@ class LevelsSpawner {
                 }
             }
             // What its components point to is created with it, like what its fields point to
-            if (entity.componentReferences != null) {
-                for (targets in entity.componentReferences) {
-                    for (value in targets) {
-                        if (Std.isOfType(value, LevelEntity)) {
-                            queue.push(value);
-                        }
-                        else {
-                            var items:Array<LevelEntity> = cast value;
-                            for (item in items) queue.push(item);
-                        }
-                    }
-                }
+            if (entity.components != null) {
+                Schema.eachComponentReference(entity.components, function(field, id) {
+                    var target = levels.entity(id);
+                    if (target != null) queue.push(target);
+                });
             }
         }
 
@@ -308,8 +195,7 @@ class LevelsSpawner {
             var object:Dynamic = created[i];
             if (entity.components == null || !Std.isOfType(object, Entity)) continue;
             var holder:Entity = object;
-            var assets:Assets = levels.asset != null ? levels.asset.owner : null;
-            new ConvertComponentMap().basicToField(holder, 'components', assets, componentsWithObjects(levels, entity), function(components) {
+            Schema.createComponents(entity.components, contextOf(levels), function(components) {
                 if (components == null || holder.destroyed) return;
                 for (name => component in components) {
                     if (holder.hasComponent(name)) {
