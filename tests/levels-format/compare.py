@@ -113,9 +113,11 @@ def forget(data, like):
         if 'identifier' in owner: drop(owner, 'entity')
         for field in owner['fieldDefs']:
             drop(field, 'field')
-            # A field is shown on its entity or hidden: the other ways LDtk has to show it are not kept
-            hidden = field.get('editorDisplayMode') == 'Hidden'
-            field['editorDisplayMode'] = 'Hidden' if hidden else 'shown'
+            # A field tells its value on its entity (it is pinned) or not, and a reference is shown by its link:
+            # the other ways LDtk has to show a field (a path of points, a radius, a tile) are not kept
+            mode = field.get('editorDisplayMode')
+            told = mode in ('ValueOnly', 'NameAndValue', 'ArrayCountWithLabel', 'ArrayCountNoLabel') or 'EntityRef' in field.get('__type', '')
+            field['editorDisplayMode'] = 'shown' if told else 'Hidden'
             # LDtk keeps the type a reference pointed to after it was told to follow tags instead
             if field.get('allowedRefs') != 'OnlySpecificEntity': field['allowedRefsEntityUid'] = None
     multilines = 'UseMultilinesType' in (like.get('flags') or [])
