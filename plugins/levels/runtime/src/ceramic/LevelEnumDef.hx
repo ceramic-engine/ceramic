@@ -62,12 +62,13 @@ class LevelEnumDef {
 
     }
 
-    public function value(id:String):LevelEnumValueDef {
+    /** The value of that name, or null. */
+    public function value(name:String):LevelEnumValueDef {
 
         if (this.values != null) {
             for (i in 0...this.values.length) {
                 var value = this.values[i];
-                if (value.id == id) {
+                if (value.name == name) {
                     return value;
                 }
             }

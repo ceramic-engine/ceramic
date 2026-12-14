@@ -25,7 +25,7 @@ class LevelEnumValueDef {
     /**
      * Enum value
      */
-    public var id:String;
+    public var name:String;
 
     /**
      * The optional ID of the tile
@@ -43,7 +43,7 @@ class LevelEnumValueDef {
             final given:Null<Int> = editor != null && editor.get('color') != null ? reading.colorToInt(editor.get('color')) : null;
             tileSrcRect = null;
             color = given != null ? given : -1;
-            id = asObject != null ? asObject.get('name') : entry;
+            name = asObject != null ? asObject.get('name') : entry;
             tileId = -1;
         }
 
@@ -55,7 +55,7 @@ class LevelEnumValueDef {
             var res = 'LevelEnumValueDef' + LevelsHelpers.objectToString({
                 tileSrcRect: ''+tileSrcRect,
                 color: ''+color,
-                id: ''+id,
+                name: ''+name,
                 tileId: ''+tileId
             });
             LevelsHelpers.endObjectToString();
