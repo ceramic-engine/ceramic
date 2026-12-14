@@ -42,6 +42,9 @@ typedef SchemaFieldOptions = {
     /** For a table that is not a `Map` of Haxe: what its converter is registered as (see `SchemaField.tableType`). */
     @:optional var tableType:String;
 
+    /** For a table whose values are of an enum of the schema: the path of that enum. */
+    @:optional var tableValueTarget:String;
+
 }
 
 /**
@@ -112,7 +115,7 @@ class SchemaField {
     /** For a table: the kind of its keys, `INT` or `STRING`. */
     public var keyKind(default, null):SchemaKind = SchemaKind.STRING;
 
-    /** For a table: the kind of its values (`BOOL`, `INT`, `FLOAT`, `STRING` or `COLOR`). */
+    /** For a table: the kind of its values (`BOOL`, `INT`, `FLOAT`, `STRING`, `COLOR`, or `ENUM` for a `Map` of Haxe: `valueField.target` is then the enum). */
     public var valueKind(default, null):SchemaKind = SchemaKind.STRING;
 
     /**
@@ -153,7 +156,7 @@ class SchemaField {
             if (Reflect.hasField(options, 'tableValue')) valueKind = options.tableValue;
             if (options.tableType != null) tableType = options.tableType;
         }
-        if (kind == SchemaKind.TABLE) valueField = new SchemaField(name, valueKind, false, false);
+        if (kind == SchemaKind.TABLE) valueField = new SchemaField(name, valueKind, false, false, options != null ? options.tableValueTarget : null);
 
     }
 

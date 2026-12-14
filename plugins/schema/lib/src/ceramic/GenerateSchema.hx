@@ -564,13 +564,19 @@ class GenerateSchema {
                 // Values by key, written as an object: `key` is "String" (when it is not said) or "Int", `of` the kind of the values
                 var key = stringOf(get(field, 'key'));
                 if (key == null) key = 'String';
-                var of = stringOf(get(field, 'of'));
+                var ofValue = get(field, 'of');
+                var of = stringOf(ofValue);
+                // (values of an enum: `"of": { "type": "Enum", "enum": "game.Mood" }`, the way a list of them is written)
+                var ofEnum = ofValue != null && isObject(ofValue) && stringOf(get(ofValue, 'type')) == 'Enum' ? fieldType(ofValue, where) : null;
                 if (key != 'String' && key != 'Int') {
                     error('$where has keys that are neither "String" nor "Int" ("$key")');
                     null;
                 }
+                else if (ofEnum != null) {
+                    { type: 'Map<$key,${ofEnum.type}>', base: 'Table', nullable: true };
+                }
                 else if (of == null || ['Bool', 'Int', 'Float', 'String', 'Color'].indexOf(of) == -1) {
-                    error('$where needs an "of" (the kind of its values: Bool, Int, Float, String or Color)');
+                    error('$where needs an "of" (the kind of its values: Bool, Int, Float, String, Color, or an enum)');
                     null;
                 }
                 else {

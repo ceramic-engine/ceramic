@@ -113,6 +113,15 @@ class Chart {
 
     @field public var names:ceramic.IntMap<String> = null;
 
+    /** Values of an enum, of each of its three kinds: over a text, over a number, an enum of Haxe. */
+    @field public var moods:Map<String,Mood> = null;
+
+    @field public var levels:Map<Int,Level> = null;
+
+    @field public var shapes:Map<String,Shape> = null;
+
+    @field public var aligns:Map<String,ceramic.TextAlign> = null;
+
     /** Not a table the schema knows: its values are lists. */
     @field public var lists:Map<String,Array<Int>> = null;
 

@@ -553,7 +553,14 @@ class LevelsReading {
                 case ROW: item.set('collection', field.target);
                 case TABLE:
                     item.set('key', field.keyKind.toString());
-                    item.set('of', field.valueKind.toString());
+                    if (field.valueKind == ENUM && field.valueField != null) {
+                        // (values of an enum: said the way a list of them is)
+                        final of = new LevelsJsonObject();
+                        of.set('type', 'Enum');
+                        of.set('enum', field.valueField.target);
+                        item.set('of', of);
+                    }
+                    else item.set('of', field.valueKind.toString());
                 default:
             }
             if (field.multiline) item.set('multiline', true);

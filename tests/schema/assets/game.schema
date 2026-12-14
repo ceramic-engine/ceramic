@@ -32,6 +32,7 @@
         "sign": { "type": "Tile", "tileset": "Tiles" },
         "locks": { "type": "Table", "key": "Int", "of": "Bool" },
         "notes": { "type": "Table", "of": "String" },
+        "channels": { "type": "Table", "of": { "type": "Enum", "enum": "schema.Channel" } },
         "target": { "type": "Ref", "toTags": ["Target"] },
         "anything": { "type": "Ref" }
       }

@@ -189,6 +189,8 @@ class Project extends Entity {
         check('table field of a generated class is a table', doorType.field('locks').kind == TABLE && doorType.field('locks').keyKind == INT && doorType.field('locks').valueKind == BOOL && doorType.field('notes').keyKind == STRING && doorType.field('notes').valueKind == STRING);
         final tabled:Door = Schema.create('schema.Door');
         Schema.fill(tabled, 'schema.Door', { locks: { '2': true, '5': false }, notes: { a: 'hello' } });
+        Schema.fill(tabled, 'schema.Door', { channels: { left: 'Red', right: 'blue' } });
+        check('table field of a generated class can hold values of an enum', doorType.field('channels').valueKind == ENUM && tabled.channels != null && tabled.channels.get('left') == schema.Channel.Red && tabled.channels.get('right') == schema.Channel.Blue);
         check('table field of a generated class is filled', tabled.locks != null && tabled.locks.get(2) == true && tabled.locks.get(5) == false && tabled.notes.get('a') == 'hello');
         check('tile field starts empty', door.sign == null);
         door.sign = new ceramic.SchemaTile('Tiles', 16, 32, 16, 16);
@@ -401,6 +403,23 @@ class Project extends Entity {
         check('table: an IntBoolMap is written back', Reflect.field(back, '3') == true && Reflect.field(back, '7') == false);
         final counted:Dynamic = new ceramic.ConvertIntIntMap().fieldToBasic(chart, 'counts', chart.counts);
         check('table: an IntIntMap is written back', Reflect.field(counted, '1') == 10 && Reflect.field(counted, '2') == 20);
+        // Values of an enum: written by name, held as what the enum is in the app
+        check('table: values of an enum are a table', type.field('moods').kind == TABLE && type.field('moods').valueKind == ENUM && type.field('moods').valueField.target == 'game.Mood' && type.field('shapes').valueField.target == 'game.Shape');
+        final byEnum:game.Lamp.Chart = Schema.create('game.Chart');
+        Schema.fill(byEnum, 'game.Chart', {
+            moods: { boss: 'Angry', guard: 'calm' },
+            levels: { '1': 'HIGH', '2': 'low' },
+            shapes: { a: 'SQUARE', b: 'round' },
+            aligns: { title: 'center' }
+        });
+        check('table: values of an enum over a text', byEnum.moods != null && byEnum.moods.get('boss') == game.Lamp.Mood.Angry && byEnum.moods.get('guard') == game.Lamp.Mood.Calm);
+        check('table: values of an enum over a number', byEnum.levels != null && byEnum.levels.get(1) == game.Lamp.Level.HIGH && byEnum.levels.get(2) == game.Lamp.Level.LOW);
+        check('table: values of an enum of Haxe', byEnum.shapes != null && byEnum.shapes.get('a') == game.Lamp.Shape.SQUARE && byEnum.shapes.get('b') == game.Lamp.Shape.ROUND);
+        check('table: values of an enum of Ceramic', byEnum.aligns != null && byEnum.aligns.get('title') == ceramic.TextAlign.CENTER);
+        // Read by the code the way any map is
+        var squares = 0;
+        if (byEnum.shapes != null) for (key => shape in byEnum.shapes) if (shape == game.Lamp.Shape.SQUARE) squares++;
+        check('table: a map of an enum of Haxe is walked like any other', squares == 1);
         // Nothing given: nothing set
         final empty:game.Lamp.Chart = Schema.create('game.Chart');
         Schema.fill(empty, 'game.Chart', { prices: null });
@@ -456,7 +475,7 @@ class Project extends Entity {
         check('class in a schema file: type of an enum', haxeTypeOf('schema.Lantern', 'mood') == 'game.Mood');
 
         // The types of a schema file tell their fields the same way
-        check('registry: fields of a generated type', [for (field in Schema.type('schema.Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,locks,notes,target,anything');
+        check('registry: fields of a generated type', [for (field in Schema.type('schema.Door').fields) field.name].join(',') == 'generators,screen,key,spot,sign,locks,notes,channels,target,anything');
         check('registry: type of a point field', haxeTypeOf('schema.Door', 'spot') == 'ceramic.Point');
         check('registry: type of a tile field', haxeTypeOf('schema.Door', 'sign') == 'ceramic.SchemaTile');
         check('registry: type of a field of a generated type', haxeTypeOf('schema.Generator', 'delay') == 'Float');

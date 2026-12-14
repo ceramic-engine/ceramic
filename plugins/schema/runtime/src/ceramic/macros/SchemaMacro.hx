@@ -591,7 +591,7 @@ class SchemaMacro {
      * what its kind points to. A type the schema has no name for is
      * `OTHER` (0).
      */
-    public static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>, ?table:{key:Int, value:Int, type:Null<String>}} {
+    public static function kindOf(type:Type):{kind:Int, isArray:Bool, optional:Bool, target:Null<String>, ?table:{key:Int, value:Int, type:Null<String>, ?valueTarget:String}} {
 
         return switch type {
             case TAbstract(ref, params):
@@ -599,7 +599,7 @@ class SchemaMacro {
                 var path = pathOf(abstractType.pack, abstractType.name);
                 // A table: a `Map` of Haxe, or a type that says it is one (`@table('Int', 'Bool')`)
                 var table = (path == 'haxe.ds.Map' || path == 'ceramic.ReadOnlyMap') && params.length == 2
-                    ? tableOf(simpleKindOf(params[0]), simpleKindOf(params[1]), null)
+                    ? tableOf(simpleKindOf(params[0]), simpleKindOf(params[1], true), null, enumTargetOf(params[1]))
                     : markedTable(abstractType.meta, path, [for (param in abstractType.params) param.name], params);
                 if (table != null) return { kind: 12, isArray: false, optional: true, target: null, table: table };
                 switch path {
@@ -621,7 +621,7 @@ class SchemaMacro {
                 var classType = ref.get();
                 var path = pathOf(classType.pack, classType.name);
                 var table = (path == 'haxe.ds.StringMap' || path == 'haxe.ds.IntMap') && params.length == 1
-                    ? tableOf(path == 'haxe.ds.IntMap' ? 1 : 4, simpleKindOf(params[0]), null)
+                    ? tableOf(path == 'haxe.ds.IntMap' ? 1 : 4, simpleKindOf(params[0], true), null, enumTargetOf(params[0]))
                     : markedTable(classType.meta, path, [for (param in classType.params) param.name], params);
                 if (table != null) return { kind: 12, isArray: false, optional: true, target: null, table: table };
                 switch path {
@@ -663,17 +663,26 @@ class SchemaMacro {
     }
 
     /** The kind of a type when it is a plain value a table can hold as a key or a value (a number, a text, a boolean, a color), or 0. */
-    static function simpleKindOf(type:Type):Int {
+    static function simpleKindOf(type:Type, enums:Bool = false):Int {
 
         var found = kindOf(type);
-        return !found.isArray && found.kind >= 1 && found.kind <= 5 ? found.kind : 0;
+        // (a value of a table of Haxe can also be of an enum of the schema)
+        return !found.isArray && ((found.kind >= 1 && found.kind <= 5) || (enums && found.kind == 6)) ? found.kind : 0;
+
+    }
+
+    /** The path of the enum a type is, when it is an enum of the schema, or null. */
+    static function enumTargetOf(type:Type):Null<String> {
+
+        var found = kindOf(type);
+        return !found.isArray && found.kind == 6 ? found.target : null;
 
     }
 
     /** What a table is made of, or null when its keys or its values are not what a table holds. */
-    static function tableOf(key:Int, value:Int, type:Null<String>):{key:Int, value:Int, type:Null<String>} {
+    static function tableOf(key:Int, value:Int, type:Null<String>, ?valueTarget:String):{key:Int, value:Int, type:Null<String>, ?valueTarget:String} {
 
-        return (key == 1 || key == 4) && value != 0 ? { key: key, value: value, type: type } : null;
+        return (key == 1 || key == 4) && value != 0 ? { key: key, value: value, type: type, valueTarget: valueTarget } : null;
 
     }
 
@@ -683,7 +692,7 @@ class SchemaMacro {
      * (`@table('Int', 'V')` on `IntMap<V>`): the converter of the table is
      * then registered with the kind of values (`ceramic.IntMap<String>`).
      */
-    static function markedTable(meta:MetaAccess, path:String, paramNames:Array<String>, params:Array<Type>):{key:Int, value:Int, type:Null<String>} {
+    static function markedTable(meta:MetaAccess, path:String, paramNames:Array<String>, params:Array<Type>):{key:Int, value:Int, type:Null<String>, ?valueTarget:String} {
 
         var found = marks(meta, 'table');
         if (found.length == 0) return null;
@@ -862,6 +871,7 @@ class SchemaMacro {
                         kept.push({ field: 'tableKey', expr: macro $v{typed.table.key} });
                         kept.push({ field: 'tableValue', expr: macro $v{typed.table.value} });
                         if (typed.table.type != null) kept.push({ field: 'tableType', expr: macro $v{typed.table.type} });
+                        if (typed.table.valueTarget != null) kept.push({ field: 'tableValueTarget', expr: macro $v{typed.table.valueTarget} });
                     }
                     var toc = options.exists('toc') ? options.get('toc') : objectOf(options.get('editor')).get('toc');
                     if (toc != null) kept.push({ field: 'toc', expr: toc });

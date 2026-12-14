@@ -510,6 +510,39 @@ class Schema {
         var plain:Dynamic = plainTable(field, raw);
         if (plain == null) return null;
         var keys = Reflect.fields(plain);
+        // Values of an enum: the map of what the enum is in the app (a text, a number, or a value of an enum of Haxe)
+        if (field.valueKind == SchemaKind.ENUM && field.valueField != null) {
+            var enumName = field.valueField.target;
+            var numbers = enumActualByName.exists(enumName);
+            if (haxeEnums.exists(enumName)) {
+                if (field.keyKind == SchemaKind.INT) {
+                    var map = new haxe.ds.IntMap<Dynamic>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+                }
+                var map = new haxe.ds.StringMap<Dynamic>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+            }
+            if (field.keyKind == SchemaKind.INT) {
+                if (numbers) {
+                    var map = new haxe.ds.IntMap<Int>();
+                    for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                    return map;
+                }
+                var map = new haxe.ds.IntMap<String>();
+                for (key in keys) map.set(intKey(key), Reflect.field(plain, key));
+                return map;
+            }
+            if (numbers) {
+                var map = new haxe.ds.StringMap<Int>();
+                for (key in keys) map.set(key, Reflect.field(plain, key));
+                return map;
+            }
+            var map = new haxe.ds.StringMap<String>();
+            for (key in keys) map.set(key, Reflect.field(plain, key));
+            return map;
+        }
         // (each kind of values has its own map: a target with real generics tells them apart)
         if (field.keyKind == SchemaKind.INT) {
             switch field.valueKind {
