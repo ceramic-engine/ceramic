@@ -41,6 +41,15 @@ plugin:
                 +assets:
                     - '{plugin:cwd}/resources/emoji-font/assets'
 
+            # Opt-in: the medium, semibold and bold weights of Inter and the
+            # bold weight of JetBrains Mono shipped with the app, next to the
+            # regular ones (define glaze_font_weights; see
+            # resources/font-weights/README.md). Without the define, nothing
+            # of them is shipped and such texts are drawn regular.
+            if glaze_font_weights:
+                +assets:
+                    - '{plugin:cwd}/resources/font-weights/assets'
+
             # Opt-in: vscode-oniguruma's onig.wasm as the code highlighter's
             # regex engine on the web (define glaze_onig_wasm). The hook copies
             # onig.wasm and its JavaScript binding from resources/onig-wasm/ into

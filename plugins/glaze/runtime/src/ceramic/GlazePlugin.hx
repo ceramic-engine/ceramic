@@ -21,6 +21,21 @@ class GlazePlugin {
         'glaze/fonts/JetBrainsMono-Regular.ttf.bin'
     ];
 
+    #if glaze_font_weights
+    /**
+     * The other weights of the default fonts, loaded and added with them
+     * (define `glaze_font_weights`, see resources/font-weights/README.md).
+     * Without the define, a text asked in medium, semibold or bold is drawn
+     * with the regular weight.
+     */
+    public static final WEIGHT_FONTS:Array<String> = [
+        'glaze/fonts/Inter-Medium.ttf.bin',
+        'glaze/fonts/Inter-SemiBold.ttf.bin',
+        'glaze/fonts/Inter-Bold.ttf.bin',
+        'glaze/fonts/JetBrainsMono-Bold.ttf.bin'
+    ];
+    #end
+
     @:keep static function pluginInit() {
 
         App.oncePreInit(function() {
@@ -82,7 +97,12 @@ class GlazePlugin {
                 // Bundled fonts (Inter and JetBrains Mono, SIL Open Font
                 // License 1.1, see assets/glaze/fonts), added to the default
                 // GPUI text system once loaded
-                for (path in DEFAULT_FONTS) {
+                #if glaze_font_weights
+                final defaultFonts = DEFAULT_FONTS.concat(WEIGHT_FONTS);
+                #else
+                final defaultFonts = DEFAULT_FONTS;
+                #end
+                for (path in defaultFonts) {
                     final asset = new BinaryAsset('glaze-font:' + path);
                     asset.path = path;
                     #if glaze_bundled_emoji
