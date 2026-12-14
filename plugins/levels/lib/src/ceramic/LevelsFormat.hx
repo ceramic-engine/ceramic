@@ -2297,9 +2297,12 @@ private class SchemaShape extends Conversion {
                 for (key in ['min', 'max']) if (def.get(key) != null) node.set(key, def.get(key));
             }
             final editor = new LevelsJsonObject();
-            if (def.get('editorDisplayMode') == 'Hidden') editor.set('show', false);
             if (def.get('useForSmartColor') == true) editor.set('tint', true);
             if (def.get('exportToToc') == true) editor.set('toc', true);
+            // A field LDtk writes the value of next to its entity is a pinned one: its value is told without opening the entity
+            // (no mode said: the one LDtk has by default, the value. A reference is shown by its link, which is always drawn)
+            final shownAs:String = def.get('editorDisplayMode');
+            if (shownAs != 'Hidden' && (shownAs == null || !StringTools.startsWith(shownAs, 'RefLink')) && type != 'Ref') editor.set('pinned', true);
             if (editor.keys.length > 0) node.set('editor', editor);
             if (def.get('doc') != null) node.set('doc', def.get('doc'));
             fields.set(def.get('name'), node);
@@ -2511,8 +2514,8 @@ private class SchemaShape extends Conversion {
             }
             if (outer.get('optional') == true) def.set('canBeNull', true);
             final editor:LevelsJsonObject = object(outer.get('editor'));
-            if (editor != null && editor.get('show') == false) def.set('editorDisplayMode', 'Hidden');
-            else if (type == 'Ref') def.set('editorDisplayMode', 'RefLinkBetweenCenters');
+            if (type == 'Ref') def.set('editorDisplayMode', 'RefLinkBetweenCenters');
+            else if (editor == null || editor.get('pinned') != true) def.set('editorDisplayMode', 'Hidden');
             if (editor != null && editor.get('tint') == true) def.set('useForSmartColor', true);
             if (editor != null && editor.get('toc') == true) def.set('exportToToc', true);
             for (key in ['min', 'max']) if (node.get(key) != null) def.set(key, node.get(key));
