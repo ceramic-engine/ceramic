@@ -13,6 +13,11 @@ class Schema {
 
     static var enumValuesByName:Map<String,Array<String>> = new Map();
 
+    // What each value of an enum stands for in the app, when it is not its name
+    static var enumActualByName:Map<String,Array<Dynamic>> = new Map();
+
+    static var haxeEnums:Map<String,Bool> = new Map();
+
     static var noArguments:Array<String> = [];
 
     /**
@@ -110,13 +115,47 @@ class Schema {
     }
 
     /**
-     * Register an enum of the schema.
-     * @param name Name of the enum in data files: the path of the Haxe `enum abstract` that holds its values
-     * @param values Its values, in declaration order
+     * Registers an enum of the schema: its name (the path of its type)
+     * and the names of its values.
+     *
+     * `actual` gives what each name stands for in the app when it is not
+     * the name itself: the numbers of an enum abstract over `Int`. An
+     * `enum` of Haxe is told with `haxeEnum`: its values are made from
+     * their names. A file always writes a value by its name.
      */
-    public static function registerEnum(name:String, values:Array<String>):Void {
+    public static function registerEnum(name:String, values:Array<String>, ?actual:Array<Dynamic>, haxeEnum:Bool = false):Void {
 
         enumValuesByName.set(name, values);
+        if (actual != null) enumActualByName.set(name, actual);
+        else enumActualByName.remove(name);
+        if (haxeEnum) haxeEnums.set(name, true);
+        else haxeEnums.remove(name);
+
+    }
+
+    /**
+     * What a value of an enum is in the app, from the name a file writes
+     * (in any case): the name itself for an enum abstract over a text,
+     * its number for one over `Int`, its value for an `enum` of Haxe.
+     * A value that is no text is given back as it is. Null when the enum
+     * has no value of that name.
+     */
+    public static function enumActual(name:String, raw:Dynamic):Dynamic {
+
+        if (raw == null) return null;
+        if (!Std.isOfType(raw, String)) return raw;
+        var found:String = enumValue(name, StringTools.trim(raw));
+        if (found == null) return null;
+        var actual = enumActualByName.get(name);
+        if (actual != null) {
+            var index = enumValuesByName.get(name).indexOf(found);
+            return index != -1 && index < actual.length ? actual[index] : null;
+        }
+        if (haxeEnums.exists(name)) {
+            var resolved = Type.resolveEnum(name);
+            return resolved != null ? Type.createEnum(resolved, found) : null;
+        }
+        return found;
 
     }
 
@@ -274,6 +313,13 @@ class Schema {
                         }
                     }
                     Reflect.setProperty(object, fieldName, raw);
+                case ENUM:
+                    var value:Dynamic = convert(field, raw);
+                    // (a name the enum does not have: the field keeps the value it has, the one of its class for a new object)
+                    if (value == null && raw != null && !field.isArray) {
+                        ceramic.Shortcuts.log.warning('Schema: ${field.target} has no value named $raw (field $fieldName of $name)');
+                    }
+                    else Reflect.setProperty(object, fieldName, value);
                 default:
                     Reflect.setProperty(object, fieldName, convert(field, raw));
             }
@@ -538,7 +584,7 @@ class Schema {
                 var parsed:Null<Int> = Std.parseInt(text);
                 return parsed != null ? parsed : 0;
             case ENUM:
-                return enumValue(field.target, StringTools.trim('' + raw));
+                return enumActual(field.target, raw);
             case POINT:
                 if (Std.isOfType(raw, Point)) return raw;
                 return new Point(numberOf(raw, 'x'), numberOf(raw, 'y'));

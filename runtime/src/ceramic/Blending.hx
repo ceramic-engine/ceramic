@@ -14,6 +14,7 @@ import ceramic.macros.EnumAbstractMacro;
  * 
  * @see Visual.blending
  */
+@schema
 enum abstract Blending(Int) from Int to Int {
 
     /**

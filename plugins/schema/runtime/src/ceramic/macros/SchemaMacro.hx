@@ -100,14 +100,27 @@ class SchemaMacro {
                             Context.error('Schema: $path is marked @schema but is not an enum abstract', abstractType.pos);
                         }
                         var values:Array<Expr> = [];
+                        // (what each name stands for, when the enum is not over a text: its numbers)
+                        var actual:Array<Expr> = [];
+                        var texts = true;
                         if (abstractType.impl != null) {
                             for (field in abstractType.impl.get().statics.get()) {
                                 if (field.meta.has(':enum') && field.meta.has(':impl')) {
                                     values.push(macro $v{field.name});
+                                    var value = constantValue(field.expr());
+                                    if (value == null) actual = null;
+                                    else if (actual != null) {
+                                        actual.push(macro ($value : Dynamic));
+                                        switch value.expr {
+                                            case EConst(CString(_, _)):
+                                            default: texts = false;
+                                        }
+                                    }
                                 }
                             }
                         }
-                        exprs.push(macro ceramic.Schema.registerEnum($v{name}, $a{values}));
+                        if (actual != null && !texts) exprs.push(macro ceramic.Schema.registerEnum($v{name}, $a{values}, $a{actual}));
+                        else exprs.push(macro ceramic.Schema.registerEnum($v{name}, $a{values}));
 
                     default:
                 }
@@ -137,6 +150,7 @@ class SchemaMacro {
             var started = haxe.Timer.stamp();
             var paths:Array<Expr> = [];
             var plugin:ClassType = null;
+            var enums:Array<Expr> = [];
             // One pass: a class is looked at once, and describes the fields it declares itself (the app puts
             // them together with those of the classes it extends when it starts)
             for (type in types) {
@@ -181,12 +195,54 @@ class SchemaMacro {
                         if (classType.meta.has('schema')) compileOnly(classType.meta, 'schema');
                         if (classType.meta.has('asset')) compileOnly(classType.meta, 'asset');
                         if (classType.meta.has('table')) compileOnly(classType.meta, 'table');
+                    case TAbstract(ref, _):
+                        // An enum abstract marked `@schema`: its names, and what they stand for when it is not a text
+                        var abstractType = ref.get();
+                        if (marks(abstractType.meta, 'schema').length == 0 || !abstractType.meta.has(':enum') || abstractType.impl == null) continue;
+                        var names:Array<Expr> = [];
+                        var values:Array<Expr> = [];
+                        var texts = true;
+                        var known = true;
+                        for (field in abstractType.impl.get().statics.get()) {
+                            if (!field.meta.has(':enum') || !field.meta.has(':impl')) continue;
+                            var value = constantValue(field.expr());
+                            if (value == null) {
+                                known = false;
+                                break;
+                            }
+                            names.push(macro $v{field.name});
+                            values.push(value);
+                            switch value.expr {
+                                case EConst(CString(_, _)):
+                                default: texts = false;
+                            }
+                        }
+                        if (known && names.length > 0) {
+                            var path = pathOf(abstractType.pack, abstractType.name);
+                            enums.push(texts ? macro [$v{path}, 0, $a{names}] : macro [$v{path}, 1, $a{names}, $a{values}]);
+                        }
+                        if (abstractType.meta.has('schema')) compileOnly(abstractType.meta, 'schema');
+                    case TEnum(ref, _):
+                        // An `enum` marked `@schema`: its values that take no argument, by name
+                        var enumType = ref.get();
+                        if (marks(enumType.meta, 'schema').length == 0) continue;
+                        var names:Array<Expr> = [];
+                        for (name in enumType.names) {
+                            switch enumType.constructs.get(name).type {
+                                case TEnum(_, _): names.push(macro $v{name});
+                                default:
+                            }
+                        }
+                        if (names.length > 0) enums.push(macro [$v{pathOf(enumType.pack, enumType.name)}, 2, $a{names}]);
+                        if (enumType.meta.has('schema')) compileOnly(enumType.meta, 'schema');
                     default:
                 }
             }
             if (plugin != null) {
                 plugin.meta.remove('schemaClasses');
                 plugin.meta.add('schemaClasses', [macro $a{paths}], plugin.pos);
+                plugin.meta.remove('schemaEnums');
+                plugin.meta.add('schemaEnums', [macro $a{enums}], plugin.pos);
             }
             // (-D ceramic_schema_time: what this pass took, to keep an eye on it)
             if (Context.defined('ceramic_schema_time')) {
@@ -209,6 +265,19 @@ class SchemaMacro {
 
         var found = meta.extract(name);
         return found.length > 0 ? found : meta.extract(':' + name);
+
+    }
+
+    /** The constant a typed expression is (a number or a text), as an expression, or null. */
+    static function constantValue(typed:Null<haxe.macro.Type.TypedExpr>):Expr {
+
+        if (typed == null) return null;
+        return switch typed.expr {
+            case TConst(TInt(value)): macro $v{value};
+            case TConst(TString(value)): macro $v{value};
+            case TCast(inner, _) | TParenthesis(inner) | TMeta(_, inner): constantValue(inner);
+            default: null;
+        }
 
     }
 
@@ -578,6 +647,12 @@ class SchemaMacro {
                         else if (!classType.isExtern && classType.kind.match(KNormal)) { kind: 7, isArray: false, optional: true, target: path };
                         else { kind: 0, isArray: false, optional: false, target: null };
                 }
+            case TEnum(ref, _):
+                var enumType = ref.get();
+                // An `enum` marked `@schema` is an enum of the schema, like an enum abstract
+                marks(enumType.meta, 'schema').length > 0
+                    ? { kind: 6, isArray: false, optional: false, target: pathOf(enumType.pack, enumType.name) }
+                    : { kind: 0, isArray: false, optional: false, target: null };
             case TType(ref, params):
                 kindOf(Context.follow(type, true));
             case TLazy(f):

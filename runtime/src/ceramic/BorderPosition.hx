@@ -9,6 +9,7 @@ package ceramic;
  * @see Arc.borderPosition
  * @see Border.borderPosition
  */
+@schema
 enum BorderPosition {
 
     /**

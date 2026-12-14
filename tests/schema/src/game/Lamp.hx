@@ -46,6 +46,49 @@ enum abstract Mood(String) to String {
 
 }
 
+/** An enum abstract over a number: a file writes its values by name, the app holds the number. */
+@schema
+enum abstract Level(Int) from Int to Int {
+
+    var LOW = 1;
+
+    var MEDIUM = 5;
+
+    var HIGH = 10;
+
+}
+
+/** An enum of Haxe. */
+@schema
+enum Shape {
+
+    ROUND;
+
+    SQUARE;
+
+    /** A value with an argument is not one a file can write. */
+    CUSTOM(sides:Int);
+
+}
+
+/** A type with fields of the three kinds of enum. */
+@schema
+class Dial {
+
+    @field public var mood:Mood = Calm;
+
+    @field public var level:Level = LOW;
+
+    @field public var shape:Shape = ROUND;
+
+    @field public var blending:ceramic.Blending = ceramic.Blending.AUTO;
+
+    @field public var align:ceramic.TextAlign = ceramic.TextAlign.LEFT;
+
+    public function new() {}
+
+}
+
 /**
  * A type whose fields are tables: maps of Haxe, which the schema makes
  * itself, and the maps of Ceramic, which their converter makes. It is no

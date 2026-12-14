@@ -244,6 +244,8 @@ class Project extends Entity {
             final markerEntity = entityOf(first, MARKER);
             check('spawn: a field of Ceramic the class exposes', marker.alpha == 0.5 && markerEntity.def.fieldDef('alpha') != null);
             check('spawn: a field of Ceramic this entity gives', marker.rotation == 90);
+            // An enum of Ceramic: the level writes its value by name
+            check('spawn: an enum of Ceramic this entity gives, by name', marker.blending == ceramic.Blending.ADD);
             final names = [for (field in markerEntity.fieldInstances) field.def.name];
             check('spawn: an entity has the fields of Ceramic it gives, not the others', names.indexOf('alpha') != -1 && names.indexOf('rotation') != -1 && names.indexOf('scaleX') == -1 && names.indexOf('x') == -1 && names.indexOf('skewX') == -1);
             // A table: the entity holds what its file writes, its object gets a map

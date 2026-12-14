@@ -53,6 +53,7 @@ class Project extends Entity {
             collection();
             filling();
         namedConverter();
+        enums();
         tables();
             generatorOutput();
             generatorErrors();
@@ -333,6 +334,32 @@ class Project extends Entity {
         check('convert: without the converter it names, the field is filled the way its type is', lamp.lost == 'given');
         check('convert: the other fields are filled as usual', lamp.power == 7);
         lamp.destroy();
+
+    }
+
+/// Enums
+
+    function enums():Void {
+
+        final type = Schema.type('game.Dial');
+        check('enum: the three kinds are enums of the schema', type != null && type.field('mood').kind == ENUM && type.field('level').kind == ENUM && type.field('shape').kind == ENUM
+            && type.field('level').target == 'game.Level' && type.field('shape').target == 'game.Shape');
+        check('enum: an enum abstract over a number has its names', Schema.enumValues('game.Level') != null && Schema.enumValues('game.Level').join(',') == 'LOW,MEDIUM,HIGH');
+        check('enum: an enum of Haxe has its values without argument', Schema.enumValues('game.Shape') != null && Schema.enumValues('game.Shape').join(',') == 'ROUND,SQUARE');
+        check('enum: a name gives the number', Schema.enumActual('game.Level', 'HIGH') == 10 && Schema.enumActual('game.Level', 'medium') == 5 && Schema.enumActual('game.Level', 'nope') == null);
+        check('enum: a name gives the value of the enum', Schema.enumActual('game.Shape', 'square') == game.Lamp.Shape.SQUARE);
+        check('enum: an enum over a text is its name', Schema.enumActual('game.Mood', 'angry') == 'Angry');
+
+        final dial:game.Lamp.Dial = Schema.create('game.Dial');
+        Schema.fill(dial, 'game.Dial', { mood: 'Angry', level: 'high', shape: 'SQUARE', blending: 'add', align: 'center' });
+        check('enum: a field is filled with the value its name stands for', dial.mood == game.Lamp.Mood.Angry && dial.level == game.Lamp.Level.HIGH && dial.shape == game.Lamp.Shape.SQUARE);
+        // The enums of Ceramic are enums of the schema too
+        check('enum: the blending of Ceramic, by name', Schema.enumValues('ceramic.Blending') != null && dial.blending == ceramic.Blending.ADD && type.field('blending').kind == ENUM);
+        check('enum: the alignment of a text, by name', Schema.enumValues('ceramic.TextAlign') != null && dial.align == ceramic.TextAlign.CENTER && type.field('align').kind == ENUM);
+        // A name the enum does not have leaves nothing
+        final other:game.Lamp.Dial = Schema.create('game.Dial');
+        Schema.fill(other, 'game.Dial', { level: 'medium' });
+        check('enum: the other fields keep the value of the class', other.level == game.Lamp.Level.MEDIUM && other.shape == game.Lamp.Shape.ROUND && other.blending == ceramic.Blending.AUTO);
 
     }
 

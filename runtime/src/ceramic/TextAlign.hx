@@ -32,6 +32,7 @@ package ceramic;
  * @see Text.align The property that uses this enum
  * @see Text The main text rendering class
  */
+@schema
 enum TextAlign {
 
     /**
