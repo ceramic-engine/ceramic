@@ -103,6 +103,24 @@ Lifecycle of a persistent component: its constructor runs once; `init(window, cx
 
 Element listeners take short callbacks: `.onClick(() -> ...)` or `.onClick(event -> ...)`.
 
+**Which props render a persistent component again.** A data prop does: giving it a value that is not equal to the current one renders the component. A prop whose type is a function does not: the parent writes a new closure at each of its renders, so the component just keeps the latest one and calls it when needed. Nothing has to be written for that, `@prop var onPick:(id:Int) -> Void` is enough.
+
+`@prop(unobserved)` gives the same treatment to a data prop. It is for the rare prop whose value the parent builds again at each render (an array, a style, an options object): a plain `@prop` would see a different object each time and render the component at every render of its parent. The component then says itself when the content really changed, by overriding `propsApplied()`:
+
+```haxe
+@prop(unobserved) var columns:Array<String> = [];
+
+var shown:Array<String> = [];
+
+override function propsApplied():Bool {
+    if (sameTexts(columns, shown)) return false;
+    shown = columns.copy();
+    return true;
+}
+```
+
+Without `propsApplied()`, a new value of an unobserved prop is only shown at the component's next render, whatever causes it. A model, a texture or any object that stays the same from one render to the next needs no `unobserved`: it is equal to itself. In a props only component the word changes nothing, since there is no cache.
+
 **Data that tracker does not see.** Glaze keeps the rendering of a component and draws it again only when a prop or an observable it read changes. When a rendering also depends on something else (a plain field, a buffer filled by other code, a native resource), call `notify()` once that data changed:
 
 ```haxe
