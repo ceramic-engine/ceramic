@@ -321,10 +321,25 @@ class StyledMacro {
         final selfArg:FunctionArg = {name: 'self', type: selfType};
         final params:Array<TypeParamDecl> = [{name: 'T', constraints: [macro :glaze.Styled]}];
 
-        function addMethod(name:String, args:Array<FunctionArg>, body:String, ?doc:String):Void {
+        // The documentation of GPUI's methods (`StyledReflection.json`, the table of the inspector), by method
+        // name: it has the Tailwind link and the value of each method of a scale (`p4`: 16px, 1rem)
+        final gpuiDocs = new Map<String, String>();
+        final tableFile = haxe.io.Path.join([haxe.io.Path.directory(sys.FileSystem.fullPath(Context.getPosInfos(pos).file)), 'StyledReflection.json']);
+        if (sys.FileSystem.exists(tableFile)) {
+            Context.registerModuleDependency(Context.getLocalModule(), tableFile);
+            final table:{methods:Array<Array<Dynamic>>, docs:Array<String>} = haxe.Json.parse(sys.io.File.getContent(tableFile));
+            for (method in table.methods) {
+                final docIndex:Int = method[1];
+                gpuiDocs.set(camelCase(method[0]), table.docs[docIndex]);
+            }
+        }
+
+        function addMethod(name:String, args:Array<FunctionArg>, body:String, ?doc:String, ownDoc:Bool = false):Void {
             if (existing.exists(name))
                 return;
             existing.set(name, true);
+            if (!ownDoc && gpuiDocs.exists(name))
+                doc = gpuiDocs.get(name);
             final expr = Context.parseInlineString('{ final style:glaze.StyleRefinement = self.style(); ' + body + ' return self; }', pos);
             fields.push({
                 name: name,
@@ -341,6 +356,35 @@ class StyledMacro {
 
         // Generated setters (gpui_macros)
 
+        // What a scale method sets, in words: the first paragraph of the GPUI documentation of a method
+        // of the same prefix (`Sets the padding of the element. [Docs](...)`)
+        function prefixDoc(prefix:BoxPrefix, suffixes:Array<Suffix>):Null<String> {
+            for (suffix in suffixes) {
+                final doc = gpuiDocs.get(camelCase(prefix.prefix + '_' + suffix.suffix));
+                if (doc != null)
+                    return doc.split('\n\n')[0];
+            }
+            return null;
+        }
+
+        // A scale value as it reads in CSS: `rems:0.25` -> `0.25rem`, `relative:0.5` -> `50%`
+        function readableValue(value:String, negate:Bool):String {
+            if (value == 'auto')
+                return 'auto';
+            final colon = value.indexOf(':');
+            final unit = value.substr(0, colon);
+            final number = value.substr(colon + 1);
+            final sign = negate ? '-' : '';
+            return switch unit {
+                case 'px': sign + Std.string(Std.parseFloat(number)) + 'px';
+                case 'rems': sign + Std.string(Std.parseFloat(number) * 16) + 'px (' + sign + Std.string(Std.parseFloat(number)) + 'rem)';
+                case _ if (number.startsWith('(')):
+                    final parts = number.substring(1, number.length - 1).split('/');
+                    sign + Std.string(Std.int(Std.parseFloat(parts[0]))) + '/' + Std.string(Std.int(Std.parseFloat(parts[1])));
+                case _: sign + Std.string(Math.round(Std.parseFloat(number) * 1000) / 10) + '%';
+            }
+        }
+
         function boxMethods(prefixes:Array<BoxPrefix>, suffixes:Array<Suffix>, scale:String, customType:String):Void {
             for (prefix in prefixes) {
                 final kind = customType == 'auto' ? (prefix.autoAllowed ? LENGTH : DEFINITE) : customType;
@@ -354,22 +398,32 @@ class StyledMacro {
                     case 'DEFINITE': 'glaze.DefiniteLength';
                     case _: 'glaze.Length';
                 }
+                final what = prefixDoc(prefix, suffixes);
                 // Custom value setter
                 var body = 'final value:$fieldType = length; ';
                 for (field in prefix.fields) body += 'style.$field = value; ';
-                addMethod(camelCase(prefix.prefix), [arg('length', intoType)], body, 'Sets ${prefix.fields.join(", ")} to the given length.');
+                final accepted = switch kind {
+                    case 'ABSOLUTE': 'a number of pixels, `Pixels` or `Rems`';
+                    case 'DEFINITE': 'a number of pixels, `Pixels`, `Rems` or a fraction of the parent (`DefiniteLength.Fraction`)';
+                    case _: 'a number of pixels, `Pixels`, `Rems`, a fraction of the parent (`DefiniteLength.Fraction`) or `Length.Auto`';
+                }
+                addMethod(camelCase(prefix.prefix), [arg('length', intoType)], body,
+                    (what != null ? what : 'Sets ${prefix.fields.join(", ")}.') + '\n\nTakes any length: $accepted.');
 
                 for (suffix in suffixes) {
                     final isAuto = suffix.value == 'auto';
                     if (!isAuto || prefix.autoAllowed) {
                         var body = '';
                         for (field in prefix.fields) body += 'style.$field = glaze.StyledValues.${constantName(kind, scale, suffix.suffix, false)}; ';
-                        addMethod(camelCase(prefix.prefix + '_' + suffix.suffix), [], body, 'Sets ${prefix.fields.join(", ")} to `${suffix.value}`.');
+                        addMethod(camelCase(prefix.prefix + '_' + suffix.suffix), [], body,
+                            (what != null ? what : 'Sets ${prefix.fields.join(", ")}.') + '\n\n' + readableValue(suffix.value, false));
                     }
                     if (!isAuto && scale == 'BOX') {
                         var body = '';
                         for (field in prefix.fields) body += 'style.$field = glaze.StyledValues.${constantName(kind, scale, suffix.suffix, true)}; ';
-                        addMethod(camelCase(prefix.prefix + '_neg_' + suffix.suffix), [], body, 'Sets ${prefix.fields.join(", ")} to `-${suffix.value}`.');
+                        // (GPUI documents the negative values without their sign)
+                        addMethod(camelCase(prefix.prefix + '_neg_' + suffix.suffix), [], body,
+                            (what != null ? what : 'Sets ${prefix.fields.join(", ")}.') + '\n\n' + readableValue(suffix.value, true), true);
                     }
                 }
             }
@@ -420,7 +474,7 @@ class StyledMacro {
             addMethod(camelCase('shadow_' + preset), [], 'style.boxShadow = glaze.StyledValues.shadowPreset("$preset");', 'Sets the box shadow of the element (`shadow-$preset`).');
         }
 
-        // styled.rs
+        // styled.rs (name, documentation when GPUI has none, body)
         final hand:Array<Array<String>> = [
             ['block', '', 'style.display = glaze.Display.Block;'],
             ['flex', '', 'style.display = glaze.Display.Flex;'],
@@ -432,12 +486,12 @@ class StyledMacro {
             ['textEllipsisStart', '', 'style.textStyle().textOverflow = glaze.TextOverflow.TruncateStart(glaze.StyledValues.ELLIPSIS);'],
             ['textEllipsisMiddle', '', 'style.textStyle().textOverflow = glaze.TextOverflow.TruncateMiddle(glaze.StyledValues.ELLIPSIS);'],
             // Port additions without GPUI equivalent: Tailwind's letter spacings (`TextStyle.letterSpacing`)
-            ['trackingTighter', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_TIGHTER;'],
-            ['trackingTight', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_TIGHT;'],
-            ['trackingNormal', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_NORMAL;'],
-            ['trackingWide', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDE;'],
-            ['trackingWider', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDER;'],
-            ['trackingWidest', '', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDEST;'],
+            ['trackingTighter', 'Sets the letter spacing of the text to `tracking-tighter` (-0.05em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_TIGHTER;'],
+            ['trackingTight', 'Sets the letter spacing of the text to `tracking-tight` (-0.025em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_TIGHT;'],
+            ['trackingNormal', 'Sets the letter spacing of the text to `tracking-normal` (0em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_NORMAL;'],
+            ['trackingWide', 'Sets the letter spacing of the text to `tracking-wide` (0.025em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDE;'],
+            ['trackingWider', 'Sets the letter spacing of the text to `tracking-wider` (0.05em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDER;'],
+            ['trackingWidest', 'Sets the letter spacing of the text to `tracking-widest` (0.1em). [Docs](https://tailwindcss.com/docs/letter-spacing)', 'style.textStyle().letterSpacing = glaze.StyledValues.TRACKING_WIDEST;'],
             ['textLeft', '', 'style.textStyle().textAlign = glaze.TextAlign.Left;'],
             ['textCenter', '', 'style.textStyle().textAlign = glaze.TextAlign.Center;'],
             ['textRight', '', 'style.textStyle().textAlign = glaze.TextAlign.Right;'],
@@ -510,53 +564,53 @@ class StyledMacro {
             ['rowStartAuto', '', 'style.gridLocationMut().rowStart = glaze.GridPlacement.Auto;'],
             ['rowEndAuto', '', 'style.gridLocationMut().rowEnd = glaze.GridPlacement.Auto;'],
             ['rowSpanFull', '', 'final location = style.gridLocationMut(); location.rowStart = glaze.GridPlacement.Line(1); location.rowEnd = glaze.GridPlacement.Line(-1);'],
-            ['debug', '', 'style.debug = true;'],
-            ['debugBelow', '', 'style.debugBelow = true;']
+            ['debug', 'Draws a red debugging outline around this element.', 'style.debug = true;'],
+            ['debugBelow', 'Draws a red debugging outline around this element and all of its conforming children.', 'style.debugBelow = true;']
         ];
         for (entry in hand) {
-            addMethod(entry[0], [], entry[2]);
+            addMethod(entry[0], [], entry[2], entry[1] != '' ? entry[1] : null);
         }
 
-        final handWithArgs:Array<{name:String, args:Array<FunctionArg>, body:String}> = [
-            {name: 'scrollbarWidth', args: [arg('width', macro :glaze.IntoAbsoluteLength)], body: 'style.scrollbarWidth = width;'},
-            {name: 'textOverflow', args: [arg('overflow', macro :glaze.TextOverflow)], body: 'style.textStyle().textOverflow = overflow;'},
-            {name: 'textAlign', args: [arg('align', macro :glaze.TextAlign)], body: 'style.textStyle().textAlign = align;'},
-            {name: 'lineClamp', args: [arg('lines', macro :Int)], body: 'style.textStyle().lineClamp = lines; style.overflowX = glaze.Overflow.Hidden; style.overflowY = glaze.Overflow.Hidden;'},
-            {name: 'flexBasis', args: [arg('basis', macro :glaze.IntoLength)], body: 'style.flexBasis = basis;'},
-            {name: 'flexGrow', args: [arg('grow', macro :Float)], body: 'style.flexGrow = grow;'},
-            {name: 'flexShrink', args: [arg('shrink', macro :Float)], body: 'style.flexShrink = shrink;'},
-            {name: 'aspectRatio', args: [arg('ratio', macro :Float)], body: 'style.aspectRatio = ratio;'},
-            {name: 'bg', args: [arg('fill', macro :glaze.IntoBackground)], body: 'style.background = fill;'},
-            {name: 'textColor', args: [arg('color', macro :glaze.IntoHsla)], body: 'style.textStyle().color = color;'},
-            {name: 'fontWeight', args: [arg('weight', macro :glaze.FontWeight)], body: 'style.textStyle().fontWeight = weight;'},
-            {name: 'textBg', args: [arg('bg', macro :glaze.IntoHsla)], body: 'style.textStyle().backgroundColor = bg;'},
-            {name: 'textSize', args: [arg('size', macro :glaze.IntoAbsoluteLength)], body: 'style.textStyle().fontSize = size;'},
-            {name: 'textDecorationColor', args: [arg('color', macro :glaze.IntoHsla)], body: 'glaze.StyledValues.underlineOf(style).color = color;'},
-            {name: 'fontFamily', args: [arg('familyName', macro :String)], body: 'style.textStyle().fontFamily = familyName;'},
-            {name: 'lineHeight', args: [arg('lineHeight', macro :glaze.IntoDefiniteLength)], body: 'style.textStyle().lineHeight = lineHeight;'},
+        final handWithArgs:Array<{name:String, doc:String, args:Array<FunctionArg>, body:String}> = [
+            {name: 'scrollbarWidth', doc: 'Sets the width of the scrollbars of the element.', args: [arg('width', macro :glaze.IntoAbsoluteLength)], body: 'style.scrollbarWidth = width;'},
+            {name: 'textOverflow', doc: 'Sets how text that overflows the element is cut: truncated with an ellipsis at its end, start or middle. [Docs](https://tailwindcss.com/docs/text-overflow)', args: [arg('overflow', macro :glaze.TextOverflow)], body: 'style.textStyle().textOverflow = overflow;'},
+            {name: 'textAlign', doc: 'Sets the horizontal alignment of the text. [Docs](https://tailwindcss.com/docs/text-align)', args: [arg('align', macro :glaze.TextAlign)], body: 'style.textStyle().textAlign = align;'},
+            {name: 'lineClamp', doc: 'Limits the text to the given number of lines, hiding what overflows. [Docs](https://tailwindcss.com/docs/line-clamp)', args: [arg('lines', macro :Int)], body: 'style.textStyle().lineClamp = lines; style.overflowX = glaze.Overflow.Hidden; style.overflowY = glaze.Overflow.Hidden;'},
+            {name: 'flexBasis', doc: 'Sets the initial size of the element along the main axis of its flex container. [Docs](https://tailwindcss.com/docs/flex-basis)', args: [arg('basis', macro :glaze.IntoLength)], body: 'style.flexBasis = basis;'},
+            {name: 'flexGrow', doc: 'Sets how much the element grows to fill the free space of its flex container. [Docs](https://tailwindcss.com/docs/flex-grow)', args: [arg('grow', macro :Float)], body: 'style.flexGrow = grow;'},
+            {name: 'flexShrink', doc: 'Sets how much the element shrinks when its flex container lacks space. [Docs](https://tailwindcss.com/docs/flex-shrink)', args: [arg('shrink', macro :Float)], body: 'style.flexShrink = shrink;'},
+            {name: 'aspectRatio', doc: 'Sets the ratio of the width to the height of the element. [Docs](https://tailwindcss.com/docs/aspect-ratio)', args: [arg('ratio', macro :Float)], body: 'style.aspectRatio = ratio;'},
+            {name: 'bg', doc: 'Sets the background of the element: a color (`Hsla`, `Rgba`) or a `Background` (gradient, pattern). [Docs](https://tailwindcss.com/docs/background-color)', args: [arg('fill', macro :glaze.IntoBackground)], body: 'style.background = fill;'},
+            {name: 'textColor', doc: 'Sets the color of the text. [Docs](https://tailwindcss.com/docs/color)', args: [arg('color', macro :glaze.IntoHsla)], body: 'style.textStyle().color = color;'},
+            {name: 'fontWeight', doc: 'Sets the weight of the font. [Docs](https://tailwindcss.com/docs/font-weight)', args: [arg('weight', macro :glaze.FontWeight)], body: 'style.textStyle().fontWeight = weight;'},
+            {name: 'textBg', doc: 'Sets the background color drawn behind the text.', args: [arg('bg', macro :glaze.IntoHsla)], body: 'style.textStyle().backgroundColor = bg;'},
+            {name: 'textSize', doc: 'Sets the size of the text: a number of pixels, `Pixels` or `Rems`. [Docs](https://tailwindcss.com/docs/font-size)', args: [arg('size', macro :glaze.IntoAbsoluteLength)], body: 'style.textStyle().fontSize = size;'},
+            {name: 'textDecorationColor', doc: 'Sets the color of the underline of the text. [Docs](https://tailwindcss.com/docs/text-decoration-color)', args: [arg('color', macro :glaze.IntoHsla)], body: 'glaze.StyledValues.underlineOf(style).color = color;'},
+            {name: 'fontFamily', doc: 'Sets the font family of the text. [Docs](https://tailwindcss.com/docs/font-family)', args: [arg('familyName', macro :String)], body: 'style.textStyle().fontFamily = familyName;'},
+            {name: 'lineHeight', doc: 'Sets the height of a line of text: pixels, rems, or a multiple of the font size (`DefiniteLength.Fraction`). [Docs](https://tailwindcss.com/docs/line-height)', args: [arg('lineHeight', macro :glaze.IntoDefiniteLength)], body: 'style.textStyle().lineHeight = lineHeight;'},
             // Port addition: pixels, rems, or `relative(em)` of the font size
-            {name: 'letterSpacing', args: [arg('spacing', macro :glaze.IntoDefiniteLength)], body: 'style.textStyle().letterSpacing = spacing;'},
-            {name: 'opacity', args: [arg('opacity', macro :Float)], body: 'style.opacity = opacity;'},
-            {name: 'gridCols', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.Zero);'},
-            {name: 'gridColsMinContent', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.MinContent);'},
-            {name: 'gridColsMaxContent', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.MaxContent);'},
-            {name: 'gridRows', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.Zero);'},
-            {name: 'gridRowsMinContent', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.MinContent);'},
-            {name: 'gridRowsMaxContent', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.MaxContent);'},
+            {name: 'letterSpacing', doc: 'Sets the space added between letters: pixels, rems, or a fraction of the font size (`DefiniteLength.Fraction`, in em). [Docs](https://tailwindcss.com/docs/letter-spacing)', args: [arg('spacing', macro :glaze.IntoDefiniteLength)], body: 'style.textStyle().letterSpacing = spacing;'},
+            {name: 'opacity', doc: 'Sets the opacity of the element and its children, from 0 (invisible) to 1 (opaque). [Docs](https://tailwindcss.com/docs/opacity)', args: [arg('opacity', macro :Float)], body: 'style.opacity = opacity;'},
+            {name: 'gridCols', doc: 'Sets the number of columns of the grid, of equal size, which may shrink to 0 (`repeat(n, minmax(0, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-columns)', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.Zero);'},
+            {name: 'gridColsMinContent', doc: 'Sets the number of columns of the grid, of equal size, each at least the min content of its cells (`repeat(n, minmax(min-content, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-columns)', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.MinContent);'},
+            {name: 'gridColsMaxContent', doc: 'Sets the number of columns of the grid, of equal size, each at least the max content of its cells (`repeat(n, minmax(max-content, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-columns)', args: [arg('cols', macro :Int)], body: 'style.gridCols = new glaze.GridTemplate(cols, glaze.GridTemplateMinSize.MaxContent);'},
+            {name: 'gridRows', doc: 'Sets the number of rows of the grid, of equal size, which may shrink to 0 (`repeat(n, minmax(0, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-rows)', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.Zero);'},
+            {name: 'gridRowsMinContent', doc: 'Sets the number of rows of the grid, of equal size, each at least the min content of its cells (`repeat(n, minmax(min-content, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-rows)', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.MinContent);'},
+            {name: 'gridRowsMaxContent', doc: 'Sets the number of rows of the grid, of equal size, each at least the max content of its cells (`repeat(n, minmax(max-content, 1fr))`). [Docs](https://tailwindcss.com/docs/grid-template-rows)', args: [arg('rows', macro :Int)], body: 'style.gridRows = new glaze.GridTemplate(rows, glaze.GridTemplateMinSize.MaxContent);'},
             // Port addition without GPUI equivalent: the element and its children drawn moved and scaled
-            {name: 'transformation', args: [arg('transformation', macro :glaze.Transformation)], body: 'style.transformation = transformation;'},
+            {name: 'transformation', doc: 'Moves and scales the element and its children when they are drawn, without changing the layout (translation and scale only).', args: [arg('transformation', macro :glaze.Transformation)], body: 'style.transformation = transformation;'},
             // Port additions without GPUI equivalent: explicit track lists (`GridTrack`)
-            {name: 'gridTemplateCols', args: [arg('tracks', macro :Array<glaze.GridTrack>)], body: 'style.gridCols = glaze.GridTemplate.ofTracks(tracks);'},
-            {name: 'gridTemplateRows', args: [arg('tracks', macro :Array<glaze.GridTrack>)], body: 'style.gridRows = glaze.GridTemplate.ofTracks(tracks);'},
-            {name: 'colStart', args: [arg('start', macro :Int)], body: 'style.gridLocationMut().columnStart = glaze.GridPlacement.Line(start);'},
-            {name: 'colEnd', args: [arg('end', macro :Int)], body: 'style.gridLocationMut().columnEnd = glaze.GridPlacement.Line(end);'},
-            {name: 'colSpan', args: [arg('span', macro :Int)], body: 'final location = style.gridLocationMut(); location.columnStart = glaze.GridPlacement.Span(span); location.columnEnd = glaze.GridPlacement.Span(span);'},
-            {name: 'rowStart', args: [arg('start', macro :Int)], body: 'style.gridLocationMut().rowStart = glaze.GridPlacement.Line(start);'},
-            {name: 'rowEnd', args: [arg('end', macro :Int)], body: 'style.gridLocationMut().rowEnd = glaze.GridPlacement.Line(end);'},
-            {name: 'rowSpan', args: [arg('span', macro :Int)], body: 'final location = style.gridLocationMut(); location.rowStart = glaze.GridPlacement.Span(span); location.rowEnd = glaze.GridPlacement.Span(span);'}
+            {name: 'gridTemplateCols', doc: 'Sets the columns of the grid from a list of tracks (`GridTrack`), each with its own size (CSS `grid-template-columns: 140px 1fr`). [Docs](https://tailwindcss.com/docs/grid-template-columns)', args: [arg('tracks', macro :Array<glaze.GridTrack>)], body: 'style.gridCols = glaze.GridTemplate.ofTracks(tracks);'},
+            {name: 'gridTemplateRows', doc: 'Sets the rows of the grid from a list of tracks (`GridTrack`), each with its own size (CSS `grid-template-rows: 140px 1fr`). [Docs](https://tailwindcss.com/docs/grid-template-rows)', args: [arg('tracks', macro :Array<glaze.GridTrack>)], body: 'style.gridRows = glaze.GridTemplate.ofTracks(tracks);'},
+            {name: 'colStart', doc: 'Makes the element start at the given column line of the grid. [Docs](https://tailwindcss.com/docs/grid-column)', args: [arg('start', macro :Int)], body: 'style.gridLocationMut().columnStart = glaze.GridPlacement.Line(start);'},
+            {name: 'colEnd', doc: 'Makes the element end at the given column line of the grid. [Docs](https://tailwindcss.com/docs/grid-column)', args: [arg('end', macro :Int)], body: 'style.gridLocationMut().columnEnd = glaze.GridPlacement.Line(end);'},
+            {name: 'colSpan', doc: 'Makes the element span the given number of columns of the grid. [Docs](https://tailwindcss.com/docs/grid-column)', args: [arg('span', macro :Int)], body: 'final location = style.gridLocationMut(); location.columnStart = glaze.GridPlacement.Span(span); location.columnEnd = glaze.GridPlacement.Span(span);'},
+            {name: 'rowStart', doc: 'Makes the element start at the given row line of the grid. [Docs](https://tailwindcss.com/docs/grid-row)', args: [arg('start', macro :Int)], body: 'style.gridLocationMut().rowStart = glaze.GridPlacement.Line(start);'},
+            {name: 'rowEnd', doc: 'Makes the element end at the given row line of the grid. [Docs](https://tailwindcss.com/docs/grid-row)', args: [arg('end', macro :Int)], body: 'style.gridLocationMut().rowEnd = glaze.GridPlacement.Line(end);'},
+            {name: 'rowSpan', doc: 'Makes the element span the given number of rows of the grid. [Docs](https://tailwindcss.com/docs/grid-row)', args: [arg('span', macro :Int)], body: 'final location = style.gridLocationMut(); location.rowStart = glaze.GridPlacement.Span(span); location.rowEnd = glaze.GridPlacement.Span(span);'}
         ];
         for (entry in handWithArgs) {
-            addMethod(entry.name, entry.args, entry.body);
+            addMethod(entry.name, entry.args, entry.body, entry.doc);
         }
 
         // Rust `text_style(&mut self) -> &mut TextStyleRefinement` (not fluent)
