@@ -733,6 +733,15 @@ class Cityscape {
         return _codeLensCache;
     }
 
+    /**
+     * Cityscape addition: a line of text under the list of the suggest
+     * widget, asked each time the list shows for a model (null or nothing
+     * returned: no line). Monaco's status bar of the widget is not ported;
+     * this lets a host say something about the list, such as that it may
+     * be incomplete while a language server is still reading a project.
+     */
+    public var suggestNote:Null<(model:ITextModel) -> Null<String>> = null;
+
     // Snippets (step 7, cs7-rest-snip)
 
     /**

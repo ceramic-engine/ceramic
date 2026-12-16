@@ -404,6 +404,21 @@ class SuggestWidget implements IDisposable {
         }, 100);
     }
 
+    /**
+     * Cityscape addition: the line under the list (`Cityscape.suggestNote`),
+     * asked when the list shows and kept while it shows, or null.
+     */
+    public var note(default, null):Null<String> = null;
+
+    function askNote():Null<String> {
+        final ask = editor.context.suggestNote;
+        if (ask == null || !editor.hasModel()) {
+            return null;
+        }
+        final told = ask(editor.getModel());
+        return told != null && told != '' ? told : null;
+    }
+
     public function showTriggered(auto:Bool, delay:Int):Void {
         if (_state != SuggestWidgetState.Hidden) {
             return;
@@ -420,6 +435,7 @@ class SuggestWidget implements IDisposable {
     public function showSuggestions(completionModel:CompletionModel, selectionIndex:Int, isFrozen:Bool, isAuto:Bool, noFocus:Bool):Void {
 
         position = editor.getPosition();
+        note = askNote();
         if (_loadingTimeout != null) {
             _loadingTimeout.dispose();
             _loadingTimeout = null;
@@ -731,8 +747,9 @@ class SuggestWidget implements IDisposable {
         final fontInfo = editor.getOption(EditorOption.fontInfo);
         final suggestLineHeight:Float = editor.getOption(EditorOption.suggestLineHeight);
         final itemHeight = Math.max(8, Math.min(1000, suggestLineHeight > 0 ? suggestLineHeight : fontInfo.lineHeight));
-        // the status bar is not ported (`suggest.showStatusBar` is false by default)
-        final statusBarHeight = 0.0;
+        // the status bar is not ported (`suggest.showStatusBar` is false by
+        // default): its place holds the line of the host, when there is one
+        final statusBarHeight = note != null ? itemHeight : 0.0;
         final borderWidth = 1.0;
         final borderHeight = 2 * borderWidth;
         return {
@@ -1234,6 +1251,17 @@ class SuggestWidgetView extends Model implements Render {
             final handle = widget.listScrollHandle();
             list.relative().child(div().absolute().top0().left0().right0().h(px(listHeight))
                 .child(Scrollbar.vertical(handle).id('cityscape-suggest-scrollbar').viewportFromLayout().styles(EditorWidgets.widgetScrollbarStyles(editor))));
+        }
+
+        // the line of the host under the rows (Cityscape addition), in the
+        // place of Monaco's status bar, in the color of a warning
+        if (widget.message == null && widget.note != null) {
+            list.relative().child(div().id('cityscape-suggest-note')
+                .absolute().left0().right0().bottom0().h(px(info.statusBarHeight)).px2()
+                .borderT1().borderColor(border).bg(background)
+                .flex().itemsCenter().truncate()
+                .fontFamily(theme.fontFamily).textSize(px(Math.max(10, suggestFontSize - 1)))
+                .textColor(EditorWidgets.color(editor, 'editorWarning.foreground', theme.warning)).child(widget.note));
         }
 
         final anchors:ContentWidgetAnchors = {
