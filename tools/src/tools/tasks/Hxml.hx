@@ -112,15 +112,6 @@ class Hxml extends tools.Task {
                 rawHxml += "\n" + '-D toplevel-completion-exclude=' + COMPLETION_EXCLUDED_PACKAGES.join(',');
             }
 
-            // While a file is being edited, let the compilation server type that file again alone, and
-            // keep the modules that depend on it for as long as what the file shows to them (its types,
-            // its fields and their types) stays the same. A compiler that does not know this define
-            // ignores it. A project that wants every dependent typed again at each change can add
-            // `-D display-keep-dependents-off` to its own hxml.
-            if (rawHxml.indexOf('display-keep-dependents') == -1) {
-                rawHxml += "\n" + '-D display-keep-dependents';
-            }
-
             // Add some completion cache optims
             //
             var pathFilters = [];
