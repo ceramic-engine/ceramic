@@ -347,6 +347,57 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(4, closeButtons(sides(false)).length);
     }
 
+/// KIT-075
+
+    /**
+     * Three tabs in a left dock of `width`: the left edge of the first one
+     * once the last one was clicked, from the left edge of the dock.
+     */
+    function firstTabAfterAClickOnTheLast(width:Float, nearest:Bool):Float {
+        app.update(cx -> cx.setReduceMotion(true));
+        DockDebugBounds.clear();
+        final cx = custom((area, skin, make, window, cx) -> {
+            skin.setPanelStyle(PanelStyle.TabBar, cx);
+            skin.setCloseButtonVisible(true, cx);
+            skin.setTabRevealNearest(nearest, cx);
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('centre'), cx), window, acx);
+                area.setDock(DockPlacement.Left, DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx).panelView(make('gamma'), cx), window, acx);
+                area.setDockSize(DockPlacement.Left, px(width), window, acx);
+            });
+        });
+        final last = DockDebugBounds.all(cx.window, TabGroupSkin.TAB_SELECTOR + '-2');
+        if (last.length == 0) return 0.;
+        final at = last[0].center();
+        cx.simulateMouseDown(at, Left);
+        cx.simulateMouseUp(at, Left);
+        for (_ in 0...4) draw(cx);
+        DockDebugBounds.clear();
+        draw(cx);
+        final first = DockDebugBounds.all(cx.window, TabGroupSkin.TAB_SELECTOR + '-0');
+        return first.length > 0 ? (first[0].origin.x : Float) : -1000.;
+    }
+
+    function testADockMayRevealOnlyATabThatIsCut() {
+        // A width where the tabs fit and the empty space after them does not: the first tab is scrolled out of view
+        // by default (the last tab shows the end of the strip, as in gpui-kit), and stays with the nearest reveal
+        // (from wide to narrow: the first width where the strip moves is one where only the empty space is left out)
+        var found = false;
+        var width = 400.;
+        while (width >= 150. && !found) {
+            final peek = firstTabAfterAClickOnTheLast(width, false);
+            if (peek < -1.) {
+                final nearest = firstTabAfterAClickOnTheLast(width, true);
+                assertTrue(nearest > -1., 'at $width px the first tab is at $peek px by default, $nearest px with the nearest reveal');
+                found = true;
+            }
+            width -= 4.;
+        }
+        assertTrue(found, 'a width where the default reveal scrolls the first tab away');
+        // Wide enough for everything: nothing moves either way
+        assertTrue(firstTabAfterAClickOnTheLast(600., false) > -1.);
+    }
+
 /// KIT-057
 
     function testTheActiveTabTakesTheGroundOfItsPanel() {

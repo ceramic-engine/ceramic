@@ -499,6 +499,8 @@ class TabGroupSkin extends TabGroupRendererBase {
         final firstKeepsLeft = shared.dividerTopInset > 0. && placement != DockPlacement.Left;
 
         final bar = TabBar.component('tab-bar').trackScroll(scrollHandle);
+        // KIT-075: a clicked tab is scrolled only when it is cut
+        if (shared.tabRevealNearest) bar.revealMode(glaze.kit.tab.TabBar.TabRevealMode.Nearest);
         if (hasLeading) {
             final prefix = hFlex()
                 .itemsCenter()

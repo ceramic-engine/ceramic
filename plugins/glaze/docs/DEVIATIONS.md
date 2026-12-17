@@ -1151,6 +1151,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Scope.** The tab bars of the dock skin. Splits and the drop placeholder over the panels are unchanged.
 - **Tests.** `ComponentDockIntegrationTest`: `testATabDroppedNextToItselfStaysWhereItIs`, `testATabLandsOnTheSideOfTheTabThePointerIsOn`, `testATabDroppedAfterTheLastOneBecomesTheLast`, `testTheInsertionLineFollowsThePointer`.
 
+### KIT-075: Dock, a tab bar that reveals a clicked tab only when it is cut
+
+- **Component.** `glaze.kit.dock.DockSkin`, `glaze.kit.dock.TabGroupSkin`, `glaze.kit.dock.SkinShared`, with the reveal of KIT-033 (`TabRevealMode.Nearest`).
+- **Behaviour of the original.** A tab bar of the dock reveals a clicked tab the way `TabBar` does by default: for the last tab, the strip goes to its end, the empty space after the tabs (where a panel is dropped, at least 64 px wide) included. In a bar that has just enough room for its tabs, a click on the last one scrolls the first ones out of view.
+- **Addition.** `DockSkin.setTabRevealNearest(true, cx)`: the tab bars of the dock use `TabRevealMode.Nearest`, and a clicked tab is scrolled only when it is cut, by the least distance that shows it whole.
+- **Default.** Off: the reveal of the original.
+- **Scope.** None.
+- **Tests.** `KitDockAdditionsTest.testADockMayRevealOnlyATabThatIsCut`: at the widest left dock where a click on its last tab scrolls the strip by default, the first tab stays in view with the nearest reveal; a wide dock does not move either way.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

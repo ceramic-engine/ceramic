@@ -309,6 +309,20 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Makes the tab bars of the dock scroll a clicked tab into view only
+     * when it is cut, by the least distance that shows it whole (port
+     * addition, KIT-075, with the `Nearest` reveal of KIT-033). Off by
+     * default, as in gpui-kit: a click on the last tab scrolls the strip to
+     * its end, the empty space where a panel can be dropped included, which
+     * hides the first tabs of a bar that has just enough room for its tabs.
+     */
+    public function setTabRevealNearest(nearest:Bool, cx:App):Void {
+        if (shared.tabRevealNearest == nearest) return;
+        shared.tabRevealNearest = nearest;
+        shared.notify(cx);
+    }
+
+    /**
      * Shows or hides the line on the left of the controls at the end of a
      * tab bar (port addition, KIT-059). When the tabs do not reach these
      * controls the line stands alone in the empty part of the bar: an

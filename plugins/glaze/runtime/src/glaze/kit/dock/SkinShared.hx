@@ -68,6 +68,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** The controls at the end of a tab bar are set apart from the tabs by a line on their left (KIT-059). */
     @observe var toolbarSeparator:Bool = true;
 
+    /** A clicked tab is scrolled into view only when it is cut, with `TabRevealMode.Nearest` (KIT-075). */
+    @observe var tabRevealNearest:Bool = false;
+
     /** The buttons at the start of a tab bar are set apart from the tabs by a line on their right (KIT-073). */
     @observe var leadingSeparator:Bool = true;
 
@@ -105,6 +108,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         dividerTopInset = other.dividerTopInset;
         closeButtonOnLoneTab = other.closeButtonOnLoneTab;
         toolbarSeparator = other.toolbarSeparator;
+        tabRevealNearest = other.tabRevealNearest;
         leadingSeparator = other.leadingSeparator;
         tabMenu = other.tabMenu;
         closeOnMiddleClick = other.closeOnMiddleClick;
