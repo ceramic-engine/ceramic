@@ -331,6 +331,8 @@ class CodeActionWidget implements IOverlayWidget implements IDisposable {
             final built = menu;
             cx.defer(_ -> {
                 built.read(cx).focusHandle.focus(window, cx);
+                // The first action is the one Enter runs, as in Monaco's action list
+                window.dispatchAction(new glaze.kit.base.Actions.SelectDown(), cx);
             });
             subscription = window.subscribe(built, DismissEvent, cx, (_, _, window, _) -> {
                 if (this.menu == built) {
