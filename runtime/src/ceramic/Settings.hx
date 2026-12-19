@@ -749,7 +749,9 @@ class Settings implements Observable {
      * first frame presented once the app is ready, so that the user never
      * sees an empty or half drawn window at launch.
      *
-     * Only applies to desktop native builds. Hidden test windows
+     * Applies to desktop native builds, and to web builds run by the
+     * Ceramic runner (Electron), whose window is then shown after that
+     * frame instead of as soon as the page has loaded. Hidden test windows
      * (`clay_sdl_headless`) stay hidden.
      *
      * Default: false (the window is visible as soon as it is created)

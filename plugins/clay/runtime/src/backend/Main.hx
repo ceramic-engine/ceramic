@@ -713,7 +713,47 @@ class Main {
         Clay.app.graphics.loadExtensions();
 
         if (ElectronRunner.electronRunner != null) {
-            ElectronRunner.electronRunner.ceramicReady();
+            if (app.settings.windowStartsHidden) {
+                // The window of the runner is created hidden and shown when it is told the app
+                // is ready. An app that asked for a window that starts hidden gets what it gets
+                // on the other targets: the window shows after the first frame drawn once the
+                // app is ready, so that what the app does to its window when it is ready (the
+                // size and the place it restores) is never seen being done.
+                var told = false;
+                var tell = function() {
+                    if (told) return;
+                    told = true;
+                    ElectronRunner.electronRunner.ceramicReady();
+                };
+                app.onceReady(null, function() {
+                    app.onceFinishDraw(null, function() {
+                        // A size the app gave its window when it got ready reaches the page a
+                        // moment later: the window shows with a frame drawn at that size
+                        var since = js.Browser.window.performance.now();
+                        var check:Void->Void = null;
+                        check = function() {
+                            var width = app.settings.windowWidth;
+                            var height = app.settings.windowHeight;
+                            var sized = width <= 0 || height <= 0
+                                || (js.Browser.window.innerWidth == width && js.Browser.window.innerHeight == height);
+                            if (sized || js.Browser.window.performance.now() - since > 600) {
+                                app.onceFinishDraw(null, tell);
+                                app.requestRender();
+                            }
+                            else {
+                                js.Browser.window.setTimeout(check, 16);
+                            }
+                        };
+                        check();
+                    });
+                    app.requestRender();
+                });
+                // (an app that never gets ready, or never draws, still has a window to tell why)
+                js.Browser.window.setTimeout(tell, 4000);
+            }
+            else {
+                ElectronRunner.electronRunner.ceramicReady();
+            }
         }
 
         #if ceramic_web_update_in_background
