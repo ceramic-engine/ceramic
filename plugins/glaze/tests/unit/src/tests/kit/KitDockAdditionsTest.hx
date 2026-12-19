@@ -31,7 +31,8 @@ import glaze.Prelude.*;
 
 /**
  * The dock additions without upstream equivalent: an accent on the active
- * tab (KIT-039), the close button of a tab on hover (KIT-047), and what
+ * tab (KIT-039), the close button of a tab on hover (KIT-047, KIT-086), the
+ * spinner of a busy tab (KIT-087), and what
  * documents shown side by side in the centre need (KIT-050 to KIT-055).
  */
 @:access(glaze.kit.dock.TabGroupSkin)
@@ -569,6 +570,98 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(1, crosses(onHover));
     }
 
+
+/// KIT-086
+
+    /** The bounds of the tabs of the first group, from left to right. */
+    function tabBounds(cx:VisualTestContext):Array<Bounds> {
+        final all:Array<Bounds> = [];
+        for (ix in 0...3) {
+            for (bounds in DockDebugBounds.all(cx.window, TabGroupSkin.TAB_SELECTOR + '-' + ix)) all.push(bounds);
+        }
+        all.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        return all;
+    }
+
+    function testAHiddenCloseButtonMayKeepNoRoom() {
+        final kept = dock((skin, cx) -> skin.setCloseButtonOnHover(true, cx));
+        final keptTabs = tabBounds(kept);
+        DockDebugBounds.clear();
+        final tight = dock((skin, cx) -> {
+            skin.setCloseButtonOnHover(true, cx);
+            skin.setHiddenCloseButtonKeepsRoom(false, cx);
+        });
+        final tabs = tabBounds(tight);
+        assertEquals(3, keptTabs.length);
+        assertEquals(3, tabs.length);
+        // The active tab is as wide as before, the others lost the room of their button
+        assertTrue(Math.abs((tabs[0].size.width : Float) - (keptTabs[0].size.width : Float)) < 0.5, 'active tab');
+        final room = (keptTabs[1].size.width : Float) - (tabs[1].size.width : Float);
+        assertTrue(room > 10., 'room given back: $room');
+        // Only the button of the active tab is laid out
+        assertEquals(1, closeButtons(tight).length);
+
+        // The pointer over an inactive tab: its button takes its room, and the tab is as wide as when the room is kept
+        tight.simulateMouseMove(tabs[1].center());
+        draw(tight);
+        draw(tight);
+        draw(tight);
+        assertEquals(2, closeButtons(tight).length);
+        assertEquals(2, crosses(tight));
+        final hovered = tabBounds(tight);
+        assertTrue(Math.abs((hovered[1].size.width : Float) - (keptTabs[1].size.width : Float)) < 0.5, 'hovered tab');
+        // Away from the tabs: back to its name alone
+        tight.simulateMouseMove(new glaze.Point(450., 400.));
+        draw(tight);
+        draw(tight);
+        draw(tight);
+        assertEquals(1, closeButtons(tight).length);
+        assertTrue(Math.abs((tabBounds(tight)[1].size.width : Float) - (tabs[1].size.width : Float)) < 0.5, 'left tab');
+    }
+
+/// KIT-087
+
+    function spinners(cx:VisualTestContext):Array<Bounds> {
+        return DockDebugBounds.all(cx.window, TabGroupSkin.BUSY_SELECTOR);
+    }
+
+    function testABusyTabDrawsASpinnerWhereItsCloseButtonIs() {
+        // No tab is busy by default
+        final idle = dock((_, _) -> {});
+        assertEquals(0, spinners(idle).length);
+        final idleTabs = tabBounds(idle);
+        DockDebugBounds.clear();
+
+        // Every tab told busy: a spinner over each button, the tabs as wide as before
+        final busy = dock((skin, cx) -> skin.setTabBusy((_, _) -> true, cx));
+        final wheels = spinners(busy);
+        final buttons = closeButtons(busy);
+        assertEquals(3, wheels.length);
+        assertEquals(3, buttons.length);
+        wheels.sort((a, b) -> (a.origin.x : Float) < (b.origin.x : Float) ? -1 : 1);
+        for (ix in 0...3) {
+            assertTrue(buttons[ix].contains(wheels[ix].center()), 'spinner $ix in the slot of its button');
+            assertTrue(Math.abs((tabBounds(busy)[ix].size.width : Float) - (idleTabs[ix].size.width : Float)) < 0.5, 'tab $ix keeps its width');
+        }
+        DockDebugBounds.clear();
+
+        // A hidden button that keeps no room: the spinner on the active tab only
+        final tight = dock((skin, cx) -> {
+            skin.setCloseButtonOnHover(true, cx);
+            skin.setHiddenCloseButtonKeepsRoom(false, cx);
+            skin.setTabBusy((_, _) -> true, cx);
+        });
+        assertEquals(1, spinners(tight).length);
+        DockDebugBounds.clear();
+
+        // Without close buttons, a busy tab gets the slot for its spinner
+        final bare = dock((skin, cx) -> {
+            skin.setCloseButtonVisible(false, cx);
+            skin.setTabBusy((_, _) -> true, cx);
+        });
+        assertEquals(3, spinners(bare).length);
+        assertEquals(0, closeButtons(bare).length);
+    }
 
 /// KIT-059
 

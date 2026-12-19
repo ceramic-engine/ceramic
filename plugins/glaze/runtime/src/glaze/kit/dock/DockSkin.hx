@@ -231,6 +231,37 @@ class DockSkin extends DockAreaRendererBase {
         shared.notify(cx);
     }
 
+    /**
+     * With `setCloseButtonOnHover`, whether a hidden close button keeps its
+     * room in its tab (addition, KIT-086). `true`, the default: the tabs
+     * never move, and each inactive tab has an empty slot after its name.
+     * `false`: an inactive tab is its name between two equal paddings, and
+     * it grows by the width of the button while the pointer is over it.
+     */
+    public function setHiddenCloseButtonKeepsRoom(keeps:Bool, cx:App):Void {
+        if (shared.hiddenCloseButtonKeepsRoom == keeps) return;
+        shared.hiddenCloseButtonKeepsRoom = keeps;
+        shared.notify(cx);
+    }
+
+    /**
+     * Tells which tabs are busy (addition, KIT-087). `provider` is asked
+     * for each tab that is drawn, with the id of its panel. A busy tab
+     * draws a small spinner in the slot of its close button, and the
+     * button comes back while the pointer is over the tab: the width of
+     * the tab does not change when the work starts or ends. A tab that has
+     * no close button gets the slot for its spinner. A tab whose hidden
+     * button keeps no room (`setHiddenCloseButtonKeepsRoom(false)`) draws
+     * no spinner. `null`, the default: no tab is busy.
+     *
+     * The provider is called while the tabs are rendered: what it reads
+     * from observed models renders the tabs again when it changes.
+     */
+    public function setTabBusy(provider:Null<(panel:glaze.kit.base.dock.PanelId, cx:App) -> Bool>, cx:App):Void {
+        shared.tabBusy = provider;
+        shared.notify(cx);
+    }
+
 /// Port additions for documents shown side by side in the centre
 
     /**

@@ -44,6 +44,12 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** The close button of a tab that is not the active one shows while the pointer is over the tab only. */
     @observe var closeButtonOnHover:Bool = false;
 
+    /** A close button hidden until the pointer is over its tab keeps its room in the tab (KIT-086). */
+    @observe var hiddenCloseButtonKeepsRoom:Bool = true;
+
+    /** Tells which tabs are busy: such a tab draws a spinner where its close button is (KIT-087). */
+    var tabBusy:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Bool> = null;
+
     /** The groups of the centre always draw tabs, even for one panel (KIT-054). */
     @observe var centerTabsAlways:Bool = false;
 
@@ -106,6 +112,8 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         activeTabAccentWidth = other.activeTabAccentWidth;
         tabTopRadius = other.tabTopRadius;
         closeButtonOnHover = other.closeButtonOnHover;
+        hiddenCloseButtonKeepsRoom = other.hiddenCloseButtonKeepsRoom;
+        tabBusy = other.tabBusy;
         centerTabsAlways = other.centerTabsAlways;
         unfocusedTabForeground = other.unfocusedTabForeground;
         dividerTopInset = other.dividerTopInset;

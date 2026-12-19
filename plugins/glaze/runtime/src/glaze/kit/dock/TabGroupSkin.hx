@@ -96,6 +96,15 @@ class TabGroupSkin extends TabGroupRendererBase {
      */
     final lastActiveIx:{value:Null<Int>} = {value: null};
 
+    /**
+     * The tab the pointer is over, when a hidden close button takes its
+     * room only then (KIT-086): the button is laid out for that tab alone.
+     */
+    final hoveredIx:{value:Null<Int>} = {value: null};
+
+    /** Debug-bounds selector for the spinner of a busy tab (KIT-087), for tests. */
+    static inline final BUSY_SELECTOR = 'dock-tab-busy';
+
     function new(shared:SkinShared) {
         super();
         this.shared = shared;
@@ -447,6 +456,19 @@ class TabGroupSkin extends TabGroupRendererBase {
         }).absolute().inset0();
     }
 
+    /**
+     * The spinner of a busy tab (KIT-087), over the slot of the close
+     * button: the button is 20 pixels wide and starts 8 pixels before its
+     * slot (see its margins).
+     */
+    static function busySpinner(theme:Theme):Div {
+        return div()
+            .absolute().top0().bottom0().left(-px(8.)).w(px(20.))
+            .flex().itemsCenter().justifyCenter()
+            .child(DockDebugBounds.wrap(() -> BUSY_SELECTOR,
+                glaze.kit.spinner.Spinner.component().withSize(glaze.kit.Size.XSmall).color(theme.mutedForeground)));
+    }
+
     /** The width of the line where a dragged tab would land, in pixels */
     static inline final INSERTION_LINE_WIDTH:Float = 2.;
 
@@ -548,6 +570,9 @@ class TabGroupSkin extends TabGroupRendererBase {
             // plus `!collapsed`, since a collapsed strip is a way back in, not a
             // place to close. Stops propagation so the click closes by id
             // without also selecting the tab.
+            // KIT-087: whether the application tells this tab is busy
+            final busyOf = shared.tabBusy;
+            final busy = busyOf != null && !collapsed && busyOf(panel.panelId(cx), cx);
             if (!collapsed && shared.closeButtonVisible && !loneWithoutClose && group.isPanelClosable(panel.panelId(cx), cx)) {
                 final panelId = panel.panelId(cx);
                 final close = Button.component(ElementId.NamedInteger('close-tab', ix))
@@ -573,14 +598,36 @@ class TabGroupSkin extends TabGroupRendererBase {
                         group.close(panelId, window, cx);
                     });
                 final shownClose:IntoElement = DockDebugBounds.wrap(() -> CLOSE_BUTTON_SELECTOR, close);
-                if (shared.closeButtonOnHover && ix != displayedIx) {
+                final hoverGroup = 'dock-tab-hover-$ix';
+                final hiddenUntilHover = shared.closeButtonOnHover && ix != displayedIx;
+                if (hiddenUntilHover && !shared.hiddenCloseButtonKeepsRoom) {
+                    // KIT-086: no room for the button until the pointer is over the tab, which then
+                    // grows by it. The tab is rendered again when the pointer enters or leaves it,
+                    // as the button changes its layout.
+                    final hoveredIx = this.hoveredIx;
+                    final view = window.currentView();
+                    tab.onHover((hovered, _, cx) -> {
+                        if (hovered) hoveredIx.value = ix;
+                        else if (hoveredIx.value == ix) hoveredIx.value = null;
+                        cx.notify(view);
+                    });
+                    if (hoveredIx.value == ix) tab.suffix(shownClose);
+                } else if (busy) {
+                    // KIT-087: the spinner in the slot of the button, which is back under the pointer
+                    tab.group(hoverGroup);
+                    tab.suffix(div().relative()
+                        .child(div().opacity(0.).groupHover(hoverGroup, s -> s.opacity(1.)).child(shownClose))
+                        .child(busySpinner(theme).groupHover(hoverGroup, s -> s.opacity(0.))));
+                } else if (hiddenUntilHover) {
                     // KIT-047: there, but shown while the pointer is over its tab only
-                    final hoverGroup = 'dock-tab-hover-$ix';
                     tab.group(hoverGroup);
                     tab.suffix(div().opacity(0.).groupHover(hoverGroup, s -> s.opacity(1.)).child(shownClose));
                 } else {
                     tab.suffix(shownClose);
                 }
+            } else if (busy) {
+                // KIT-087: a tab without a close button gets the same slot for its spinner
+                tab.suffix(div().relative().w(px(20.)).h(px(20.)).ml(-px(8.)).mr2().child(busySpinner(theme).left0()));
             }
             // A collapsed group shows no tab as active: the strip is a way back
             // in, not a selection. The comparison is against the panel on

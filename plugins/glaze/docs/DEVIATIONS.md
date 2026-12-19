@@ -1261,6 +1261,26 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testTheLastPanelOfADockStaysUnlessTheDocksMayBeEmptied` (not closable nor draggable by default and the close refused, closable and draggable once turned on, the emptied dock hidden and the centre at the edge of the area, shown again while a panel is dragged, back at its size once a panel is put in it).
 - **Upstream.** Not proposed.
 
+### KIT-086: Dock, a hidden close button that keeps no room
+
+- **Component.** `glaze.kit.dock.DockSkin` (`setHiddenCloseButtonKeepsRoom`), `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** None: the close button on hover is itself an addition (KIT-047), which keeps the room of a hidden button so that the tabs never move. Each inactive tab then has an empty slot after its name: the names are not spaced evenly, and the gap between two names changes with the tab that is active.
+- **Addition.** `DockSkin.setHiddenCloseButtonKeepsRoom(false, cx)`: the button of an inactive tab is not laid out until the pointer is over the tab. The tab is its name between two equal paddings, and grows by the width of the button while the pointer is over it (the tabs after it move by that much). The tab group is rendered again when the pointer enters or leaves such a tab.
+- **Default.** None: `true`, the room is kept, as KIT-047 does. Not made the default: tabs that never move under the pointer are the safer choice, and an app picks even spacing knowingly.
+- **Scope.** Only with `setCloseButtonOnHover(true)`. The active tab always shows its button.
+- **Tests.** `KitDockAdditionsTest.testAHiddenCloseButtonMayKeepNoRoom` (the active tab as wide as before, the inactive ones narrower, one button laid out, the button and the width back under the pointer, gone again when it leaves).
+- **Upstream.** Not proposed.
+
+### KIT-087: Dock, the spinner of a busy tab
+
+- **Component.** `glaze.kit.dock.DockSkin` (`setTabBusy`), `glaze.kit.dock.TabGroupSkin`.
+- **Behaviour of the original.** A tab shows the title of its panel and its close button. A panel that wants to tell it is working can only add a spinner to its title: the tab grows while the work lasts, and the tabs after it move each time the work starts or ends.
+- **Addition.** `DockSkin.setTabBusy(provider, cx)`: `provider` is asked for each tab that is drawn, with the id of its panel, and answers whether the tab is busy. A busy tab draws a small spinner (XSmall, in the muted foreground) in the slot of its close button, and the button comes back while the pointer is over the tab: the width of the tab does not change. A tab without a close button gets the same slot for its spinner. A tab whose hidden button keeps no room (KIT-086) draws no spinner until it is the active one.
+- **Default.** None: `null`, no tab is busy.
+- **Scope.** The tabs of a dock. Not drawn in a collapsed strip.
+- **Tests.** `KitDockAdditionsTest.testABusyTabDrawsASpinnerWhereItsCloseButtonIs` (none by default, a spinner inside the bounds of each button with the tabs at their width, the active tab only when hidden buttons keep no room, a slot of its own without close buttons).
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.
