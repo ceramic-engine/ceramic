@@ -72,6 +72,8 @@ class TimeRuler extends Component implements Styled {
 
     var markColor:Null<Hsla> = null;
 
+    var nameGround:Null<Hsla> = null;
+
     public function new(id:ElementIdArg) {
         super();
         this.id = id;
@@ -84,6 +86,16 @@ class TimeRuler extends Component implements Styled {
     /** The color of the marks and of their names, instead of the muted foreground of the theme. */
     public function color(color:IntoHsla):TimeRuler {
         markColor = color;
+        return this;
+    }
+
+    /**
+     * A ground behind the name of each mark, or none (the default). An app that draws a
+     * playhead under the ruler gives the color the ruler is on: the line then goes under
+     * the names instead of through them.
+     */
+    public function labelGround(color:IntoHsla):TimeRuler {
+        nameGround = color;
         return this;
     }
 
@@ -214,7 +226,9 @@ class TimeRuler extends Component implements Styled {
         if (width > 0.) {
             for (tick in ticks(from, width, zoom, bpm, beats, room)) {
                 if (tick.label == null) continue;
-                ruler.child(div().absolute().left(px(Math.round(tick.x) + 4.)).top(px(1.)).whitespaceNowrap().child(tick.label));
+                final name = div().absolute().left(px(Math.round(tick.x) + 4.)).top(px(1.)).whitespaceNowrap().child(tick.label);
+                if (nameGround != null) name.bg(nameGround);
+                ruler.child(name);
             }
         }
         if (seek == null) return ruler;

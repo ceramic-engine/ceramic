@@ -264,6 +264,14 @@ class Theme extends ThemeColor {
      */
     public var menuSeparatorInset:Null<Float> = null;
 
+    /**
+     * The ground of a key cap (`Kbd`), or null for the default: the muted
+     * background. A theme whose popup surfaces have the muted background
+     * gives another one (a veil of the foreground shows on any ground), or
+     * the cap of a shortcut does not show in a menu or a command palette.
+     */
+    public var kbdBackground:Null<Hsla> = null;
+
     public var transparent:Hsla = Hsla.transparentBlack();
 
     /**
@@ -357,6 +365,7 @@ class Theme extends ThemeColor {
         theme.menuTextSize = menuTextSize;
         theme.menuItemHeight = menuItemHeight;
         theme.menuSeparatorInset = menuSeparatorInset;
+        theme.kbdBackground = kbdBackground;
         theme.fontSize = fontSize;
         theme.monoFontFamily = monoFontFamily;
         theme.monoFontSize = monoFontSize;

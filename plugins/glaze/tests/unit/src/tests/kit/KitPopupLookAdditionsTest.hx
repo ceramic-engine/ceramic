@@ -32,8 +32,9 @@ import glaze.Prelude.*;
 /**
  * The look of popup surfaces and of menus a theme can set (KIT-076), a
  * popover that opens on the other side of its trigger when it does not fit
- * (KIT-077), the label and the line of a command (KIT-078), and the names of
- * a time ruler that follow its width (KIT-080).
+ * (KIT-077), the label and the line of a command (KIT-078), the names of
+ * a time ruler that follow its width (KIT-080), the ground of a key cap
+ * (KIT-081), and the ground of the names of a time ruler (KIT-082).
  */
 @:access(glaze.kit.command.CommandState)
 @:access(glaze.kit.command.Command)
@@ -273,6 +274,30 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         assertTrue(bordered(colored, MARKER) > 0);
     }
 
+/// KIT-081
+
+    function testAThemeGivesTheGroundOfAKeyCap() {
+        final cap = () -> {
+            final cx = open((_, _) -> div().p(px(10.)).child(glaze.kit.kbd.Kbd.component(glaze.Keystroke.parse('cmd-k'))), 300, 100, true);
+            draw(cx);
+            return cx;
+        };
+        // The muted background by default
+        app.update(cx -> assertNull(Theme.global(cx).kbdBackground));
+        final plain = cap();
+        assertEquals(0, quadsFilled(plain, MARKER).length);
+        final before = quads(plain).length;
+
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.kbdBackground = MARKER;
+            return null;
+        }));
+        final set = cap();
+        assertEquals(1, quadsFilled(set, MARKER).length);
+        // The cap is the same otherwise: one ground, in another color
+        assertEquals(before, quads(set).length);
+    }
+
 /// KIT-080
 
     /** How many glyphs and marks a ruler draws in a window, after its container was given `width`. */
@@ -294,6 +319,25 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         assertTrue(wide > narrow);
         // A ruler made narrow then widened names its marks as far as one made wide
         assertEquals(wide, rulerSprites(200., 800.));
+    }
+
+/// KIT-082
+
+    function testTheNamesOfATimeRulerTakeAGround() {
+        final ruler = (ground:Null<Hsla>) -> {
+            final cx = open((_, _) -> {
+                final made = TimeRuler.component('ruler').start(0.).scale(100.);
+                if (ground != null) made.labelGround(ground);
+                return div().p(px(10.)).child(div().w(px(400.)).child(made));
+            }, 600, 200, true);
+            for (_ in 0...3) nextFrame(cx);
+            return cx;
+        };
+        // No ground by default
+        assertEquals(0, quadsFilled(ruler(null), MARKER).length);
+        // One behind each name: a ruler of 4 seconds names 0, 1, 2, 3 and 4
+        final grounds = quadsFilled(ruler(MARKER), MARKER).length;
+        assertTrue(grounds >= 4 && grounds <= 5, 'grounds: $grounds');
     }
 
 }

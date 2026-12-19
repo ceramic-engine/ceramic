@@ -1211,6 +1211,26 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitPopupLookAdditionsTest.testTheNamesOfATimeRulerFollowItsWidth`.
 - **Upstream.** None: the component is the port's own.
 
+### KIT-081: Kbd, the ground of a key cap comes from the theme
+
+- **Component.** `glaze.kit.theme.Theme.kbdBackground`, `glaze.kit.kbd.Kbd`.
+- **Behaviour of the original.** A key cap is drawn on the muted background of the theme. In a theme whose popup surfaces have that same background, the cap of a shortcut shows only on the row of a command palette that is lit (whose ground is the accent), and is a bare text on the others.
+- **Addition.** `Theme.kbdBackground`: the ground of a key cap when it is set. A veil of the foreground shows on the ground of a popup as on a lit row.
+- **Default.** Null: the muted background of the original.
+- **Scope.** Every `Kbd` with its appearance on (the command palette, the shortcuts of a menu drawn with it). The outline style keeps its own ground.
+- **Tests.** `KitPopupLookAdditionsTest.testAThemeGivesTheGroundOfAKeyCap` (null by default and nothing drawn in the color, then one ground in the color the theme gives).
+- **Upstream.** Not proposed.
+
+### KIT-082: TimeRuler, a ground behind the names of the marks
+
+- **Component.** `glaze.kit.audio.TimeRuler.labelGround` (KIT-070, a component of the port).
+- **Before.** The name of a mark is a text without a ground: a playhead an app draws across the ruler goes through the digits it passes.
+- **Addition.** `labelGround(color)` draws each name on a ground of that color. An app that draws its playhead before the ruler gives the color the ruler is on, and the line goes under the names.
+- **Default.** None: the names have no ground, as before.
+- **Scope.** The names only: the marks are painted as before.
+- **Tests.** `KitPopupLookAdditionsTest.testTheNamesOfATimeRulerTakeAGround` (nothing drawn in the color by default, one ground a name once it is set).
+- **Upstream.** None: the component is the port's own.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

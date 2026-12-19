@@ -184,9 +184,12 @@ class Kbd extends Component implements Styled {
         }
 
         final theme = Theme.global(cx);
+        // Modified for Glaze (KIT-081): a theme may give the cap another ground than the muted one
+        final ground = theme.kbdBackground;
         final element = div()
-            .textColor(theme.mutedForeground)
-            .bg(theme.tokens.muted.background);
+            .textColor(theme.mutedForeground);
+        if (ground != null) element.bg(ground);
+        else element.bg(theme.tokens.muted.background);
         if (outlineValue) {
             element.border1().borderColor(theme.border).bg(theme.tokens.background.background);
         }
