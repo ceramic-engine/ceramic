@@ -1196,7 +1196,8 @@ class PopupMenu extends Model implements Render {
 
         final isSubmenu = item.kind == Submenu;
 
-        final itemHeight:Pixels = size == Small ? px(20.) : px(26.);
+        // Addition: the theme's own height and text size for the items
+        final itemHeight:Pixels = theme.menuItemHeight != null ? px(theme.menuItemHeight) : (size == Small ? px(20.) : px(26.));
         final radius:Pixels = size == Small ? options.radius * 0.5 : options.radius;
 
         final element = MenuItemElement.component(ix)
@@ -1228,6 +1229,7 @@ class PopupMenu extends Model implements Render {
                     menu.selectedIndex = null;
                 }
             }));
+        if (theme.menuTextSize != null) element.textSize(px(theme.menuTextSize));
         final a11yLabel = item.a11yLabel();
         if (a11yLabel != null) element.ariaLabel(a11yLabel);
 
@@ -1237,6 +1239,18 @@ class PopupMenu extends Model implements Render {
 
         switch item.kind {
             case Separator:
+                // Addition: a theme may ask for a thin line that stops before the sides
+                final inset = theme.menuSeparatorInset;
+                if (inset != null) {
+                    return element
+                        .hAuto()
+                        .p0()
+                        .my(px(3.))
+                        .mx(px(inset - 4.))
+                        .borderB(px(1.))
+                        .borderColor(glaze.kit.ThemeStyled.popoverRing(cx.app))
+                        .disabled(true);
+                }
                 return element
                     .hAuto()
                     .p0()

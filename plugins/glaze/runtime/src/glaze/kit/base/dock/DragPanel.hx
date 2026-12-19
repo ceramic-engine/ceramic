@@ -88,6 +88,19 @@ class DragPanel implements glaze.WindowLeavingDrag {
      * released (port addition, KIT-064). A tab group marks it, whether or
      * not the drop moved the panel. Shared by the clones, like the offset.
      */
+    /**
+     * Addition: whether the group the pointer was last over keeps the panel
+     * out. The preview of the drag is dimmed while it does.
+     */
+    public inline function isRefused():Bool {
+        return cells.refused;
+    }
+
+    @:allow(glaze.kit.base.dock, tests)
+    inline function setRefused(refused:Bool):Void {
+        cells.refused = refused;
+    }
+
     public inline function wasDropped():Bool {
         return cells.dropped;
     }
@@ -142,6 +155,8 @@ private class DragPanelCells {
     public var dragOffset:Point = new Point(0, 0);
 
     public var previewSize:Size = new Size(0, 0);
+
+    public var refused:Bool = false;
 
     public var dropped:Bool = false;
 

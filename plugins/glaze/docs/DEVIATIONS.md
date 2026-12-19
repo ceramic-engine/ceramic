@@ -1161,6 +1161,45 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testADockMayRevealOnlyATabThatIsCut`: at the widest left dock where a click on its last tab scrolls the strip by default, the first tab stays in view with the nearest reveal; a wide dock does not move either way.
 - **Upstream.** Not proposed.
 
+### KIT-076: Theme, the look of menus and of popup surfaces
+
+- **Component.** `glaze.kit.theme.Theme`, `glaze.kit.ThemeStyled` (`popoverRing`, `popoverInk`, `popoverShadow`), `glaze.kit.menu.PopupMenu`.
+- **Behaviour of the original.** A popup surface (a menu, the list of a select, a popover) has a hairline of a tenth of the foreground and a shadow of a tenth of black: on a dark theme neither shows. The items of a menu are in `text-sm` on rows of 26 px (20 for a small menu), and a separator is a line of 2 px from one side of the menu to the other.
+- **Addition.** Five values of the theme, null by default: `popoverRing` (the color of the hairline), `popoverShadowInk` (how dark the shadow is), `menuTextSize`, `menuItemHeight` (in pixels), and `menuSeparatorInset` (the separator becomes a line of 1 px, of the color of the hairline, that stops that far from the sides).
+- **Default.** Null: the look of the original.
+- **Scope.** Every surface drawn with `popoverStyle` or `popoverShadow`, and every `PopupMenu` (context menus, dropdown menus, submenus).
+- **Tests.** None yet. Seen on the captures of the editor that sets the five values.
+- **Upstream.** Not proposed.
+
+### KIT-077: Popover, opens on the other side of its trigger when it does not fit
+
+- **Component.** `glaze.kit.base.Positioner` (`flipsAround`, `flipped`), `glaze.kit.base.Popup.flip`, `glaze.kit.base.Popover.flip`, `glaze.kit.popover.Popover.flip`.
+- **Behaviour of the original.** A popover is anchored by a corner and clamped into the window: one that opens below a trigger near the bottom of the window is pushed up over the trigger.
+- **Addition.** A corner-anchored popup below (or above) its trigger goes above (or below) it when it does not fit on the side asked for and fits on the other one, or has more room there. It keeps its horizontal anchor, then is clamped as before.
+- **Default.** On for `glaze.kit.popover.Popover` (and so for `DropdownMenu`), unless it has an arrow, which is drawn for the anchor asked for. `flip(false)` gives the clamp of the original. Off for `glaze.kit.base.Popup` and `glaze.kit.base.Popover`.
+- **Scope.** Popovers that fit on the side they ask for are unchanged.
+- **Tests.** None yet. Seen on the captures of the editor (the color picker of a field at the bottom of the Inspector, the menu of the effects of a bus).
+- **Upstream.** Not proposed.
+
+### KIT-078: Command, a long label is truncated, and the line under the field takes a color
+
+- **Component.** `glaze.kit.command.Command.dividerColor`, `glaze.kit.command.CommandState`.
+- **Behaviour of the original.** The label of an item longer than its row is clipped at the edge, under the keybinding. The line between the search field and the list has the border color of the theme.
+- **Addition.** The default content of an item truncates its label with an ellipsis. `Command.dividerColor(color)` sets the color of the line under the field (a command laid in a dialog gives the ground of the dialog).
+- **Default.** The truncation is always on. The line keeps the border color.
+- **Scope.** Items with a custom child are unchanged.
+- **Tests.** None yet.
+- **Upstream.** Not proposed.
+
+### KIT-079: Dock, the preview of a dragged panel is opaque, and dimmed where the panel is refused
+
+- **Component.** `glaze.kit.dock.DragPanelPreview`, `glaze.kit.base.dock.DragPanel` (`isRefused`), `glaze.kit.base.dock.TabGroup.onPanelDragMove`.
+- **Behaviour of the original.** The preview is the tab at 75 % of opacity, with the border of the theme: its title is read through what is under it, and nothing tells that a group keeps the panel out (KIT-050, KIT-066).
+- **Change.** The preview is on the ground of a popover, with its hairline and its shadow (KIT-076). A group that keeps the panel out marks the drag as refused while the pointer is over it, and the title of the preview is dimmed until the pointer is over a group that takes the panel.
+- **Scope.** The preview only: where a panel lands is unchanged.
+- **Tests.** None yet. Seen on the captures of the editor (a document over a side dock).
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

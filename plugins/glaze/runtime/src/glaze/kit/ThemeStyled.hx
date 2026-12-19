@@ -69,7 +69,15 @@ class ThemeStyled {
      * light mode, white in dark: it follows the foreground).
      */
     public static function popoverRing(cx:App):Hsla {
-        return Theme.global(cx).foreground.alpha(POPOVER_RING_INK);
+        final theme = Theme.global(cx);
+        // Addition: the theme's own ring color
+        return theme.popoverRing != null ? theme.popoverRing : theme.foreground.alpha(POPOVER_RING_INK);
+    }
+
+    /** Addition: the ink of the shadow under a popup surface in this theme (see `Theme.popoverShadowInk`). */
+    public static function popoverInk(cx:App):Float {
+        final ink = Theme.global(cx).popoverShadowInk;
+        return ink != null ? ink : SURFACE_SHADOW_INK;
     }
 
     static inline function f32(value:Float):Float {
@@ -86,9 +94,9 @@ class ThemeStyled {
      * halved: CSS defines the blur radius as twice the gaussian's standard
      * deviation, GPUI's shader takes the deviation itself.
      */
-    public static function popoverShadow(ring:Hsla, strength:Float):Array<BoxShadow> {
+    public static function popoverShadow(ring:Hsla, strength:Float, inkValue:Float = SURFACE_SHADOW_INK):Array<BoxShadow> {
         final strength = clamp01(strength);
-        final ink = hsla(0., 0., 0., f32(SURFACE_SHADOW_INK * strength));
+        final ink = hsla(0., 0., 0., f32(inkValue * strength));
         return [
             new BoxShadow(0., 0., ring.alpha(f32(ring.a * strength))).withBlurRadius(0.).withSpreadRadius(1.),
             new BoxShadow(0., 4., ink).withBlurRadius(3.).withSpreadRadius(-1.),
@@ -137,7 +145,7 @@ class ThemeStyled {
         new StyleBuilder(self.style())
             .bg(theme.popover)
             .textColor(theme.popoverForeground)
-            .shadow(popoverShadow(popoverRing(cx), 1.))
+            .shadow(popoverShadow(popoverRing(cx), 1., popoverInk(cx)))
             .rounded(theme.radius);
         return self;
     }

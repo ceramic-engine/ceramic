@@ -40,6 +40,10 @@ class DragPanelPreview extends Model implements Render {
 
     public function render(window:Window, cx:Context<Dynamic>):IntoElement {
         final theme = Theme.global(cx.app);
+        // Modified for Glaze: the preview is opaque, with the outline and the shadow of a popup,
+        // so that its title is not read through what is under it. It is dimmed over a group that
+        // keeps the panel out.
+        final refused = drag != null && drag.isRefused();
         return div()
             .id('drag-panel')
             .cursorGrab()
@@ -48,12 +52,10 @@ class DragPanelPreview extends Model implements Render {
             .w24()
             .overflowHidden()
             .whitespaceNowrap()
-            .border1()
-            .borderColor(theme.border)
             .rounded(theme.radius)
-            .textColor(theme.tabForeground)
-            .bg(theme.tokens.tabActive.background)
-            .opacity(0.75)
+            .textColor(refused ? theme.mutedForeground.opacity(0.6) : theme.tabForeground)
+            .bg(theme.popover)
+            .shadow(glaze.kit.ThemeStyled.popoverShadow(glaze.kit.ThemeStyled.popoverRing(cx.app), 1., glaze.kit.ThemeStyled.popoverInk(cx.app)))
             .child(panelTitle(panel, window, cx.app))
             // Paints nothing: tells the area when the drag ends over no group (KIT-064)
             .when(drag != null && area != null, el -> el.child(new glaze.kit.base.dock.DragEndTracker(drag, area)));

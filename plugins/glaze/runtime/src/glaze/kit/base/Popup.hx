@@ -79,6 +79,13 @@ class Popup extends Component implements Styled {
      */
     @prop var onPosition:Null<(ResolvedPosition, Bounds) -> Void> = null;
 
+    /**
+     * Addition: a popup that does not fit on the side of the trigger its
+     * anchor asks for opens on the other side, instead of being clamped over
+     * the trigger. Off by default.
+     */
+    @prop var flip:Bool = false;
+
     final trigger:AnyElement;
 
     var contentElement:Null<AnyElement> = null;
@@ -185,6 +192,7 @@ class Popup extends Component implements Styled {
         }
 
         var positioner = Positioner.corner(anchor, position.value).trackedCornerPosition(position);
+        if (flip) positioner = positioner.flipsAround(triggerBounds, offset);
         final callback = onPosition;
         if (callback != null) {
             positioner = positioner.onPosition(position -> callback(position, triggerBounds.value));

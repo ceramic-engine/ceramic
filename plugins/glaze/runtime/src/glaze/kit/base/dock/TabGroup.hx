@@ -446,8 +446,17 @@ class TabGroup extends Model implements Render {
         // A panel the container keeps out of this region shows no place to land (KIT-050),
         // nor does the panel of an area this one takes nothing from (KIT-066)
         if (!takes(dragged, cx.app)) {
+            // Addition: the preview of the drag tells that this place does not take the panel
+            if (!dragged.isRefused()) {
+                dragged.setRefused(true);
+                window.refresh();
+            }
             clearDropIndicator(cx);
             return;
+        }
+        if (dragged.isRefused()) {
+            dragged.setRefused(false);
+            window.refresh();
         }
         final placement = Drag.splitPlacementAt(bounds, drag.event.position);
         // The placeholder flies in from wherever the preview currently is.

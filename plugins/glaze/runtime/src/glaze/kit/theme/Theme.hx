@@ -238,6 +238,32 @@ class Theme extends ThemeColor {
     /** Border color of tooltips, or null for the border color of the theme. */
     public var tooltipBorder:Null<Hsla> = null;
 
+    /**
+     * The color of the hairline around a popup surface (a menu, the list of
+     * a select, a popover), or null for the default: a tenth of the
+     * foreground.
+     */
+    public var popoverRing:Null<Hsla> = null;
+
+    /**
+     * How dark the shadow under a popup surface is, from 0 to 1, or null
+     * for the default (0.1). A dark theme needs more for the shadow to show.
+     */
+    public var popoverShadowInk:Null<Float> = null;
+
+    /** The size of the text of the items of a menu, in pixels, or null for the default (`text-sm`). */
+    public var menuTextSize:Null<Float> = null;
+
+    /** The height of an item of a menu, in pixels, or null for the default (26, or 20 for a small menu). */
+    public var menuItemHeight:Null<Float> = null;
+
+    /**
+     * How far from the sides of a menu its separators stop, in pixels: they
+     * are then a line of one pixel. Null for the default, a line of two
+     * pixels from one side to the other.
+     */
+    public var menuSeparatorInset:Null<Float> = null;
+
     public var transparent:Hsla = Hsla.transparentBlack();
 
     /**
@@ -326,6 +352,11 @@ class Theme extends ThemeColor {
         theme.tooltipBackground = tooltipBackground;
         theme.tooltipForeground = tooltipForeground;
         theme.tooltipBorder = tooltipBorder;
+        theme.popoverRing = popoverRing;
+        theme.popoverShadowInk = popoverShadowInk;
+        theme.menuTextSize = menuTextSize;
+        theme.menuItemHeight = menuItemHeight;
+        theme.menuSeparatorInset = menuSeparatorInset;
         theme.fontSize = fontSize;
         theme.monoFontFamily = monoFontFamily;
         theme.monoFontSize = monoFontSize;

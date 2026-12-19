@@ -219,6 +219,9 @@ class Popover extends Component implements Styled {
      */
     @prop var onPosition:Null<(ResolvedPosition, Bounds) -> Void> = null;
 
+    /** Addition: see `Popup.flip`. */
+    @prop var flip:Bool = false;
+
     @prop var defaultOpen:Bool = false;
 
     @prop var open:Null<Bool> = null;
@@ -303,7 +306,8 @@ class Popover extends Component implements Styled {
         final popup = Popup.component(id, trigger(open, window, cx))
             .refineStyle(popoverStyle)
             .anchor(anchor)
-            .offset(offset);
+            .offset(offset)
+            .flip(flip);
         final onPosition = this.onPosition;
         if (onPosition != null) {
             popup.onPosition(onPosition);

@@ -116,6 +116,11 @@ class Positioner extends Element implements ParentElement {
 
     var cornerPosition:Null<PointCell> = null;
 
+    /** Addition: the trigger a corner-anchored popup may go to the other side of (see `flipsAround`). */
+    var flipTrigger:Null<glaze.kit.base.Popup.BoundsCell> = null;
+
+    var flipOffset:Float = 0.;
+
     var onPositionCallback:Null<(ResolvedPosition) -> Void> = null;
 
     var marginValue:Float = 4.;
@@ -204,6 +209,20 @@ class Positioner extends Element implements ParentElement {
     @:allow(glaze.kit.base)
     function trackedCornerPosition(position:PointCell):Positioner {
         cornerPosition = position;
+        return this;
+    }
+
+    /**
+     * Addition: lets a corner-anchored popup that opens below (or above)
+     * `trigger` go to its other side when it does not fit on the side asked
+     * for, instead of being clamped over the trigger: a popup never covers
+     * what it comes from while one of the two sides has room for it. It
+     * keeps its horizontal anchor. `offset` is the gap kept from the trigger.
+     */
+    @:allow(glaze.kit.base)
+    function flipsAround(trigger:glaze.kit.base.Popup.BoundsCell, offset:Float):Positioner {
+        flipTrigger = trigger;
+        flipOffset = offset;
         return this;
     }
 
@@ -314,6 +333,34 @@ class Positioner extends Element implements ParentElement {
         }
         final moved = new Bounds(new Point(position.bounds.origin.x, kept.bottom()), size);
         return new ResolvedPosition(moved, position.placement);
+    }
+
+    /**
+     * Addition: the corner strategy of a popup below or above `trigger`,
+     * moved to the other side of it when the popup does not fit on the side
+     * asked for and fits on the other one, or has more room there.
+     */
+    @:allow(tests)
+    static function flipped(strategy:PositionerStrategy, trigger:Bounds, offset:Float, popupSize:Size, viewportSize:Size, margin:Edges):PositionerStrategy {
+        final bottomLimit = Math.max(viewportSize.height - margin.bottom, margin.top);
+        final availableAbove = Math.max(trigger.top() - offset - margin.top, 0.);
+        final availableBelow = Math.max(bottomLimit - trigger.bottom() - offset, 0.);
+        final height:Float = popupSize.height;
+        switch strategy {
+            case Corner(anchor, position):
+                final below = anchor == TopLeft || anchor == TopCenter || anchor == TopRight;
+                final above = anchor == BottomLeft || anchor == BottomCenter || anchor == BottomRight;
+                if (below && height > availableBelow && (height <= availableAbove || availableAbove > availableBelow)) {
+                    final other:Anchor = anchor == TopLeft ? BottomLeft : (anchor == TopCenter ? BottomCenter : BottomRight);
+                    return Corner(other, new Point(position.x, trigger.top() - offset));
+                }
+                if (above && height > availableAbove && (height <= availableBelow || availableBelow > availableAbove)) {
+                    final other:Anchor = anchor == BottomLeft ? TopLeft : (anchor == BottomCenter ? TopCenter : TopRight);
+                    return Corner(other, new Point(position.x, trigger.bottom() + offset));
+                }
+            case _:
+        }
+        return strategy;
     }
 
     static function resolvePlacement(triggerBounds:Bounds, popupSize:Size, viewportSize:Size, margin:Edges, preferred:Null<Placement>):Placement {
@@ -430,6 +477,9 @@ class Positioner extends Element implements ParentElement {
             }
         }
         final margin = marginValue;
+        if (flipTrigger != null) {
+            strategy = flipped(strategy, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), frame.map(inset -> inset + margin));
+        }
         final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin), window.systemControlsBounds());
         if (onPositionCallback != null) {
             onPositionCallback(position);

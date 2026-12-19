@@ -102,6 +102,7 @@ class Popover extends Component implements Styled implements ParentElement {
         final travel:Float = DROPDOWN_ENTER_OFFSET;
         // Read out here: the animation runs long after `cx` is gone.
         final ring = ThemeStyled.popoverRing(cx);
+        final ink = ThemeStyled.popoverInk(cx);
 
         return dropdownPositioner(bounds).child(surface.withAnimation(
             id,
@@ -109,7 +110,7 @@ class Popover extends Component implements Styled implements ParentElement {
             (surface, delta) -> surface
                 .top(glaze.Prelude.px(travel * (1. - delta)))
                 .opacity(delta)
-                .shadow(ThemeStyled.popoverShadow(ring, delta * delta * delta))
+                .shadow(ThemeStyled.popoverShadow(ring, delta * delta * delta, ink))
         ));
     }
 
@@ -122,9 +123,18 @@ class Popover extends Component implements Styled implements ParentElement {
      *
      * This names the popover's own anchor, not a corner of the trigger.
      * `TopLeft` opens below the trigger, left-aligned; `BottomRight` opens
-     * above it, right-aligned. Legacy anchoring clamps without flipping.
+     * above it, right-aligned. See `flip` for what happens when it does not fit.
      */
     @prop var anchor:Anchor = Anchor.TopLeft;
+
+    /**
+     * Addition: whether a popover that does not fit on the side of the
+     * trigger its anchor asks for opens on the other side, so that it never
+     * covers the trigger while one side has room. Null, the default: yes,
+     * unless it has an arrow (the arrow is drawn for the anchor asked for).
+     * False clamps into the window without changing side, as GPUI does.
+     */
+    @prop var flip:Null<Bool> = null;
 
     /**
      * Gap from the trigger to the surface (or arrow tip), default 0.25rem.
@@ -302,6 +312,7 @@ class Popover extends Component implements Styled implements ParentElement {
         final popover = new BasePopover(id)
             .anchor(this.anchor)
             .offset(offset)
+            .flip(flip != null ? flip : !arrow)
             .onPosition((position, trigger) -> {
                 resolved.position = position;
                 resolved.trigger = trigger;

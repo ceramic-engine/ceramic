@@ -40,6 +40,7 @@ class CommandOptions {
     public var maxH:DefiniteLength = DefiniteLength.Absolute(AbsoluteLength.Rems(18.75));
     public var scrollBounce:Null<Bool> = null;
     public var bordered:Bool = true;
+    public var dividerColor:Null<glaze.Hsla> = null;
     public var header:Null<CommandSlot> = null;
     public var footer:Null<CommandSlot> = null;
 
@@ -219,6 +220,17 @@ class Command extends Component implements Styled {
      */
     public function bordered(bordered:Bool):Command {
         options.bordered = bordered;
+        return this;
+    }
+
+    /**
+     * Addition: the color of the line between the search field and the list,
+     * default: the border of the theme. A command laid in a surface of its
+     * own (a dialog) gives the ground of that surface, so that the line reads
+     * as a gap and not as a dark stroke.
+     */
+    public function dividerColor(color:glaze.Hsla):Command {
+        options.dividerColor = color;
         return this;
     }
 

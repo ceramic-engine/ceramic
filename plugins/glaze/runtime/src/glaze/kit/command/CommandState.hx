@@ -892,13 +892,16 @@ class CommandState extends Model implements Render {
         } else {
             final row = hFlex()
                 .flex1()
+                .minW0()
                 .gap2()
                 .itemsCenter();
             if (item.iconValue != null) {
                 row.child(item.iconValue.clone().size4().textColor(iconColor));
             }
             final label = item.labelText();
-            if (label != null) row.child(label);
+            // Modified for Glaze: a label longer than its row ends with an
+            // ellipsis instead of being clipped under the keybinding.
+            if (label != null) row.child(div().minW0().truncate().child(label));
             row.intoAnyElement();
         };
 
@@ -1004,7 +1007,7 @@ class CommandState extends Model implements Render {
                 .flexNone()
                 .px3()
                 .borderB1()
-                .borderColor(theme.border)
+                .borderColor(options.dividerColor != null ? options.dividerColor : theme.border)
                 .child(Input.component(queryInput)
                     .prefix(Icon.component(IconName.Search).textColor(theme.mutedForeground))
                     .appearance(false)
