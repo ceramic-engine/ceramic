@@ -177,6 +177,44 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(DockPlacement.Left, area.placementOf(panelId('alpha')));
     }
 
+/// KIT-079
+
+    function testAGroupThatKeepsAPanelOutMarksItsDragAsRefused() {
+        final cx = custom((area, skin, make, window, cx) -> {
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx).panelView(make('beta'), cx), window, acx);
+                area.setDock(DockPlacement.Left, DockLayout.tabs().panelView(make('side'), cx), window, acx);
+                area.setDropPolicy((panel, placement, cx) -> (panel.panelName(cx) == 'side') != (placement == DockPlacement.Center));
+            });
+        });
+        final area:DockArea = built.area;
+        final center = centerGroups()[0];
+        final left = area.groupNodes(DockPlacement.Left)[0];
+        final leftGroup = area.groups.get(left.asU64()).entity;
+        final centerGroup = area.groups.get(center.asU64()).entity;
+
+        final drag = new glaze.kit.base.dock.DragPanel(panelId('alpha'), center);
+        assertFalse(drag.isRefused());
+        final over = new Bounds(new glaze.Point(0., 0.), new glaze.Size(px(200.), px(200.)));
+        final moved = () -> new glaze.DragMoveEvent<glaze.kit.base.dock.DragPanel>(
+            new glaze.MouseMoveEvent(new glaze.Point(100., 100.), glaze.MouseButton.Left, glaze.Modifiers.none()), over, drag);
+
+        // Over the dock that keeps it out: refused, and the preview (a clone of the drag) knows it
+        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(moved(), window, gcx)));
+        assertTrue(drag.isRefused());
+        assertTrue(drag.clone().isRefused());
+
+        // Back over a group that takes it
+        cx.update((window, cx) -> centerGroup.update(cx, (group, gcx) -> group.onPanelDragMove(moved(), window, gcx)));
+        assertFalse(drag.isRefused());
+
+        // Out of the bounds of a group, nothing is told
+        final outside = new glaze.DragMoveEvent<glaze.kit.base.dock.DragPanel>(
+            new glaze.MouseMoveEvent(new glaze.Point(500., 500.), glaze.MouseButton.Left, glaze.Modifiers.none()), over, drag);
+        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(outside, window, gcx)));
+        assertFalse(drag.isRefused());
+    }
+
 /// KIT-051
 
     function testTheLastPanelOfAnEmptiableCentreCloses() {

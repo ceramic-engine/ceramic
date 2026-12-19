@@ -193,8 +193,13 @@ class TimeRuler extends Component implements Styled {
         final state:RulerState = window.useKeyedState(ElementId.NamedChild(rulerId, 'ruler-state'), cx, _ -> new RulerState()).read(cx).value;
 
         final ruler = div().id(rulerId).relative().wFull().h(px(20.)).overflowHidden().textSize(px(10.)).textColor(color).refineStyle(rulerStyle);
-        ruler.child(canvas((bounds:Bounds, _, _) -> {
+        // The width the names of the marks are laid out for: the one the ruler was last drawn at
+        final width:Float = state.bounds != null ? (state.bounds.size.width : Float) : 0.;
+        ruler.child(canvas((bounds:Bounds, window:Window, cx:App) -> {
             state.bounds = bounds;
+            // The ruler is not as wide as its names were laid out for (it was just made, or its panel
+            // was resized): they are laid out again, so that they go as far as the marks
+            if (Math.abs((bounds.size.width : Float) - width) > 0.5) window.defer(cx, (window, cx) -> window.refresh());
             return null;
         }, (bounds:Bounds, _, window:Window, _) -> {
             final left:Float = bounds.origin.x;
@@ -205,17 +210,12 @@ class TimeRuler extends Component implements Styled {
                     tick.major ? color : color.opacity(0.55)));
             }
         }).absolute().inset0());
-        // The names, each to the right of its mark. The ruler lays them out again when it is as wide as it was drawn
-        final width:Float = state.bounds != null ? (state.bounds.size.width : Float) : 0.;
+        // The names, each to the right of its mark (none before the ruler was drawn once: its width is not known yet)
         if (width > 0.) {
             for (tick in ticks(from, width, zoom, bpm, beats, room)) {
                 if (tick.label == null) continue;
                 ruler.child(div().absolute().left(px(Math.round(tick.x) + 4.)).top(px(1.)).whitespaceNowrap().child(tick.label));
             }
-        }
-        else {
-            // Not drawn yet: its width is known after the first frame
-            window.defer(cx, (window, cx) -> window.refresh());
         }
         if (seek == null) return ruler;
 

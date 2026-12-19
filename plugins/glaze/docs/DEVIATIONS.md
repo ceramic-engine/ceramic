@@ -1168,7 +1168,7 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Addition.** Five values of the theme, null by default: `popoverRing` (the color of the hairline), `popoverShadowInk` (how dark the shadow is), `menuTextSize`, `menuItemHeight` (in pixels), and `menuSeparatorInset` (the separator becomes a line of 1 px, of the color of the hairline, that stops that far from the sides).
 - **Default.** Null: the look of the original.
 - **Scope.** Every surface drawn with `popoverStyle` or `popoverShadow`, and every `PopupMenu` (context menus, dropdown menus, submenus).
-- **Tests.** None yet. Seen on the captures of the editor that sets the five values.
+- **Tests.** `KitPopupLookAdditionsTest`: `testTheRingAndTheShadowOfAPopupSurfaceAreThoseOfTheOriginalUntilTheThemeSetsThem` (the five values are null, the ring and the ink are those of the original, then those the theme sets), `testAThemeSetsTheHeightAndTheTextSizeOfMenuItems`, `testAThemeMakesTheSeparatorOfAMenuAThinLineOfTheColorOfTheRing`.
 - **Upstream.** Not proposed.
 
 ### KIT-077: Popover, opens on the other side of its trigger when it does not fit
@@ -1176,9 +1176,9 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Component.** `glaze.kit.base.Positioner` (`flipsAround`, `flipped`), `glaze.kit.base.Popup.flip`, `glaze.kit.base.Popover.flip`, `glaze.kit.popover.Popover.flip`.
 - **Behaviour of the original.** A popover is anchored by a corner and clamped into the window: one that opens below a trigger near the bottom of the window is pushed up over the trigger.
 - **Addition.** A corner-anchored popup below (or above) its trigger goes above (or below) it when it does not fit on the side asked for and fits on the other one, or has more room there. It keeps its horizontal anchor, then is clamped as before.
-- **Default.** On for `glaze.kit.popover.Popover` (and so for `DropdownMenu`), unless it has an arrow, which is drawn for the anchor asked for. `flip(false)` gives the clamp of the original. Off for `glaze.kit.base.Popup` and `glaze.kit.base.Popover`.
+- **Default.** On for `glaze.kit.popover.Popover` (and so for `DropdownMenu`), unless it has an arrow, which is drawn for the anchor asked for: a default of the original changed, for every app, since a popover that covers the field or the button it comes from is a defect wherever it happens. `flip(false)` gives the clamp of the original. Off for `glaze.kit.base.Popup` and `glaze.kit.base.Popover`.
 - **Scope.** Popovers that fit on the side they ask for are unchanged.
-- **Tests.** None yet. Seen on the captures of the editor (the color picker of a field at the bottom of the Inspector, the menu of the effects of a bus).
+- **Tests.** `KitPopupLookAdditionsTest`: the strategy alone (`testAPopupThatFitsOnTheSideAskedForStaysThere`, `testAPopupThatDoesNotFitBelowGoesAboveItsTrigger`, `testAPopupThatDoesNotFitAboveGoesBelowItsTrigger`, `testAPopupThatFitsOnNoSideGoesWhereThereIsMoreRoom`), and a popover drawn in a window (`testAPopoverOpensAboveATriggerAtTheBottomOfTheWindow`, `testAPopoverWithRoomBelowOpensBelow`, `testAPopoverToldNotToFlipIsClampedOverItsTrigger`). No test of the original asserted the clamp over the trigger: none had to change.
 - **Upstream.** Not proposed.
 
 ### KIT-078: Command, a long label is truncated, and the line under the field takes a color
@@ -1186,9 +1186,9 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Component.** `glaze.kit.command.Command.dividerColor`, `glaze.kit.command.CommandState`.
 - **Behaviour of the original.** The label of an item longer than its row is clipped at the edge, under the keybinding. The line between the search field and the list has the border color of the theme.
 - **Addition.** The default content of an item truncates its label with an ellipsis. `Command.dividerColor(color)` sets the color of the line under the field (a command laid in a dialog gives the ground of the dialog).
-- **Default.** The truncation is always on. The line keeps the border color.
-- **Scope.** Items with a custom child are unchanged.
-- **Tests.** None yet.
+- **Default.** The truncation is always on: a default of the original changed (a label cut in the middle of a letter under the keybinding was a defect for every app). The line keeps the border color.
+- **Scope.** Items with a custom child are unchanged. The least width of an item is unchanged (the tests of the original that measure it pass as they were).
+- **Tests.** `KitPopupLookAdditionsTest.testALongLabelOfACommandIsTruncated`, `testTheLineUnderTheFieldOfACommandTakesAColor`.
 - **Upstream.** Not proposed.
 
 ### KIT-079: Dock, the preview of a dragged panel is opaque, and dimmed where the panel is refused
@@ -1196,9 +1196,20 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Component.** `glaze.kit.dock.DragPanelPreview`, `glaze.kit.base.dock.DragPanel` (`isRefused`), `glaze.kit.base.dock.TabGroup.onPanelDragMove`.
 - **Behaviour of the original.** The preview is the tab at 75 % of opacity, with the border of the theme: its title is read through what is under it, and nothing tells that a group keeps the panel out (KIT-050, KIT-066).
 - **Change.** The preview is on the ground of a popover, with its hairline and its shadow (KIT-076). A group that keeps the panel out marks the drag as refused while the pointer is over it, and the title of the preview is dimmed until the pointer is over a group that takes the panel.
+- **Default.** A default of the original changed, for every app: a title at 75 % of opacity over the tabs and the content it is dragged across is hard to read whatever the app, and the opaque preview takes its ground, its hairline and its shadow from the theme of the app (those of its popovers), not from a look of its own. Without a policy that keeps panels out (KIT-050, KIT-066) nothing is ever refused and the title is never dimmed.
 - **Scope.** The preview only: where a panel lands is unchanged.
-- **Tests.** None yet. Seen on the captures of the editor (a document over a side dock).
+- **Tests.** `KitDockAdditionsTest.testAGroupThatKeepsAPanelOutMarksItsDragAsRefused` (refused over a group that keeps the panel out, the clone the preview holds knows it, not refused again over a group that takes it). The look of the preview is seen on the captures of the editor (a document over a side dock).
 - **Upstream.** Not proposed.
+
+### KIT-080: TimeRuler, the names of the marks follow the width of the ruler
+
+- **Component.** `glaze.kit.audio.TimeRuler` (KIT-070, a component of the port).
+- **Before.** The names of the marks are elements laid out from the width the ruler had in the last frame, and the ruler asked for another frame only while it had no width yet. A ruler drawn narrow then given more room (a panel laid out again, a window resized) kept names up to its old width: its marks went to its right edge, its names stopped before.
+- **Change.** The ruler asks for another frame whenever the width it is drawn at is not the one its names were laid out for.
+- **Default.** Always on: a fix, for every app.
+- **Scope.** A ruler whose width does not change draws as before.
+- **Tests.** `KitPopupLookAdditionsTest.testTheNamesOfATimeRulerFollowItsWidth`.
+- **Upstream.** None: the component is the port's own.
 
 ## Engine deviations (internals, no change of output)
 

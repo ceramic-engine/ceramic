@@ -142,6 +142,7 @@ class Tests {
         runner.add(new tests.kit.ComponentModalsTest());
         runner.add(new tests.kit.KitDialogAdditionsTest());
         runner.add(new tests.kit.KitPopupAdditionsTest());
+        runner.add(new tests.kit.KitPopupLookAdditionsTest());
         // gpui-kit (wave 5: popovers, tooltips, hover cards)
         runner.add(new tests.kit.BaseOverlaysTest());
         runner.add(new tests.kit.ComponentOverlaysTest());

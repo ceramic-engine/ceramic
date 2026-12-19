@@ -1,0 +1,299 @@
+// New tests for the Haxe port of gpui-kit (no gpui-kit origin): the kit additions without upstream
+// equivalent (KIT-nnn in docs/DEVIATIONS.md). See NOTICE.md.
+package tests.kit;
+
+import glaze.Anchor;
+import glaze.AvailableSpace;
+import glaze.Bounds;
+import glaze.Context;
+import glaze.Edges;
+import glaze.Entity;
+import glaze.Hsla;
+import glaze.Point;
+import glaze.Size;
+import glaze.SizeOf;
+import glaze.kit.ThemeStyled;
+import glaze.kit.audio.TimeRuler;
+import glaze.kit.base.Positioner;
+import glaze.kit.base.Positioner.PositionerStrategy;
+import glaze.kit.command.Command;
+import glaze.kit.command.CommandItem;
+import glaze.kit.command.CommandItem.CommandEntry;
+import glaze.kit.command.CommandState;
+import glaze.kit.command.CommandState.CommandModel;
+import glaze.kit.menu.PopupMenu;
+import glaze.kit.menu.PopupMenu.PopupMenuItem;
+import glaze.kit.popover.Popover;
+import glaze.kit.theme.Theme;
+import testing.VisualTestContext;
+
+import glaze.Prelude.*;
+
+/**
+ * The look of popup surfaces and of menus a theme can set (KIT-076), a
+ * popover that opens on the other side of its trigger when it does not fit
+ * (KIT-077), the label and the line of a command (KIT-078), and the names of
+ * a time ruler that follow its width (KIT-080).
+ */
+@:access(glaze.kit.command.CommandState)
+@:access(glaze.kit.command.Command)
+class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
+
+    static final MARKER = hsla(0.55, 0.8, 0.5, 1.);
+
+    override function setup() {
+        super.setup();
+        app.update(cx -> glaze.kit.Kit.init(cx));
+    }
+
+    static function sameColor(a:Hsla, b:Hsla):Bool {
+        return Math.abs(a.h - b.h) < 0.0001 && Math.abs(a.s - b.s) < 0.0001 && Math.abs(a.l - b.l) < 0.0001 && Math.abs(a.a - b.a) < 0.0001;
+    }
+
+    /** How many quads of the frame drawn last have a border of `color`. */
+    function bordered(cx:VisualTestContext, color:Hsla):Int {
+        var count = 0;
+        for (entry in quads(cx)) {
+            final quad = entry.quad;
+            if (Math.abs(quad.borderColorH - color.h) < 0.0001 && Math.abs(quad.borderColorS - color.s) < 0.0001
+                && Math.abs(quad.borderColorL - color.l) < 0.0001 && Math.abs(quad.borderColorA - color.a) < 0.0001) count++;
+        }
+        return count;
+    }
+
+/// KIT-076
+
+    function testTheRingAndTheShadowOfAPopupSurfaceAreThoseOfTheOriginalUntilTheThemeSetsThem() {
+        app.update(cx -> {
+            final theme = Theme.global(cx);
+            assertNull(theme.popoverRing);
+            assertNull(theme.popoverShadowInk);
+            assertNull(theme.menuTextSize);
+            assertNull(theme.menuItemHeight);
+            assertNull(theme.menuSeparatorInset);
+            // Null: a tenth of the foreground, and a tenth of black
+            assertTrue(sameColor(theme.foreground.alpha(0.1), ThemeStyled.popoverRing(cx)));
+            assertEquals(0.1, ThemeStyled.popoverInk(cx));
+
+            Theme.update(cx, theme -> {
+                theme.popoverRing = MARKER;
+                theme.popoverShadowInk = 0.5;
+                return null;
+            });
+            assertTrue(sameColor(MARKER, ThemeStyled.popoverRing(cx)));
+            assertEquals(0.5, ThemeStyled.popoverInk(cx));
+        });
+    }
+
+    /** The bounds of a menu of three items drawn in a window, with a separator before the last one or not. */
+    function menuBounds(separator:Bool):{bounds:Bounds, cx:VisualTestContext} {
+        var held:Null<Entity<PopupMenu>> = null;
+        final cx = open((_, _) -> div().p(px(20.)).flex().itemsStart().child(held != null ? probe('menu', held) : null), 800, 600, true);
+        held = cx.update((window, app) -> PopupMenu.build(window, app, (menu, _, _) -> {
+            menu.item(PopupMenuItem.create('The first item of a menu that is wide')).item(PopupMenuItem.create('Two'));
+            if (separator) menu.separator();
+            return menu.item(PopupMenuItem.create('Three'));
+        }));
+        rerender(cx);
+        draw(cx);
+        return {bounds: boundsOf(cx, 'menu'), cx: cx};
+    }
+
+    function testAThemeSetsTheHeightAndTheTextSizeOfMenuItems() {
+        final plain = menuBounds(false).bounds;
+        assertNotNull(plain);
+
+        // Three items of 40 pixels in place of three of 26
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.menuItemHeight = 40.;
+            return null;
+        }));
+        final tall = menuBounds(false).bounds;
+        assertEquals((plain.size.height : Float) + 3 * 14., (tall.size.height : Float));
+        assertEquals((plain.size.width : Float), (tall.size.width : Float));
+
+        // A larger text makes a wider menu
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.menuItemHeight = null;
+            theme.menuTextSize = 28.;
+            return null;
+        }));
+        final large = menuBounds(false).bounds;
+        assertEquals((plain.size.height : Float), (large.size.height : Float));
+        assertTrue((large.size.width : Float) > (plain.size.width : Float));
+    }
+
+    function testAThemeMakesTheSeparatorOfAMenuAThinLineOfTheColorOfTheRing() {
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.popoverRing = MARKER;
+            return null;
+        }));
+        // The separator of the original: no line in the color of the ring
+        final original = menuBounds(true);
+        final without = menuBounds(false);
+        assertEquals(bordered(without.cx, MARKER), bordered(original.cx, MARKER));
+
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.menuSeparatorInset = 10.;
+            return null;
+        }));
+        final thin = menuBounds(true);
+        assertEquals(bordered(without.cx, MARKER) + 1, bordered(thin.cx, MARKER));
+        assertTrue((thin.bounds.size.height : Float) != (original.bounds.size.height : Float));
+    }
+
+/// KIT-077
+
+    static final VIEWPORT = new Size(px(800.), px(600.));
+
+    static final MARGIN = new Edges(8., 8., 8., 8.);
+
+    static function describe(strategy:PositionerStrategy):String {
+        return switch strategy {
+            case Corner(anchor, position): '$anchor ${(position.x : Float)},${(position.y : Float)}';
+            case _: 'other';
+        }
+    }
+
+    static function flippedFor(anchor:Anchor, triggerTop:Float, popupHeight:Float, ?viewport:Size):String {
+        final trigger = new Bounds(new Point(100., triggerTop), new Size(px(80.), px(24.)));
+        final position = new Point(100., anchor == TopLeft || anchor == TopRight ? triggerTop + 24. + 4. : triggerTop - 4.);
+        return describe(Positioner.flipped(Corner(anchor, position), trigger, 4., new Size(px(200.), px(popupHeight)),
+            viewport != null ? viewport : VIEWPORT, MARGIN));
+    }
+
+    function testAPopupThatFitsOnTheSideAskedForStaysThere() {
+        assertEquals('TopLeft 100,128', flippedFor(TopLeft, 100., 150.));
+        assertEquals('BottomLeft 100,396', flippedFor(BottomLeft, 400., 150.));
+    }
+
+    function testAPopupThatDoesNotFitBelowGoesAboveItsTrigger() {
+        // 64 pixels under the trigger, 488 above it: its bottom corner goes right above the trigger
+        assertEquals('BottomLeft 100,496', flippedFor(TopLeft, 500., 150.));
+        assertEquals('BottomRight 100,496', flippedFor(TopRight, 500., 150.));
+    }
+
+    function testAPopupThatDoesNotFitAboveGoesBelowItsTrigger() {
+        // 38 pixels above the trigger: its top corner goes right under the trigger
+        assertEquals('TopRight 100,78', flippedFor(BottomRight, 50., 150.));
+    }
+
+    function testAPopupThatFitsOnNoSideGoesWhereThereIsMoreRoom() {
+        final small = new Size(px(800.), px(200.));
+        // 108 pixels above, 44 below: above
+        assertEquals('BottomLeft 100,116', flippedFor(TopLeft, 120., 300., small));
+        // 28 pixels above, 124 below: it stays below
+        assertEquals('TopLeft 100,68', flippedFor(TopLeft, 40., 300., small));
+    }
+
+    /** A popover of 200 pixels opened from a mark at the bottom (or at the top) of the window: the mark and the content. */
+    function openedPopover(atBottom:Bool, ?flip:Bool):{mark:Bounds, content:Bounds} {
+        final closed = hsla(0.1, 0.9, 0.5, 1.);
+        final inside = hsla(0.7, 0.9, 0.5, 1.);
+        final cx = open((_, _) -> {
+            final popover = Popover.component('mark')
+                .triggerElement((_, _, _) -> probe('mark', div().w(px(40.)).h(px(20.)).bg(closed)))
+                .content((_, _, _) -> div().w(px(120.)).h(px(200.)).bg(inside));
+            if (flip != null) popover.flip(flip);
+            final column = div().sizeFull().p(px(20.)).flex().flexCol();
+            if (atBottom) column.justifyEnd();
+            return column.child(div().flex().child(popover));
+        }, 800, 600, true);
+        draw(cx);
+        final mark = boundsOf(cx, 'mark');
+        cx.simulateClick(mark.center());
+        for (_ in 0...20) nextFrame(cx);
+        final filled = quadsFilled(cx, inside);
+        assertEquals(1, filled.length, 'the content shows');
+        return {mark: boundsOf(cx, 'mark'), content: filled[0].bounds};
+    }
+
+    function testAPopoverOpensAboveATriggerAtTheBottomOfTheWindow() {
+        final opened = openedPopover(true);
+        // Above its trigger, which it does not cover
+        assertTrue((opened.content.bottom() : Float) <= (opened.mark.top() : Float));
+        assertTrue((opened.content.top() : Float) >= 0.);
+    }
+
+    function testAPopoverWithRoomBelowOpensBelow() {
+        final opened = openedPopover(false);
+        assertTrue((opened.content.top() : Float) >= (opened.mark.bottom() : Float));
+    }
+
+    function testAPopoverToldNotToFlipIsClampedOverItsTrigger() {
+        final opened = openedPopover(true, false);
+        // The clamp of the original: pushed up into the window, over the trigger
+        assertTrue((opened.content.bottom() : Float) > (opened.mark.top() : Float));
+        assertTrue((opened.content.bottom() : Float) <= 600.);
+    }
+
+/// KIT-078
+
+    function commandState(cx:VisualTestContext, label:String):Entity<CommandState> {
+        return cx.update((window, app) -> app.newEntity((c:Context<CommandState>) -> {
+            final state = new CommandState(window, c);
+            final model = new CommandModel();
+            model.entries = [CommandEntry.Item(new CommandItem().label(label))];
+            model.searchable = true;
+            model.filterable = true;
+            state.installModel(model, c);
+            return state;
+        }));
+    }
+
+    /** A command 200 pixels wide with one item, drawn in a window. `color`: the color given to the line under its field. */
+    function drawnCommand(label:String, ?color:Hsla):VisualTestContext {
+        var held:Null<Entity<CommandState>> = null;
+        final cx = open((_, _) -> {
+            if (held == null) return div().sizeFull();
+            final command = new Command(held).item(new CommandItem().label(label));
+            if (color != null) command.dividerColor(color);
+            return div().w(px(200.)).child(command);
+        }, 800, 600, true);
+        held = commandState(cx, label);
+        rerender(cx);
+        draw(cx);
+        return cx;
+    }
+
+    function testALongLabelOfACommandIsTruncated() {
+        final glyphs = (label:String) -> drawnCommand(label).update((window, _) -> window.renderedScene().monochromeSprites.length);
+        final short = glyphs('Calendar');
+        final long = glyphs('Calendar of every meeting of the whole team for the coming year and the one after');
+        // The label ends with an ellipsis where its row ends: far fewer glyphs are drawn than it has letters
+        assertTrue(long > short);
+        assertTrue(long < short + 40, 'drawn $long glyphs, $short for a short label');
+    }
+
+    function testTheLineUnderTheFieldOfACommandTakesAColor() {
+        // The border of the theme by default
+        final plain = drawnCommand('Calendar');
+        assertEquals(0, bordered(plain, MARKER));
+        final colored = drawnCommand('Calendar', MARKER);
+        assertTrue(bordered(colored, MARKER) > 0);
+    }
+
+/// KIT-080
+
+    /** How many glyphs and marks a ruler draws in a window, after its container was given `width`. */
+    function rulerSprites(startWidth:Float, width:Float):Int {
+        var shown = startWidth;
+        final cx = open((_, _) -> div().p(px(10.)).child(div().w(px(shown)).child(TimeRuler.component('ruler').start(0.).scale(100.))), 1000, 200, true);
+        for (_ in 0...3) nextFrame(cx);
+        if (width != startWidth) {
+            shown = width;
+            rerender(cx);
+            for (_ in 0...3) nextFrame(cx);
+        }
+        return cx.update((window, _) -> window.renderedScene().monochromeSprites.length);
+    }
+
+    function testTheNamesOfATimeRulerFollowItsWidth() {
+        final narrow = rulerSprites(200., 200.);
+        final wide = rulerSprites(800., 800.);
+        assertTrue(wide > narrow);
+        // A ruler made narrow then widened names its marks as far as one made wide
+        assertEquals(wide, rulerSprites(200., 800.));
+    }
+
+}
