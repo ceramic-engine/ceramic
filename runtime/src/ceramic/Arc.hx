@@ -117,7 +117,7 @@ class Arc extends Mesh {
      *
      * Use INSIDE with thickness = radius to create filled shapes.
      */
-    @field({ "default": 'middle', editor: { group: 'Shape', label: 'Thickness goes', choices: ['inside', 'middle', 'outside'] } }) public var borderPosition(default,set):BorderPosition = MIDDLE;
+    @field({ "default": 'middle', editor: { group: 'Shape', label: 'Stroke', choices: ['inside', 'middle', 'outside'] } }) public var borderPosition(default,set):BorderPosition = MIDDLE;
     inline function set_borderPosition(borderPosition:BorderPosition):BorderPosition {
         if (this.borderPosition == borderPosition) return borderPosition;
         this.borderPosition = borderPosition;

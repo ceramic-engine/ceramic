@@ -141,7 +141,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture horizontally.
      * When false, the texture is stretched to fill the width instead of tiling.
      */
-    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat X' } }) public var repeatX(default, set):Bool = true;
+    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat X', row: 'Repeat', lead: 'X' } }) public var repeatX(default, set):Bool = true;
     function set_repeatX(repeatX:Bool):Bool {
         if (this.repeatX != repeatX) {
             this.repeatX = repeatX;
@@ -154,7 +154,7 @@ class Repeat extends Visual {
      * Whether to repeat the texture vertically.
      * When false, the texture is stretched to fill the height instead of tiling.
      */
-    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat Y' } }) public var repeatY(default, set):Bool = true;
+    @field({ "default": true, editor: { group: 'Repeat', label: 'Repeat Y', row: 'Repeat', lead: 'Y' } }) public var repeatY(default, set):Bool = true;
     function set_repeatY(repeatY:Bool):Bool {
         if (this.repeatY != repeatY) {
             this.repeatY = repeatY;
@@ -185,7 +185,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles horizontally.
      * Creates a seamless pattern by flipping every other column.
      */
-    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror X' } }) public var mirrorX(default,set):Bool = false;
+    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror X', row: 'Mirror', lead: 'X' } }) public var mirrorX(default,set):Bool = false;
     inline function set_mirrorX(mirrorX:Bool):Bool {
         if (this.mirrorX != mirrorX) {
             this.mirrorX = mirrorX;
@@ -198,7 +198,7 @@ class Repeat extends Visual {
      * Whether to mirror alternate tiles vertically.
      * Creates a seamless pattern by flipping every other row.
      */
-    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror Y' } }) public var mirrorY(default,set):Bool = false;
+    @field({ "default": false, editor: { group: 'Repeat', label: 'Mirror Y', row: 'Mirror', lead: 'Y' } }) public var mirrorY(default,set):Bool = false;
     inline function set_mirrorY(mirrorY:Bool):Bool {
         if (this.mirrorY != mirrorY) {
             this.mirrorY = mirrorY;

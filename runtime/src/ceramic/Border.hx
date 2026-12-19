@@ -44,7 +44,7 @@ class Border extends Mesh {
      * Position of the border relative to the rectangle bounds.
      * Can be INSIDE, OUTSIDE, or CENTERED.
      */
-    @field({ "default": 'inside', editor: { group: 'Shape', label: 'Drawn', choices: ['inside', 'middle', 'outside'] } }) public var borderPosition(default,set):BorderPosition = INSIDE;
+    @field({ "default": 'inside', editor: { group: 'Shape', label: 'Stroke', choices: ['inside', 'middle', 'outside'] } }) public var borderPosition(default,set):BorderPosition = INSIDE;
     inline function set_borderPosition(borderPosition:BorderPosition):BorderPosition {
         if (this.borderPosition == borderPosition) return borderPosition;
         this.borderPosition = borderPosition;
