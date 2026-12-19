@@ -263,6 +263,26 @@ class Cityscape {
      */
     public var wordBasedSuggestions:String = 'matchingDocuments';
 
+    /**
+     * Cityscape addition: whether the rows of the quick fix menu start
+     * with the codicon of their group (Monaco's action list: the wrench of
+     * a refactoring, the lightbulb of a quick fix). `false` leaves the
+     * titles of the groups alone tell what the actions are, for a host
+     * whose menus have no icons. True by default, like Monaco.
+     */
+    public var codeActionIcons:Bool = true;
+
+    /**
+     * Cityscape addition: where the quick fix menu opens when the
+     * selection is not empty. `false`, the default, like Monaco: under the
+     * start of the selection, over the lines selected after it. `true`:
+     * under the end of the selection (above it when there is no room
+     * below), so that what an action is about to change stays in view. A
+     * selection that ends at the start of a line ends, for this, at the
+     * end of the line before.
+     */
+    public var codeActionsBelowSelection:Bool = false;
+
     var _hoverParticipants:Null<Array<(editor:cityscape.view.EditorBrowser.ICodeEditor) -> cityscape.contrib.hover.view.HoverTypes.IEditorHoverParticipant>> = null;
 
     /**

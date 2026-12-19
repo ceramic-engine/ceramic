@@ -394,6 +394,18 @@ class LspClient {
      */
     public var onError:Null<(message:String, error:Dynamic) -> Void> = null;
 
+    /**
+     * Called with each completion item made from an item of the server,
+     * before the list is given to the editor, for a host to adjust it in
+     * place: a server that writes the package of a type inside its label
+     * (`Name - pack.Name`) gets a label with a description
+     * (`{label: 'Name', description: 'pack'}`), which the suggest widget
+     * shows muted at the end of the row. The LSP item stays in
+     * `LspConversions.originalOf(item)`. Null by default: the items are
+     * shown as the server gave them.
+     */
+    public var onCompletionItem:Null<(item:cityscape.common.Languages.CompletionItem) -> Void> = null;
+
     var started:Bool = false;
     var nextId:Int = 1;
     var syncKind:Int = 0;

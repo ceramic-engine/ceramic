@@ -242,10 +242,10 @@ class OverflowWidgetsBoundsTest extends TestCase {
         near(lineBox(editor, lineNumber).origin.y - box.origin.y - ContentWidgetPositioner.TOP_HEIGHT, h.bounds.size.height, 'the room above');
     }
 
-    function showMenu(editor:CityscapeEditor, lineNumber:Int):CodeActionWidget {
+    function showMenu(editor:CityscapeEditor, lineNumber:Int, title:String = 'Action '):CodeActionWidget {
         final menu = new CodeActionWidget(editor.getEditor());
         final group:ActionGroup = {kind: HierarchicalKind.Empty, title: 'More Actions...'};
-        final items:Array<IActionListItem> = [for (i in 0...40) {kind: ActionListItemKind.Action, group: group, label: 'Action ' + i}];
+        final items:Array<IActionListItem> = [for (i in 0...40) {kind: ActionListItemKind.Action, group: group, label: title + i}];
         final line = lineBox(editor, lineNumber);
         menu.show(items, {onSelect: (_, _) -> {}, onHide: _ -> {}, onFocus: _ -> {}}, line);
         draw();
@@ -254,6 +254,26 @@ class OverflowWidgetsBoundsTest extends TestCase {
         assertTrue(menu.isVisible);
         assertNotNull(menu.menuBounds);
         return menu;
+    }
+
+    /**
+     * `Cityscape.codeActionIcons` off: the rows of the quick fix menu are
+     * plain rows of the kit's menu, narrower by the icon and its gap.
+     */
+    static inline final LONG_TITLE = 'An action whose title is wider than the least width of the menu ';
+
+    function testCodeActionMenuWithoutIcons() {
+        final withIcons = open();
+        final a = showMenu(withIcons, 3, LONG_TITLE);
+        final iconsWidth:Float = a.menuBounds.size.width;
+        a.hide();
+
+        final plain = open();
+        plain.getEditor().context.codeActionIcons = false;
+        final b = showMenu(plain, 3, LONG_TITLE);
+        assertEquals(40, b.getItems().length);
+        assertTrue(b.menuBounds.size.width < iconsWidth, 'narrower without icons: ' + b.menuBounds.size.width + ' < ' + iconsWidth);
+        b.hide();
     }
 
     /**

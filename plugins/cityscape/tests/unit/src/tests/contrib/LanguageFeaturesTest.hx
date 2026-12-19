@@ -275,6 +275,36 @@ class LanguageFeaturesTest extends TestCase {
         assertFalse(menu.isVisible);
     }
 
+    /**
+     * `Cityscape.codeActionsBelowSelection`: the menu is anchored at the
+     * end of a selection that is not empty (Monaco: at its start).
+     */
+    function testCodeActionMenuAnchoredAtTheEndOfTheSelection() {
+        final editor = newEditor();
+        final controller = CodeActionController.get(editor);
+        final start = new Position(1, 2);
+        // foo [bar\nbaz] qux
+        editor.setSelection(new Range(1, 2, 2, 4));
+        var at = @:privateAccess controller.menuPosition(start);
+        assertEquals(1, at.lineNumber);
+        assertEquals(2, at.column);
+
+        context.codeActionsBelowSelection = true;
+        at = @:privateAccess controller.menuPosition(start);
+        assertEquals(2, at.lineNumber);
+        assertEquals(4, at.column);
+        // Whole lines: the end of the last line selected, not the start of the line after
+        editor.setSelection(new Range(1, 1, 2, 1));
+        at = @:privateAccess controller.menuPosition(new Position(1, 1));
+        assertEquals(1, at.lineNumber);
+        assertEquals(8, at.column);
+        // An empty selection: where the actions were asked for
+        editor.setSelection(new Range(1, 2, 1, 2));
+        at = @:privateAccess controller.menuPosition(start);
+        assertEquals(1, at.lineNumber);
+        assertEquals(2, at.column);
+    }
+
     function testLightbulbOnTheLineOfAQuickFix() {
         publishError();
         final editor = newEditor();

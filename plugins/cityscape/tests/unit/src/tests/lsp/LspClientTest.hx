@@ -746,6 +746,29 @@ class LspClientTest extends TestCase {
 
     //#region providers
 
+    function testCompletionItemsAdjustedByTheHost() {
+        final setup = startWithModel('foo.bar');
+        final model = setup.model;
+        final provider = setup.context.languageFeaturesService.completionProvider.ordered(model)[0];
+        // Each item of the server goes through the host, which may give it a label with a description
+        final seen:Array<String> = [];
+        setup.client.onCompletionItem = item -> {
+            final name:String = item.label;
+            seen.push(name);
+            final label:cityscape.common.Languages.CompletionItemLabel = {label: name, description: 'from the host'};
+            item.label = label;
+        };
+        var list:Null<CompletionList> = null;
+        provider.provideCompletionItems(model, new Position(1, 5), {triggerKind: CompletionTriggerKind.Invoke}, CancellationTokens.None, l -> list = l);
+        assertNotNull(list);
+        assertDeepEquals(['alpha', 'beta'], seen);
+        final label:cityscape.common.Languages.CompletionItemLabel = list.suggestions[0].label;
+        assertEquals('alpha', label.label);
+        assertEquals('from the host', label.description);
+        // The item of the server is still the one sent back to resolve the item
+        assertEquals('alpha', cityscape.lsp.LspConversions.originalOf(list.suggestions[0]).label);
+    }
+
     function testCompletion() {
         final setup = startWithModel('foo.bar');
         final model = setup.model;

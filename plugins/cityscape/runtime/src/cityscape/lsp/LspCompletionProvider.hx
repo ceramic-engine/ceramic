@@ -57,7 +57,14 @@ class LspCompletionProvider implements CompletionItemProvider {
                 resolve(null);
                 return;
             }
-            resolve(LspConversions.toCompletionList(result));
+            final list = LspConversions.toCompletionList(result);
+            final adjust = client.onCompletionItem;
+            if (adjust != null && list != null) {
+                for (item in list.suggestions) {
+                    adjust(item);
+                }
+            }
+            resolve(list);
         });
     }
 

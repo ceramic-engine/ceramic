@@ -229,7 +229,7 @@ class CodeActionController extends Disposable implements IEditorContribution {
                 }
 
                 this._activeCodeActions.value = actions;
-                this.showCodeActionList(actions, this.toCoords(newState.position), {includeDisabledActions: includeDisabledActions, fromLightbulb: false});
+                this.showCodeActionList(actions, this.toCoords(this.menuPosition(newState.position)), {includeDisabledActions: includeDisabledActions, fromLightbulb: false});
             }
             else {
                 if (_actionWidget != null && _actionWidget.isVisible) {
@@ -327,6 +327,28 @@ class CodeActionController extends Disposable implements IEditorContribution {
             delegate,
             at
         );
+    }
+
+    /**
+     * Where the list of actions asked for at `position` (the start of the
+     * selection) is anchored: there, like Monaco, or at the end of a
+     * selection that is not empty with `Cityscape.codeActionsBelowSelection`.
+     */
+    function menuPosition(position:IPosition):IPosition {
+        if (!this._editor.context.codeActionsBelowSelection || !this._editor.hasModel()) {
+            return position;
+        }
+        final selection = this._editor.getSelection();
+        if (selection == null || selection.isEmpty()) {
+            return position;
+        }
+        final end = selection.getEndPosition();
+        if (end.column == 1 && end.lineNumber > selection.startLineNumber) {
+            // The selection of whole lines ends before the line after them
+            final line = end.lineNumber - 1;
+            return new Position(line, this._editor.getModel().getLineMaxColumn(line));
+        }
+        return end;
     }
 
     function toCoords(position:IPosition):Null<Bounds> {

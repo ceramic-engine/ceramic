@@ -304,6 +304,13 @@ class CodeActionWidget implements IOverlayWidget implements IDisposable {
                     }
                     first = false;
                     final label = item.label != null ? item.label : '';
+                    if (!editor.context.codeActionIcons) {
+                        // `Cityscape.codeActionIcons` off: a plain row of the kit's menu
+                        menu.item(PopupMenuItem.create(label)
+                            .disabled(item.disabled == true)
+                            .onClick((_:ClickEvent, _:Window, _:App) -> select(index)));
+                        continue;
+                    }
                     final iconData = Codicons.svg(iconOf(item));
                     final iconColor = iconColorOf(editor, item);
                     // a row of its own: the kit's menu icons are 12 pixels
