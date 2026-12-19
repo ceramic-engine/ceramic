@@ -1231,6 +1231,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitPopupLookAdditionsTest.testTheNamesOfATimeRulerTakeAGround` (nothing drawn in the color by default, one ground a name once it is set).
 - **Upstream.** None: the component is the port's own.
 
+### KIT-083: Popover, stays on the side it opened on while it fits there
+
+- **Component.** `glaze.kit.base.Positioner` (`flippedKeeping`, `otherSide`, `flipsAround`), `glaze.kit.base.Popup` (`FlipMemory`, kept in `PopupAnchorState`).
+- **Before.** A popup that flips (KIT-077) chooses its side at each frame from its size of the moment: a popover that opened above its trigger for lack of room below goes back below as soon as its content gets short enough (a list narrowed by a search), and jumps across its trigger while the user types.
+- **Addition.** The side is chosen when the popup opens and kept while it is open. At each frame the popup is first tried on the side it is on, and changes side only when it no longer fits there and fits, or has more room, on the other one. Closing it forgets the side.
+- **Default.** Changed for every popup that flips (`glaze.kit.popover.Popover` and `DropdownMenu` by default since KIT-077, `Popup.flip(true)` and `base.Popover.flip(true)`): a default of KIT-077 changed, for every app, since a popup that moves to the other side of its trigger while it is used is a defect wherever it happens. A popup still never covers its trigger while one of the two sides has room for it. Popups that do not flip are unchanged.
+- **Scope.** Only the frames after the first one of an open popup whose size changed.
+- **Tests.** `KitPopupLookAdditionsTest`: `testAPopupThatWentAboveStaysThereWhenItGetsShorter`, `testAPopupKeptOnASideLeavesItWhenItNoLongerFitsThere`. The tests of KIT-077 pass unchanged.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

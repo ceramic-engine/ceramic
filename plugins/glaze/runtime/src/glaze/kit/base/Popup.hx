@@ -37,6 +37,25 @@ class PopupAnchorState {
 
     public var captured:Bool = false;
 
+    /** Addition: the side a popup that flips went to when it opened (see `Popup.flip`). */
+    public final side:FlipMemory = new FlipMemory();
+
+    public function new() {}
+
+}
+
+/**
+ * Addition: the side of its trigger a popup that flips is on, kept while it
+ * is open so that it only leaves that side when it no longer fits there.
+ */
+class FlipMemory {
+
+    /** Whether the popup was placed since it opened. */
+    public var decided:Bool = false;
+
+    /** Whether it is on the other side than the one its anchor asks for. */
+    public var other:Bool = false;
+
     public function new() {}
 
 }
@@ -83,6 +102,10 @@ class Popup extends Component implements Styled {
      * Addition: a popup that does not fit on the side of the trigger its
      * anchor asks for opens on the other side, instead of being clamped over
      * the trigger. Off by default.
+     *
+     * The side is chosen when the popup opens. While it is open it stays on
+     * that side as long as it fits there: a popup whose content gets shorter
+     * (a list narrowed by a search) does not jump across its trigger.
      */
     @prop var flip:Bool = false;
 
@@ -162,6 +185,8 @@ class Popup extends Component implements Styled {
         // A closed popup places nothing: it notes its trigger's bounds, for when
         // it opens, without asking for another frame.
         final hasContent = contentElement != null;
+        // (closed: the next opening chooses its side anew)
+        if (!hasContent) state.side.decided = false;
         final root = base
             .child(trigger)
             .child(
@@ -192,7 +217,7 @@ class Popup extends Component implements Styled {
         }
 
         var positioner = Positioner.corner(anchor, position.value).trackedCornerPosition(position);
-        if (flip) positioner = positioner.flipsAround(triggerBounds, offset);
+        if (flip) positioner = positioner.flipsAround(triggerBounds, offset, state.side);
         final callback = onPosition;
         if (callback != null) {
             positioner = positioner.onPosition(position -> callback(position, triggerBounds.value));

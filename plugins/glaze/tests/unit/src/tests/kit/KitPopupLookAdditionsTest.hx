@@ -187,6 +187,35 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         assertEquals('TopLeft 100,68', flippedFor(TopLeft, 40., 300., small));
     }
 
+    function testAPopupThatWentAboveStaysThereWhenItGetsShorter() {
+        final trigger = new Bounds(new Point(100., 500.), new Size(px(80.), px(24.)));
+        final asked = Corner(TopLeft, new Point(100., 528.));
+        final kept = new glaze.kit.base.Popup.FlipMemory();
+        // 64 pixels under the trigger: a popup of 150 opens above it
+        assertEquals('BottomLeft 100,496', describe(Positioner.flippedKeeping(asked, kept, trigger, 4., new Size(px(200.), px(150.)), VIEWPORT, MARGIN)));
+        assertTrue(kept.decided);
+        assertTrue(kept.other);
+        // Its content gets shorter and would now fit below: it stays above, where it is
+        assertEquals('BottomLeft 100,496', describe(Positioner.flippedKeeping(asked, kept, trigger, 4., new Size(px(200.), px(40.)), VIEWPORT, MARGIN)));
+        assertTrue(kept.other);
+        // Without a memory, the same popup is placed below again
+        assertEquals('TopLeft 100,528', describe(Positioner.flipped(asked, trigger, 4., new Size(px(200.), px(40.)), VIEWPORT, MARGIN)));
+    }
+
+    function testAPopupKeptOnASideLeavesItWhenItNoLongerFitsThere() {
+        final trigger = new Bounds(new Point(100., 300.), new Size(px(80.), px(24.)));
+        final asked = Corner(TopLeft, new Point(100., 328.));
+        final kept = new glaze.kit.base.Popup.FlipMemory();
+        // 264 pixels under the trigger, 288 above: a popup of 150 opens below, as asked
+        assertEquals('TopLeft 100,328', describe(Positioner.flippedKeeping(asked, kept, trigger, 4., new Size(px(200.), px(150.)), VIEWPORT, MARGIN)));
+        assertFalse(kept.other);
+        // It grows to 280: it no longer fits below and fits above
+        assertEquals('BottomLeft 100,296', describe(Positioner.flippedKeeping(asked, kept, trigger, 4., new Size(px(200.), px(280.)), VIEWPORT, MARGIN)));
+        assertTrue(kept.other);
+        // Back to 150: it fits where it is, above, and stays there
+        assertEquals('BottomLeft 100,296', describe(Positioner.flippedKeeping(asked, kept, trigger, 4., new Size(px(200.), px(150.)), VIEWPORT, MARGIN)));
+    }
+
     /** A popover of 200 pixels opened from a mark at the bottom (or at the top) of the window: the mark and the content. */
     function openedPopover(atBottom:Bool, ?flip:Bool):{mark:Bounds, content:Bounds} {
         final closed = hsla(0.1, 0.9, 0.5, 1.);

@@ -121,6 +121,9 @@ class Positioner extends Element implements ParentElement {
 
     var flipOffset:Float = 0.;
 
+    /** Addition: the side the popup is on since it opened, or null when no one keeps it. */
+    var flipKept:Null<glaze.kit.base.Popup.FlipMemory> = null;
+
     var onPositionCallback:Null<(ResolvedPosition) -> Void> = null;
 
     var marginValue:Float = 4.;
@@ -218,11 +221,15 @@ class Positioner extends Element implements ParentElement {
      * for, instead of being clamped over the trigger: a popup never covers
      * what it comes from while one of the two sides has room for it. It
      * keeps its horizontal anchor. `offset` is the gap kept from the trigger.
+     *
+     * `kept` remembers the side from a frame to the next: the popup then
+     * stays on the side it is on while it fits there (see `flippedKeeping`).
      */
     @:allow(glaze.kit.base)
-    function flipsAround(trigger:glaze.kit.base.Popup.BoundsCell, offset:Float):Positioner {
+    function flipsAround(trigger:glaze.kit.base.Popup.BoundsCell, offset:Float, ?kept:glaze.kit.base.Popup.FlipMemory):Positioner {
         flipTrigger = trigger;
         flipOffset = offset;
+        flipKept = kept;
         return this;
     }
 
@@ -342,25 +349,55 @@ class Positioner extends Element implements ParentElement {
      */
     @:allow(tests)
     static function flipped(strategy:PositionerStrategy, trigger:Bounds, offset:Float, popupSize:Size, viewportSize:Size, margin:Edges):PositionerStrategy {
+        return flips(strategy, trigger, offset, popupSize, viewportSize, margin) ? otherSide(strategy, trigger, offset) : strategy;
+    }
+
+    /** Addition: whether `flipped` moves the popup to the other side of `trigger`. */
+    static function flips(strategy:PositionerStrategy, trigger:Bounds, offset:Float, popupSize:Size, viewportSize:Size, margin:Edges):Bool {
         final bottomLimit = Math.max(viewportSize.height - margin.bottom, margin.top);
         final availableAbove = Math.max(trigger.top() - offset - margin.top, 0.);
         final availableBelow = Math.max(bottomLimit - trigger.bottom() - offset, 0.);
         final height:Float = popupSize.height;
-        switch strategy {
-            case Corner(anchor, position):
-                final below = anchor == TopLeft || anchor == TopCenter || anchor == TopRight;
-                final above = anchor == BottomLeft || anchor == BottomCenter || anchor == BottomRight;
-                if (below && height > availableBelow && (height <= availableAbove || availableAbove > availableBelow)) {
-                    final other:Anchor = anchor == TopLeft ? BottomLeft : (anchor == TopCenter ? BottomCenter : BottomRight);
-                    return Corner(other, new Point(position.x, trigger.top() - offset));
-                }
-                if (above && height > availableAbove && (height <= availableBelow || availableBelow > availableAbove)) {
-                    final other:Anchor = anchor == BottomLeft ? TopLeft : (anchor == BottomCenter ? TopCenter : TopRight);
-                    return Corner(other, new Point(position.x, trigger.bottom() + offset));
-                }
-            case _:
+        return switch strategy {
+            case Corner(TopLeft | TopCenter | TopRight, _):
+                height > availableBelow && (height <= availableAbove || availableAbove > availableBelow);
+            case Corner(BottomLeft | BottomCenter | BottomRight, _):
+                height > availableAbove && (height <= availableBelow || availableBelow > availableAbove);
+            case _: false;
         }
-        return strategy;
+    }
+
+    /**
+     * Addition: the corner strategy of a popup below `trigger` for one above
+     * it, and the reverse, with the same horizontal anchor.
+     */
+    static function otherSide(strategy:PositionerStrategy, trigger:Bounds, offset:Float):PositionerStrategy {
+        return switch strategy {
+            case Corner(TopLeft, position): Corner(BottomLeft, new Point(position.x, trigger.top() - offset));
+            case Corner(TopCenter, position): Corner(BottomCenter, new Point(position.x, trigger.top() - offset));
+            case Corner(TopRight, position): Corner(BottomRight, new Point(position.x, trigger.top() - offset));
+            case Corner(BottomLeft, position): Corner(TopLeft, new Point(position.x, trigger.bottom() + offset));
+            case Corner(BottomCenter, position): Corner(TopCenter, new Point(position.x, trigger.bottom() + offset));
+            case Corner(BottomRight, position): Corner(TopRight, new Point(position.x, trigger.bottom() + offset));
+            case _: strategy;
+        }
+    }
+
+    /**
+     * Addition: `flipped`, for a popup that stays open while its size
+     * changes. `kept` holds the side it is on: the popup is first tried
+     * there, and goes to the other side only when it no longer fits where it
+     * is and fits, or has more room, on the other one. A popup that went
+     * above its trigger stays above it when its content gets shorter.
+     */
+    @:allow(tests)
+    static function flippedKeeping(strategy:PositionerStrategy, kept:glaze.kit.base.Popup.FlipMemory, trigger:Bounds, offset:Float, popupSize:Size,
+            viewportSize:Size, margin:Edges):PositionerStrategy {
+        final from = kept.decided && kept.other ? otherSide(strategy, trigger, offset) : strategy;
+        final moved = flips(from, trigger, offset, popupSize, viewportSize, margin);
+        kept.other = kept.decided && kept.other ? !moved : moved;
+        kept.decided = true;
+        return moved ? otherSide(from, trigger, offset) : from;
     }
 
     static function resolvePlacement(triggerBounds:Bounds, popupSize:Size, viewportSize:Size, margin:Edges, preferred:Null<Placement>):Placement {
@@ -478,7 +515,10 @@ class Positioner extends Element implements ParentElement {
         }
         final margin = marginValue;
         if (flipTrigger != null) {
-            strategy = flipped(strategy, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), frame.map(inset -> inset + margin));
+            final insets = frame.map(inset -> inset + margin);
+            strategy = flipKept != null
+                ? flippedKeeping(strategy, flipKept, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), insets)
+                : flipped(strategy, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), insets);
         }
         final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin), window.systemControlsBounds());
         if (onPositionCallback != null) {
