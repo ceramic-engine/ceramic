@@ -260,6 +260,18 @@ class Tab extends Component implements Styled implements ParentElement implement
         return this;
     }
 
+    /**
+     * The menu of `contextMenu` opens under the tab, `gap` pixels below it,
+     * instead of at the pointer (addition, KIT-084, see `ContextMenu.below`).
+     * `null`, the default: at the pointer.
+     */
+    public function contextMenuBelow(gap:Null<Float>):Tab {
+        contextMenuGap = gap;
+        return this;
+    }
+
+    var contextMenuGap:Null<Float> = null;
+
     /** Set the left side of the tab */
     public function prefix(prefix:IntoElement):Tab {
         this.prefix = prefix;
@@ -756,7 +768,9 @@ class Tab extends Component implements Styled implements ParentElement implement
         final menuBuilder = contextMenuBuilder;
         if (menuBuilder != null) {
             // One element state per tab: the id carries the tab index.
-            return @:privateAccess new glaze.kit.menu.ContextMenu(ElementId.NamedInteger('tab-context-menu', ix), base).menu(menuBuilder);
+            final menu = @:privateAccess new glaze.kit.menu.ContextMenu(ElementId.NamedInteger('tab-context-menu', ix), base).menu(menuBuilder);
+            if (contextMenuGap != null) menu.below(contextMenuGap);
+            return menu;
         }
         return base;
     }

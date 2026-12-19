@@ -1195,10 +1195,10 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 
 - **Component.** `glaze.kit.dock.DragPanelPreview`, `glaze.kit.base.dock.DragPanel` (`isRefused`), `glaze.kit.base.dock.TabGroup.onPanelDragMove`.
 - **Behaviour of the original.** The preview is the tab at 75 % of opacity, with the border of the theme: its title is read through what is under it, and nothing tells that a group keeps the panel out (KIT-050, KIT-066).
-- **Change.** The preview is on the ground of a popover, with its hairline and its shadow (KIT-076). A group that keeps the panel out marks the drag as refused while the pointer is over it, and the title of the preview is dimmed until the pointer is over a group that takes the panel.
+- **Change.** The preview is on the ground of a popover, with its hairline and its shadow (KIT-076). A group that keeps the panel out marks the drag as refused while the pointer is over it, and the title of the preview is dimmed until the pointer is over a group that takes the panel or leaves the group that refused it: the drag remembers which group marked it (`refusedBy`), and that group alone takes the mark back when the pointer is no longer over it. An empty centre that keeps the panel out (KIT-051) marks the drag the same way.
 - **Default.** A default of the original changed, for every app: a title at 75 % of opacity over the tabs and the content it is dragged across is hard to read whatever the app, and the opaque preview takes its ground, its hairline and its shadow from the theme of the app (those of its popovers), not from a look of its own. Without a policy that keeps panels out (KIT-050, KIT-066) nothing is ever refused and the title is never dimmed.
 - **Scope.** The preview only: where a panel lands is unchanged.
-- **Tests.** `KitDockAdditionsTest.testAGroupThatKeepsAPanelOutMarksItsDragAsRefused` (refused over a group that keeps the panel out, the clone the preview holds knows it, not refused again over a group that takes it). The look of the preview is seen on the captures of the editor (a document over a side dock).
+- **Tests.** `KitDockAdditionsTest.testAGroupThatKeepsAPanelOutMarksItsDragAsRefused` (refused over a group that keeps the panel out, the clone the preview holds knows it, not refused again over a group that takes it, nor once the pointer left the group that refused it, while another group the pointer is not over leaves the mark alone). The look of the preview is seen on the captures of the editor (a document over a side dock).
 - **Upstream.** Not proposed.
 
 ### KIT-080: TimeRuler, the names of the marks follow the width of the ruler
@@ -1239,6 +1239,26 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Default.** Changed for every popup that flips (`glaze.kit.popover.Popover` and `DropdownMenu` by default since KIT-077, `Popup.flip(true)` and `base.Popover.flip(true)`): a default of KIT-077 changed, for every app, since a popup that moves to the other side of its trigger while it is used is a defect wherever it happens. A popup still never covers its trigger while one of the two sides has room for it. Popups that do not flip are unchanged.
 - **Scope.** Only the frames after the first one of an open popup whose size changed.
 - **Tests.** `KitPopupLookAdditionsTest`: `testAPopupThatWentAboveStaysThereWhenItGetsShorter`, `testAPopupKeptOnASideLeavesItWhenItNoLongerFitsThere`. The tests of KIT-077 pass unchanged.
+- **Upstream.** Not proposed.
+
+### KIT-084: ContextMenu, a menu that opens under its element
+
+- **Component.** `glaze.kit.menu.ContextMenu` (`below`), `glaze.kit.tab.Tab` (`contextMenuBelow`), `glaze.kit.dock.DockSkin` (`setTabMenuBelow`).
+- **Behaviour of the original.** A context menu opens with its top left corner at the pointer. On a small element (a tab, a tag, a button of a bar) the menu then covers the element it is about: its name is cut by the edge of the menu and one no longer sees what the menu acts on.
+- **Addition.** `below(gap)` opens the menu under the element, lined up with its left edge, `gap` pixels below it (4 by default). It goes above the element when it does not fit below, and keeps its side while it is open, as a popover does (KIT-077, KIT-083): the element stays in view either way. `Tab.contextMenuBelow(gap)` does the same for the menu of a tab, and `DockSkin.setTabMenuBelow(gap, cx)` for the menus of the tabs of a dock (KIT-061).
+- **Default.** None: a menu opens at the pointer, as in the original. Not made the default: on a large element (a row of a list, a canvas) the pointer is the right place, and only the app knows which of its elements are small ones.
+- **Scope.** Where the menu is placed. What opens it, its content and its look are unchanged.
+- **Tests.** `KitPopupLookAdditionsTest`: `testAContextMenuOpensAtThePointerByDefault`, `testAContextMenuToldSoOpensUnderItsElement`, `testAContextMenuUnderAnElementAtTheBottomOfTheWindowGoesAboveIt`.
+- **Upstream.** Not proposed.
+
+### KIT-085: Dock, docks that may lose their last panel, and take no room once empty
+
+- **Component.** `glaze.kit.base.dock.DockArea` (`setDocksEmptiable`, `areDocksEmptiable`, `isDockHidden`, `renderDock`, `reconcile`), `glaze.kit.dock.TabGroupSkin.dockToggleButton`.
+- **Behaviour of the original.** The last panel of a dock stays in place: its tab can be neither dragged out nor closed (its group is told it is alone), so that a dock is never left as an empty column. An app can still take the panel away itself (`closePanel`, a panel moved to another window): the dock then stays open at its size with nothing in it, and its collapse button still shows.
+- **Addition.** `DockArea.setDocksEmptiable(true, window, cx)` treats the last panel of a dock as any other: it is dragged and closed like the others (and has its close button when the skin shows them). A dock left without a visible panel takes no room at all, neither its column nor the strip a closed bottom dock keeps, and its collapse button is not drawn: the centre gets its room. While a panel is dragged the empty dock is drawn again at its size, so that the panel can be dropped in it, and a panel put back in it brings it back for good. `isDockHidden(placement, cx)` tells whether a dock is left out of the frame.
+- **Default.** None: off, the last panel of a dock stays as in the original. Not made the default: an app that has no other way to bring a closed panel back (a menu that lists its panels) would let its users empty a dock for good.
+- **Scope.** The side and bottom docks. The centre has its own switch (KIT-051).
+- **Tests.** `KitDockAdditionsTest.testTheLastPanelOfADockStaysUnlessTheDocksMayBeEmptied` (not closable nor draggable by default and the close refused, closable and draggable once turned on, the emptied dock hidden and the centre at the edge of the area, shown again while a panel is dragged, back at its size once a panel is put in it).
 - **Upstream.** Not proposed.
 
 ## Engine deviations (internals, no change of output)

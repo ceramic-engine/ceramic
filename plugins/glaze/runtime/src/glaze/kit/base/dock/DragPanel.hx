@@ -96,9 +96,21 @@ class DragPanel implements glaze.WindowLeavingDrag {
         return cells.refused;
     }
 
+    /**
+     * `by` names what keeps the panel out (the entity id of a group, or of
+     * an area for its empty centre): the one that refused is the one that
+     * takes the mark back when the pointer leaves it (`refusedBy`).
+     */
     @:allow(glaze.kit.base.dock, tests)
-    inline function setRefused(refused:Bool):Void {
+    inline function setRefused(refused:Bool, by:Int = 0):Void {
         cells.refused = refused;
+        cells.refusedBy = refused ? by : 0;
+    }
+
+    /** What marked the drag as refused (see `setRefused`), or 0. */
+    @:allow(glaze.kit.base.dock, tests)
+    inline function refusedBy():Int {
+        return cells.refusedBy;
     }
 
     public inline function wasDropped():Bool {
@@ -157,6 +169,8 @@ private class DragPanelCells {
     public var previewSize:Size = new Size(0, 0);
 
     public var refused:Bool = false;
+
+    public var refusedBy:Int = 0;
 
     public var dropped:Bool = false;
 

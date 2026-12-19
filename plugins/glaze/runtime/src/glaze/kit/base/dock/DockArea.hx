@@ -91,6 +91,9 @@ class DockArea extends Model implements Render {
     /** The last panel of the centre can be closed or dragged out (KIT-051). */
     var centerEmptiable:Bool = false;
 
+    /** The docks may lose their last panel, and an empty dock takes no room (port addition, KIT-085). */
+    var docksEmptiable:Bool = false;
+
     /** Which panel may be moved to which region, or null when any may go anywhere (KIT-050). */
     var dropPolicy:Null<(PanelView, DockPlacement, App) -> Bool> = null;
 
@@ -301,7 +304,20 @@ class DockArea extends Model implements Render {
     function onEmptyCenterDragMove(event:glaze.DragMoveEvent<DragPanel>, cx:Context<DockArea>):Void {
         final bounds = event.bounds;
         final dragged = event.drag(cx.app);
-        if (!bounds.contains(event.event.position) || !emptyCenterTakes(dragged, cx.app)) {
+        // Addition: an empty centre that keeps the panel out dims the preview of the drag, as a
+        // group does, until the pointer leaves it (KIT-079)
+        final mine = cx.entityId();
+        final over = bounds.contains(event.event.position);
+        final takes = emptyCenterTakes(dragged, cx.app);
+        if (over && !takes && (!dragged.isRefused() || dragged.refusedBy() != mine)) {
+            dragged.setRefused(true, mine);
+            cx.notify();
+        }
+        else if (dragged.isRefused() && dragged.refusedBy() == mine && (!over || takes)) {
+            dragged.setRefused(false);
+            cx.notify();
+        }
+        if (!over || !takes) {
             if (emptyCenterIndicator != null) {
                 emptyCenterIndicator = null;
                 cx.notify();
@@ -365,6 +381,38 @@ class DockArea extends Model implements Render {
 
     public inline function isCenterEmptiable():Bool {
         return centerEmptiable;
+    }
+
+    /**
+     * Let the docks lose their last panel (port addition, KIT-085). The
+     * original keeps the last panel of a dock in place: it can be neither
+     * closed nor dragged out, so that no dock is left as an empty column.
+     * With this on it can, and a dock left without a visible panel takes no
+     * room at all (neither its column nor the strip of a bottom dock): its
+     * room goes to the centre. It is drawn again, empty, while a panel is
+     * dragged, so that the panel can be dropped in it, and for good once a
+     * panel is put back. Off by default.
+     */
+    public function setDocksEmptiable(emptiable:Bool, window:Window, cx:Context<DockArea>):Void {
+        if (docksEmptiable == emptiable) return;
+        docksEmptiable = emptiable;
+        reconcile(window, cx);
+        cx.notify();
+    }
+
+    public inline function areDocksEmptiable():Bool {
+        return docksEmptiable;
+    }
+
+    /**
+     * Whether a dock is left out of the frame: one without a visible panel,
+     * when the docks may be emptied (KIT-085), unless a panel is being
+     * dragged and may land in it.
+     */
+    public function isDockHidden(placement:DockPlacement, cx:App):Bool {
+        if (!docksEmptiable || dock(placement) == null || !isEmpty(placement, cx)) return false;
+        final active:Null<glaze.AnyDrag> = cx.activeDrag;
+        return active == null || !Std.isOfType(active.value, DragPanel);
     }
 
     /**
@@ -1262,7 +1310,7 @@ class DockArea extends Model implements Render {
         final plans:Array<ContainerPlan> = [];
         planTree(center, false, locked, plans, centerEmptiable);
         for (region in docks) {
-            planTree(region.tree, !region.dock.isOpen(), locked, plans);
+            planTree(region.tree, !region.dock.isOpen(), locked, plans, docksEmptiable);
         }
 
         final liveNodes:Map<Int, Bool> = new Map();
@@ -1678,6 +1726,8 @@ class DockArea extends Model implements Render {
     function renderDock(placement:DockPlacement, window:Window, cx:App):Null<AnyElement> {
         final region = dock(placement);
         if (region == null) return null;
+        // A dock that may be emptied and has nothing to show takes no room (KIT-085)
+        if (isDockHidden(placement, cx)) return div().intoAnyElement();
         final context = dockContext(placement, region.dock);
 
         // A closed left or right dock takes no space at all; a closed bottom

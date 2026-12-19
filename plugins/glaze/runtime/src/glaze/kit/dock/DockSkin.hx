@@ -362,6 +362,18 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Opens the menu of a tab (`setTabMenu`) under the tab, lined up with
+     * its left edge and `gap` pixels below it, instead of at the pointer
+     * (port addition, KIT-084): the name of the tab stays in view next to
+     * its menu. `null`, the default: at the pointer.
+     */
+    public function setTabMenuBelow(gap:Null<Float>, cx:App):Void {
+        if (shared.tabMenuGap == gap) return;
+        shared.tabMenuGap = gap;
+        shared.notify(cx);
+    }
+
+    /**
      * Lets a click of the middle button on a tab close its panel, when the
      * panel can be closed (port addition, KIT-061): the same as a click on
      * its cross, cross shown or not. Off by default, as in gpui-kit.

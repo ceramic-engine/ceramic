@@ -116,6 +116,21 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
 
     var control:Null<ContextMenuControl> = null;
 
+    /**
+     * Opens the menu under the element, lined up with its left edge and
+     * `gap` pixels below it, instead of at the pointer (addition, KIT-084):
+     * the menu of a small element (a tab, a tag) then leaves it in view,
+     * where a menu opened at the pointer covers the very thing it is about.
+     * It goes above the element when it does not fit below, as a popover
+     * does (KIT-077). By default the menu opens at the pointer.
+     */
+    public function below(gap:Float = 4.):ContextMenu<E> {
+        belowGap = gap;
+        return this;
+    }
+
+    var belowGap:Null<Float> = null;
+
     public function extend(elements:Array<AnyElement>):Void {
         if (element != null) {
             element.extend(elements);
@@ -166,7 +181,7 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
             final menuView = shared.menuView;
             final drawsMenu = new CellBool(false);
             final menuElement = if (menuView != null && open && !menuView.read(cx).isEmpty()) {
-                new DeferredMenu(drawsMenu, menuView, position, anchor);
+                new DeferredMenu(drawsMenu, menuView, position, anchor, shared.under, shared.underGap, shared.side);
             }
             else {
                 null;
@@ -208,6 +223,9 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
         final builder = menuBuilder;
         final sharedState = this.sharedState;
         final hitbox = this.hitbox;
+        // The element the menu opens under, when it does (KIT-084)
+        final gap = belowGap;
+        final under:Null<Bounds> = gap != null ? bounds : null;
 
         // A finger has no right button, so a long press opens the menu. This
         // listener goes in before the children paint, so an input inside the
@@ -221,7 +239,7 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
                 && hitbox.isHovered(window)
                 && !glaze.kit.base.TextSelection.isSelectableAt(event.startPosition, window, cx)) {
                 window.preventDefault();
-                openMenu(sharedState, builder, event.startPosition, window, cx);
+                openMenu(sharedState, builder, event.startPosition, window, cx, under, gap);
             }
         });
 
@@ -231,7 +249,7 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
             final event:MouseDownEvent = cast event;
             if (phase.bubble() && event.button == Right && hitbox.isHovered(window)) {
                 cx.stopPropagation();
-                openMenu(sharedState, builder, event.position, window, cx);
+                openMenu(sharedState, builder, event.position, window, cx, under, gap);
             }
         });
 
@@ -241,9 +259,12 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
     }
 
     /**
-     * Builds the menu and shows it at `position`.
+     * Builds the menu and shows it at `position`, or under `under` with
+     * `gap` pixels between them (KIT-084): `position` is then only what
+     * tells which trigger was pressed.
      */
-    static function openMenu(sharedState:ContextMenuSharedState, builder:Null<MenuBuilder>, position:Point, window:Window, cx:App):Void {
+    static function openMenu(sharedState:ContextMenuSharedState, builder:Null<MenuBuilder>, position:Point, window:Window, cx:App,
+            ?under:Bounds, ?gap:Float):Void {
         // Capture the focused element to restore focus to on dismiss.
         // If focus is still on the previous menu, keep its captured focus.
         final focused = window.focused(cx);
@@ -267,6 +288,10 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
         // Set the new position and open the menu
         sharedState.dropMenu();
         sharedState.position = position;
+        sharedState.under = under;
+        sharedState.underGap = gap != null ? gap : 0.;
+        // (the side of its element the menu goes to is chosen again each time it opens)
+        sharedState.side = new glaze.kit.base.Popup.FlipMemory();
         sharedState.open = true;
 
         // Use defer to build the menu in the next frame, avoiding race conditions
@@ -376,6 +401,14 @@ class ContextMenuSharedState {
 
     public var position:Point = new Point(0., 0.);
 
+    /** The element the open menu is placed under, or null for a menu at `position` (addition, KIT-084). */
+    public var under:Null<Bounds> = null;
+
+    public var underGap:Float = 0.;
+
+    /** The side of that element the menu is on since it opened (KIT-083). */
+    public var side:glaze.kit.base.Popup.FlipMemory = new glaze.kit.base.Popup.FlipMemory();
+
     /**
      * Registered on this element's dispatch node every frame and never
      * focused, so the menu can resolve its shortcut hints against the
@@ -471,16 +504,52 @@ private class DeferredMenu extends Element {
 
     final anchor:Anchor;
 
+    final under:Null<Bounds>;
+
+    final underGap:Float;
+
+    final side:glaze.kit.base.Popup.FlipMemory;
+
     var menuElement:Null<AnyElement> = null;
 
-    public function new(draws:CellBool, menuView:Entity<PopupMenu>, position:Point, anchor:Anchor) {
+    public function new(draws:CellBool, menuView:Entity<PopupMenu>, position:Point, anchor:Anchor, ?under:Bounds, underGap:Float = 0.,
+            ?side:glaze.kit.base.Popup.FlipMemory) {
         this.draws = draws;
         this.menuView = menuView;
         this.position = position;
         this.anchor = anchor;
+        this.under = under;
+        this.underGap = underGap;
+        this.side = side != null ? side : new glaze.kit.base.Popup.FlipMemory();
+    }
+
+    /**
+     * The menu under its element (KIT-084): its top left corner under the
+     * bottom left one of the element, on the other side of the element
+     * when it does not fit there.
+     */
+    function buildMenuUnder(under:Bounds, window:Window):AnyElement {
+        final viewport = window.viewportSize();
+        final corner = new Point(under.left(), glaze.SpringMath.f32(under.bottom() + underGap));
+        final positioner = @:privateAccess glaze.kit.base.Positioner.corner(TopLeft, corner)
+            .flipsAround(new glaze.kit.base.Popup.BoundsCell(under), underGap, side);
+        return deferred(
+            anchored().child(
+                div()
+                    .w(px(viewport.width))
+                    .h(px(viewport.height))
+                    .onScroll((_, _, cx) -> {
+                        cx.stopPropagation();
+                    })
+                    .child(positioner.margin(8.).child(menuView))
+            )
+        )
+            .withPriority(glaze.kit.base.Popup.POPUP_PRIORITY)
+            .intoAnyElement();
     }
 
     function buildMenu(window:Window):AnyElement {
+        if (under != null) return buildMenuUnder(under, window);
         final viewport = window.viewportSize();
         return deferred(
             anchored().child(

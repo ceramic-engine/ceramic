@@ -29,12 +29,15 @@ import testing.VisualTestContext;
 
 import glaze.Prelude.*;
 
+using glaze.kit.menu.ContextMenu.ContextMenuExt;
+
 /**
  * The look of popup surfaces and of menus a theme can set (KIT-076), a
  * popover that opens on the other side of its trigger when it does not fit
  * (KIT-077), the label and the line of a command (KIT-078), the names of
  * a time ruler that follow its width (KIT-080), the ground of a key cap
- * (KIT-081), and the ground of the names of a time ruler (KIT-082).
+ * (KIT-081), the ground of the names of a time ruler (KIT-082), and a
+ * context menu that opens under its element (KIT-084).
  */
 @:access(glaze.kit.command.CommandState)
 @:access(glaze.kit.command.Command)
@@ -255,6 +258,61 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         // The clamp of the original: pushed up into the window, over the trigger
         assertTrue((opened.content.bottom() : Float) > (opened.mark.top() : Float));
         assertTrue((opened.content.bottom() : Float) <= 600.);
+    }
+
+/// KIT-084
+
+    /**
+     * A mark of 60 by 20 pixels at the top (or at the bottom) of the window with a menu of three
+     * items, opened by a right click in its middle: the mark and the menu.
+     */
+    function openedContextMenu(below:Bool, atBottom:Bool):{mark:Bounds, menu:Bounds} {
+        final ground = hsla(0.1, 0.9, 0.5, 1.);
+        app.update(cx -> Theme.update(cx, theme -> {
+            theme.popover = MARKER;
+            return null;
+        }));
+        final cx = open((_, _) -> {
+            final menu = div().id('mark').w(px(60.)).h(px(20.)).bg(ground)
+                .contextMenu((menu, _, _) -> menu.item(PopupMenuItem.create('One')).item(PopupMenuItem.create('Two')).item(PopupMenuItem.create('Three')));
+            if (below) menu.below(4.);
+            final column = div().sizeFull().p(px(20.)).flex().flexCol();
+            if (atBottom) column.justifyEnd();
+            return column.child(div().flex().child(probe('mark', menu)));
+        }, 800, 600, true);
+        draw(cx);
+        final mark = boundsOf(cx, 'mark');
+        cx.simulateMouseDown(mark.center(), Right);
+        cx.simulateMouseUp(mark.center(), Right);
+        for (_ in 0...20) nextFrame(cx);
+        // The surface of the menu: the largest quad on the ground of a popup
+        var found:Null<Bounds> = null;
+        for (entry in quadsFilled(cx, MARKER)) {
+            if (found == null || (entry.bounds.size.height : Float) > (found.size.height : Float)) found = entry.bounds;
+        }
+        assertNotNull(found, 'the menu shows');
+        return {mark: boundsOf(cx, 'mark'), menu: found};
+    }
+
+    function testAContextMenuOpensAtThePointerByDefault() {
+        final opened = openedContextMenu(false, false);
+        // As in the original: its corner where the button went down, over the element
+        assertTrue(Math.abs((opened.menu.left() : Float) - (opened.mark.center().x : Float)) < 2.);
+        assertTrue((opened.menu.top() : Float) < (opened.mark.bottom() : Float));
+    }
+
+    function testAContextMenuToldSoOpensUnderItsElement() {
+        final opened = openedContextMenu(true, false);
+        // Lined up with the left edge of the element, four pixels under it
+        assertTrue(Math.abs((opened.menu.left() : Float) - (opened.mark.left() : Float)) < 1.5, 'left ${opened.menu.left()} of ${opened.mark.left()}');
+        assertTrue(Math.abs((opened.menu.top() : Float) - ((opened.mark.bottom() : Float) + 4.)) < 1.5, 'top ${opened.menu.top()} under ${opened.mark.bottom()}');
+    }
+
+    function testAContextMenuUnderAnElementAtTheBottomOfTheWindowGoesAboveIt() {
+        final opened = openedContextMenu(true, true);
+        assertTrue((opened.menu.bottom() : Float) <= (opened.mark.top() : Float), 'bottom ${opened.menu.bottom()} above ${opened.mark.top()}');
+        assertTrue((opened.menu.top() : Float) >= 0.);
+        assertTrue(Math.abs((opened.menu.left() : Float) - (opened.mark.left() : Float)) < 1.5);
     }
 
 /// KIT-078

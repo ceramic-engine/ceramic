@@ -437,18 +437,25 @@ class TabGroup extends Model implements Render {
     @:allow(glaze.kit.base.dock, tests)
     function onPanelDragMove(drag:DragMoveEvent<DragPanel>, window:Window, cx:Context<TabGroup>):Void {
         final bounds = drag.bounds;
+        final dragged = drag.drag(cx.app);
+        final mine = cx.entityId();
         if (!bounds.contains(drag.event.position)) {
+            // Addition: the pointer left the group that kept the panel out, and the preview is
+            // no longer dimmed (KIT-079), wherever the pointer went
+            if (dragged.isRefused() && dragged.refusedBy() == mine) {
+                dragged.setRefused(false);
+                window.refresh();
+            }
             clearDropIndicator(cx);
             return;
         }
 
-        final dragged = drag.drag(cx.app);
         // A panel the container keeps out of this region shows no place to land (KIT-050),
         // nor does the panel of an area this one takes nothing from (KIT-066)
         if (!takes(dragged, cx.app)) {
             // Addition: the preview of the drag tells that this place does not take the panel
-            if (!dragged.isRefused()) {
-                dragged.setRefused(true);
+            if (!dragged.isRefused() || dragged.refusedBy() != mine) {
+                dragged.setRefused(true, mine);
                 window.refresh();
             }
             clearDropIndicator(cx);

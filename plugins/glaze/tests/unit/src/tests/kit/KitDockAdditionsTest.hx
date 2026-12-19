@@ -209,10 +209,81 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertFalse(drag.isRefused());
 
         // Out of the bounds of a group, nothing is told
-        final outside = new glaze.DragMoveEvent<glaze.kit.base.dock.DragPanel>(
+        final outside = () -> new glaze.DragMoveEvent<glaze.kit.base.dock.DragPanel>(
             new glaze.MouseMoveEvent(new glaze.Point(500., 500.), glaze.MouseButton.Left, glaze.Modifiers.none()), over, drag);
-        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(outside, window, gcx)));
+        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(outside(), window, gcx)));
         assertFalse(drag.isRefused());
+
+        // The group that keeps the panel out takes its mark back when the pointer leaves it for no group at all,
+        // and only that group does: another one the pointer is not over leaves the mark alone
+        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(moved(), window, gcx)));
+        assertTrue(drag.isRefused());
+        cx.update((window, cx) -> centerGroup.update(cx, (group, gcx) -> group.onPanelDragMove(outside(), window, gcx)));
+        assertTrue(drag.isRefused());
+        cx.update((window, cx) -> leftGroup.update(cx, (group, gcx) -> group.onPanelDragMove(outside(), window, gcx)));
+        assertFalse(drag.isRefused());
+    }
+
+/// KIT-085
+
+    function testTheLastPanelOfADockStaysUnlessTheDocksMayBeEmptied() {
+        final cx = custom((area, skin, make, window, cx) -> {
+            skin.setPanelStyle(PanelStyle.TabBar, cx);
+            skin.setCloseButtonVisible(true, cx);
+            area.update(cx, (area, acx) -> {
+                area.setCenter(DockLayout.tabs().panelView(make('alpha'), cx), window, acx);
+                area.setDock(DockPlacement.Left, DockLayout.tabs().panelView(make('side'), cx), window, acx);
+                area.setDockSize(DockPlacement.Left, px(200.), window, acx);
+            });
+        });
+        final area:DockArea = built.area;
+        final left = area.groupNodes(DockPlacement.Left)[0];
+        final group = area.groups.get(left.asU64()).entity;
+        final centerLeft = () -> (area.groups.get(centerGroups()[0].asU64()).entity.read(app).frameBounds.origin.x : Float);
+
+        // As in the original: the last panel of a dock can be neither closed nor dragged out, and has no cross
+        assertFalse(area.areDocksEmptiable());
+        assertFalse(group.read(app).isClosable(app));
+        assertFalse(group.read(app).draggable(app));
+        assertEquals(0, closeButtons(cx).length);
+        cx.update((_, cx) -> group.update(cx, (group, gcx) -> group.closePanel(panelId('side'), gcx)));
+        draw(cx);
+        assertFalse(area.isEmpty(DockPlacement.Left, app));
+        assertFalse(area.isDockHidden(DockPlacement.Left, app));
+        assertEquals(200., centerLeft());
+
+        // Once the docks may be emptied it is a panel like the others
+        cx.update((window, cx) -> built.area.update(cx, (area, acx) -> area.setDocksEmptiable(true, window, acx)));
+        DockDebugBounds.clear();
+        draw(cx);
+        assertTrue(group.read(app).isClosable(app));
+        assertTrue(group.read(app).draggable(app));
+        assertEquals(1, closeButtons(cx).length);
+        assertFalse(area.isDockHidden(DockPlacement.Left, app));
+
+        // Closed: the dock has nothing to show, takes no room, and the centre starts at the edge of the area
+        cx.update((_, cx) -> group.update(cx, (group, gcx) -> group.closePanel(panelId('side'), gcx)));
+        draw(cx);
+        draw(cx);
+        assertTrue(area.isEmpty(DockPlacement.Left, app));
+        assertTrue(area.isDockHidden(DockPlacement.Left, app));
+        assertEquals(0., centerLeft());
+
+        // While a panel is dragged the dock is drawn again, so that the panel can land in it
+        final drag = new glaze.kit.base.dock.DragPanel(panelId('alpha'), centerGroups()[0]);
+        final shown:glaze.AnyView = built.area;
+        final dragging = new glaze.AnyDrag(shown, drag, new glaze.Point(0., 0.));
+        app.update(cx -> cx.activeDrag = dragging);
+        assertFalse(area.isDockHidden(DockPlacement.Left, app));
+        app.update(cx -> cx.activeDrag = null);
+        assertTrue(area.isDockHidden(DockPlacement.Left, app));
+
+        // A panel put back in the dock brings it back, at the size it had
+        cx.update((window, cx) -> built.area.update(cx, (area, acx) -> area.setDock(DockPlacement.Left, DockLayout.tabs().panelView(PanelHandle.panelHandle(AdditionsPanel.create('again', cx)), cx), window, acx)));
+        draw(cx);
+        draw(cx);
+        assertFalse(area.isDockHidden(DockPlacement.Left, app));
+        assertEquals(200., centerLeft());
     }
 
 /// KIT-051

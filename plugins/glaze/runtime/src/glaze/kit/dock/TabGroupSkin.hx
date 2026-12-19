@@ -184,6 +184,8 @@ class TabGroupSkin extends TabGroupRendererBase {
         // A dock that does not exist is not collapsible, so this covers the
         // old `left_dock.is_some()` test too.
         if (!area.isDockCollapsible(placement)) return null;
+        // A dock that is left out of the frame for having nothing to show has no button either (KIT-085)
+        if (area.isDockHidden(placement, cx)) return null;
 
         final designated:Null<NodeId> = switch placement {
             case Left:
@@ -533,7 +535,7 @@ class TabGroupSkin extends TabGroupRendererBase {
             final menuOf = shared.tabMenu;
             if (menuOf != null && !collapsed) {
                 final builder = menuOf(panel.panelId(cx), cx);
-                if (builder != null) tab.contextMenu(builder);
+                if (builder != null) tab.contextMenu(builder).contextMenuBelow(shared.tabMenuGap);
             }
             if (shared.closeOnMiddleClick && !collapsed && group.isPanelClosable(panel.panelId(cx), cx)) {
                 final closedId = panel.panelId(cx);

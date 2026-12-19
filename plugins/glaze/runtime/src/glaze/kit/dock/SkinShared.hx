@@ -77,6 +77,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** What a right click on the tab of a panel offers: the builder of its menu, or null for no menu (KIT-061). */
     var tabMenu:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Null<glaze.kit.menu.ContextMenu.MenuBuilder>> = null;
 
+    /** The gap under a tab its menu opens at, or null for a menu at the pointer (KIT-084). */
+    var tabMenuGap:Null<Float> = null;
+
     /** A click of the middle button on the tab of a panel that can be closed closes it (KIT-061). */
     @observe var closeOnMiddleClick:Bool = false;
 
@@ -111,6 +114,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         tabRevealNearest = other.tabRevealNearest;
         leadingSeparator = other.leadingSeparator;
         tabMenu = other.tabMenu;
+        tabMenuGap = other.tabMenuGap;
         closeOnMiddleClick = other.closeOnMiddleClick;
         emptyCenter = other.emptyCenter;
         windows = other.windows;
