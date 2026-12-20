@@ -274,7 +274,8 @@ class Switch extends Component implements Styled implements Sizable implements D
         if (!checked) track.bg(uncheckedBg);
         track.styles(styles -> styles.checked(s -> s.bg(checkedBg)).disabled(s -> s.bg(disabledBg)));
         // The ring hugs the track, not the row, so the label stays outside it.
-        if (isFocused && focusRing) {
+        // Addition (KIT-088): the theme can keep the ring for a focus that came from the keyboard
+        if (isFocused && focusRing && (!theme.focusRingKeyboardOnly || window.lastInputWasKeyboard())) {
             if (ownRingWidth != null) {
                 // Addition (KIT-032): the caller's ring, outside the border box.
                 final outside:Float = f32(f32(ownRingWidth + ownRingOffset) + 1.);

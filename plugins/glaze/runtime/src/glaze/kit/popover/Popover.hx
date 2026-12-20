@@ -73,7 +73,8 @@ class Popover extends Component implements Styled implements ParentElement {
         return Positioner.side(bounds)
             .placement(Placement.Bottom)
             .align(Align.Start)
-            .offset(glaze.Prelude.px(6.))
+            // Deviation (KIT-092): the gap of a popover and of a menu (a quarter of a rem), not 6
+            .offset(glaze.Prelude.px(4.))
             .margin(glaze.Prelude.px(8.));
     }
 

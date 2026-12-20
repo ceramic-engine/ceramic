@@ -82,6 +82,29 @@ class KitSwitchAdditionsTest extends KitAdditionsTestCase {
         Theme.update(app, theme -> theme.focusRing = true);
     }
 
+    // KIT-088: a ring only for a focus that came from the keyboard, when the theme says so
+
+    function testAThemeKeepsTheRingOfASwitchForTheKeyboard() {
+        Theme.update(app, theme -> theme.focusRingKeyboardOnly = true);
+        // focused, the last input being the mouse: no ring
+        final cx = switchWindow(s -> s, true, false);
+        final ring = cx.update((_, app) -> Theme.global(app).ring);
+        assertEquals(0, borders(cx, ring).length);
+        // a key pressed: the ring shows
+        cx.simulateKeystrokes('escape');
+        rerender(cx);
+        assertTrue(borders(cx, ring).length > 0);
+        Theme.update(app, theme -> theme.focusRingKeyboardOnly = false);
+        Theme.update(app, theme -> theme.focusRing = true);
+    }
+
+    function testByDefaultAFocusedSwitchHasItsRingWhateverTheLastInput() {
+        final cx = switchWindow(s -> s, true, false);
+        final ring = cx.update((_, app) -> Theme.global(app).ring);
+        assertTrue(borders(cx, ring).length > 0);
+        Theme.update(app, theme -> theme.focusRing = true);
+    }
+
     function testWithoutOwnFocusRingTheThemeDecides() {
         // the theme's ring: the border tinted with `ring`, the halo outside
         final cx = switchWindow(s -> s, true, true);

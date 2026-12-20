@@ -85,6 +85,10 @@ class SelectState<I> extends Model implements Render {
 
     var titlePrefix:Null<String> = null;
 
+    /** Addition (KIT-090): the color of the placeholder, null for the muted foreground. */
+    @:allow(glaze.kit, tests)
+    var placeholderColor:Null<glaze.Hsla> = null;
+
     var focusRingEnabled:Bool = true;
 
     /** Create a new Select state. */
@@ -393,7 +397,7 @@ class SelectState<I> extends Model implements Render {
 
     function displayTitle(_:Window, cx:Context<SelectState<I>>):IntoElement {
         final theme = Theme.global(cx);
-        final defaultTitle = div().textColor(theme.mutedForeground).child(
+        final defaultTitle = div().textColor(placeholderColor != null ? placeholderColor : theme.mutedForeground).child(
             state.placeholder != null ? state.placeholder : I18n.t('Select.placeholder')
         );
 

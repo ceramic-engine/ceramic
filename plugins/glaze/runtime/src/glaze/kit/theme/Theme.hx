@@ -218,6 +218,13 @@ class Theme extends ThemeColor {
     public var focusRing:Bool = true;
 
     /**
+     * Addition (KIT-088): whether a switch shows that it has the focus only
+     * when the focus came from the keyboard, as `:focus-visible` does on the
+     * web. A switch clicked with the mouse then keeps no ring. Default false.
+     */
+    public var focusRingKeyboardOnly:Bool = false;
+
+    /**
      * Tooltips draw an arrow that points at what they describe. Default is
      * `false`.
      */
@@ -373,6 +380,7 @@ class Theme extends ThemeColor {
         theme.radiusLg = radiusLg;
         theme.shadow = shadow;
         theme.focusRing = focusRing;
+        theme.focusRingKeyboardOnly = focusRingKeyboardOnly;
         theme.transparent = transparent;
         theme.scrollbarMode = scrollbarMode;
         theme.scrollbarAppearance = scrollbarAppearance;

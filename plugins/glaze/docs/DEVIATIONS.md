@@ -1281,6 +1281,56 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testABusyTabDrawsASpinnerWhereItsCloseButtonIs` (none by default, a spinner inside the bounds of each button with the tabs at their width, the active tab only when hidden buttons keep no room, a slot of its own without close buttons).
 - **Upstream.** Not proposed.
 
+### KIT-088: Switch, a ring only for a focus that came from the keyboard
+
+- **Component.** `glaze.kit.theme.Theme` (`focusRingKeyboardOnly`), `glaze.kit.switch_.Switch`.
+- **Behaviour of the original.** A focused switch draws its focus ring whatever gave it the focus. A switch clicked with the mouse keeps its ring until something else takes the focus, and it is then the most visible thing of a form where nothing is being done.
+- **Addition.** `Theme.focusRingKeyboardOnly = true`: a switch draws its ring (the theme's, or its own of KIT-032) only while the last input of its window was the keyboard, as `:focus-visible` does on the web. Clicked, it keeps no ring; reached with Tab or toggled with a key, it shows it.
+- **Default.** None: `false`, the ring of the original. Not made the default: an app may want to show where the focus is after a click (a form that is filled with the keyboard afterwards).
+- **Scope.** The switch. Fields keep their ring after a click: one types in them.
+- **Tests.** `KitSwitchAdditionsTest.testAThemeKeepsTheRingOfASwitchForTheKeyboard` (no ring when the last input was the mouse, the ring after a key), `testByDefaultAFocusedSwitchHasItsRingWhateverTheLastInput`.
+- **Upstream.** Not proposed.
+
+### KIT-089: Select, the rows of its list are the rows of a menu
+
+- **Component.** `glaze.kit.searchablelist.SearchableListItemElement` (the rows of the list of a `Select` or a `Combobox`).
+- **Behaviour of the original.** The rows of the list of a select are sized by the size of the select (padding and text of an input). A theme that gives the items of its menus a height and a size of text (KIT-076) has two kinds of open lists side by side: the menus, and the lists of selects with other rows.
+- **Addition.** When the theme sets `menuItemHeight`, a row of such a list is that high (no vertical padding); when it sets `menuTextSize`, its text is that size.
+- **Default.** None: both values are null by default, and the rows keep the size of the original.
+- **Scope.** The lists of `Select` and `Combobox`, the only users of `SearchableListItemElement`.
+- **Tests.** `KitPopupLookAdditionsTest.testTheRowsOfTheListOfASelectAreTheRowsOfAMenu` (40 pixels with a height of 40, the original height again without it).
+- **Upstream.** Not proposed.
+
+### KIT-090: Select, the color of the placeholder
+
+- **Component.** `glaze.kit.select.Select` (`placeholderColor`), `glaze.kit.select.SelectState`.
+- **Behaviour of the original.** The placeholder of a select is in the muted foreground, while `Input.placeholderColor` lets an input choose the color of its own. A form where an empty field says « None » in a dimmer color cannot say it the same way in a select.
+- **Addition.** `Select.placeholderColor(color)`: the color of the placeholder.
+- **Default.** None: `null`, the muted foreground.
+- **Scope.** The placeholder only; a value picked keeps the foreground.
+- **Tests.** `ComponentSelectTest.testThePlaceholderTakesTheColorItIsGiven` (the color given reaches the state, none without it).
+- **Upstream.** Not proposed.
+
+### KIT-091: Toggle, its look under the pointer
+
+- **Component.** `glaze.kit.button.Toggle` (`hover`).
+- **Behaviour of the original.** A toggle that is not pressed takes the accent ground under the pointer, the ground of a pressed one. An app whose pressed toggles are on that ground (a segmented choice in a well) shows two pressed toggles while the pointer is over another one.
+- **Addition.** `Toggle.hover(f)`: the look of the toggle under the pointer while it is not pressed, in place of the accent ground and text.
+- **Default.** None: `null`, the accent of the original.
+- **Scope.** A toggle that is not pressed and not disabled, as in the original.
+- **Tests.** `KitButtonAdditionsTest.testAToggleTakesTheLookItIsGivenUnderThePointer`, `testAPressedToggleKeepsItsGroundUnderThePointer`.
+- **Upstream.** Not proposed.
+
+### KIT-092: Select, Combobox and DatePicker drop at the gap of a popover
+
+- **Component.** `glaze.kit.popover.Popover.dropdownPositioner` (the lists of `Select`, `Combobox`, `DatePicker`).
+- **Behaviour of the original.** The list of a select opens 6 pixels under its field, while a popover and a dropdown menu open a quarter of a rem (4 pixels) under their trigger. Two lists opened from two fields of the same form stand at two distances.
+- **Deviation.** The list of a select, a combobox or a date picker opens 4 pixels under its field, the gap of a popover at the default rem.
+- **Default.** Changed, for every app: one distance between a surface and what opened it, whatever opened it. The 2 pixels it gives back also keep the list closer to the field it belongs to.
+- **Scope.** The three dropdown surfaces; a popover keeps its own `offset`.
+- **Tests.** `ComponentOverlaysTest.testADropdownSettlesAtTheGapOfAPopover` (settled 4 pixels under the trigger). `testTheEnterMotionStartsOverEveryTimeTheDropdownOpens` unchanged.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

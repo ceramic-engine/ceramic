@@ -427,4 +427,22 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         assertTrue(grounds >= 4 && grounds <= 5, 'grounds: $grounds');
     }
 
+
+/// KIT-089
+
+    /** The height of a row of the list of a select (or of a combobox), drawn alone. */
+    function listRowHeight():Float {
+        final cx = open((_, _) -> div().p(px(20.)).flex().itemsStart()
+            .child(probe('row', glaze.kit.searchablelist.SearchableListItemElement.component(0).child('Item'))));
+        return (boundsOf(cx, 'row').size.height : Float);
+    }
+
+    function testTheRowsOfTheListOfASelectAreTheRowsOfAMenu() {
+        final plain = listRowHeight();
+        Theme.update(app, theme -> theme.menuItemHeight = 40.);
+        assertEquals(40., listRowHeight());
+        Theme.update(app, theme -> theme.menuItemHeight = null);
+        assertEquals(plain, listRowHeight());
+    }
+
 }

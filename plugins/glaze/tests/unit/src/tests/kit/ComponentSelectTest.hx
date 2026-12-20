@@ -437,6 +437,20 @@ class ComponentSelectTest extends TestCase {
         assertEquals("French", language.read(app).accessibilityValue());
     }
 
+
+    /** Addition (KIT-090): the placeholder takes the color it is given, the muted foreground without one. */
+    function testThePlaceholderTakesTheColorItIsGiven() {
+        emptyWindow();
+        app.update(cx -> {
+            final state = newState(cx, new SearchableVec(["Rust", "Go"]), null, window);
+            final color = hsla(0.5, 0.5, 0.5, 1.);
+            Select.component(state).placeholder("None").placeholderColor(color).render(window, cx);
+            assertTrue(state.read(cx).placeholderColor.equals(color));
+            Select.component(state).placeholder("None").render(window, cx);
+            assertEquals(null, state.read(cx).placeholderColor);
+        });
+    }
+
 }
 
 /**

@@ -113,4 +113,27 @@ class KitButtonAdditionsTest extends KitAdditionsTestCase {
         assertEquals(0, quadsFilled(plain, BLUE).length);
     }
 
+
+    // KIT-091: the look of a toggle under the pointer
+
+    function hoveredToggle(checked:Bool, color:Hsla):testing.VisualTestContext {
+        final cx = open((_, _) -> div().p(px(20.)).flex().itemsStart().child(probe('toggle', glaze.kit.button.Toggle.component('toggle')
+            .label('Word').checked(checked)
+            .hover(style -> style.bg(color)))));
+        final at = boundsOf(cx, 'toggle');
+        cx.simulateMouseMove(new glaze.Point((at.origin.x : Float) + 5., (at.origin.y : Float) + 5.));
+        draw(cx);
+        return cx;
+    }
+
+    function testAToggleTakesTheLookItIsGivenUnderThePointer() {
+        final marker = hsla(0.3, 0.7, 0.5, 1.);
+        assertTrue(quadsFilled(hoveredToggle(false, marker), marker).length > 0);
+    }
+
+    function testAPressedToggleKeepsItsGroundUnderThePointer() {
+        final marker = hsla(0.3, 0.7, 0.5, 1.);
+        assertEquals(0, quadsFilled(hoveredToggle(true, marker), marker).length);
+    }
+
 }

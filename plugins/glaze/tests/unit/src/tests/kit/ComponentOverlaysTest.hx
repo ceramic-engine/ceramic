@@ -305,6 +305,17 @@ class ComponentOverlaysTest extends TestCase {
      * enter motion the first time and then appear already settled on every
      * open after that.
      */
+    /** KIT-092: a dropdown settles as far under its trigger as a popover or a menu does (4 pixels). */
+    function testADropdownSettlesAtTheGapOfAPopover() {
+        final opened = open((_, _) -> new DropdownHarness());
+        final cx = opened.cx;
+        draw(cx);
+        BaseOverlaysTest.advanceClock(cx, 0.15 * 4);
+        draw(cx);
+        // the trigger ends at 130
+        assertEquals(134., (bounds(cx, 'surface').origin.y : Float));
+    }
+
     function testTheEnterMotionStartsOverEveryTimeTheDropdownOpens() {
         final opened = open((_, _) -> new DropdownHarness());
         final cx = opened.cx;

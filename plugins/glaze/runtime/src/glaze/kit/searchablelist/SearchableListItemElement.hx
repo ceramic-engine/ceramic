@@ -134,8 +134,12 @@ class SearchableListItemElement extends Component implements Styled implements P
             .itemsCenter()
             .justifyBetween()
             .inputTextSize(size)
-            .listSize(size)
-            .refineStyle(itemStyle);
+            .listSize(size);
+        // Addition (KIT-089): the rows of the list of a select are the rows of a menu when the
+        // theme gives those a height or a size of text
+        if (theme.menuItemHeight != null) element.h(glaze.Prelude.px(theme.menuItemHeight)).py(glaze.Prelude.px(0.));
+        if (theme.menuTextSize != null) element.textSize(glaze.Prelude.px(theme.menuTextSize));
+        element.refineStyle(itemStyle);
         if (!disabled && !selected) {
             final hoverBg = theme.accent.opacity(0.7);
             element.hover(s -> s.bg(hoverBg));

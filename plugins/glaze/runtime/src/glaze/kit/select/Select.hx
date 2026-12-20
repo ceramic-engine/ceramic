@@ -50,6 +50,8 @@ class SelectOptions {
 
     var searchPlaceholder:Null<String> = null;
 
+    var placeholderColor:Null<glaze.Hsla> = null;
+
     var menuWidth:Length = Length.Auto;
 
     var menuMaxH:Length = Length.Definite(DefiniteLength.Absolute(AbsoluteLength.Rems(20.)));
@@ -231,6 +233,15 @@ class Select<I> extends Component implements Styled implements Sizable implement
     }
 
     /**
+     * Addition (KIT-090): the color of the placeholder, as `Input.placeholderColor` sets the one
+     * of an input. Null (the default) keeps the muted foreground.
+     */
+    public function placeholderColor(color:Null<glaze.Hsla>):Select<I> {
+        builderOptions.placeholderColor = color;
+        return this;
+    }
+
+    /**
      * Set the name a screen reader announces for the select.
      *
      * The placeholder and selected value are not used as the accessible name,
@@ -345,6 +356,7 @@ class Select<I> extends Component implements Styled implements Sizable implement
             this_.focusRingEnabled = opts.focusRingEnabled;
             this_.icon = opts.icon;
             this_.titlePrefix = opts.titlePrefix;
+            this_.placeholderColor = opts.placeholderColor;
 
             if (empty != null) {
                 this_.state.empty = empty;

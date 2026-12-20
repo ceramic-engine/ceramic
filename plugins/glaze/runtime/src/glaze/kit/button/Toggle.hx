@@ -80,6 +80,10 @@ class Toggle extends Component implements Styled implements ParentElement implem
      */
     @prop var tooltip:Null<String> = null;
 
+    /** Addition (KIT-091): the look of the toggle under the pointer while it is not pressed, or null for the accent. */
+    @:allow(glaze.kit, tests)
+    var hoverLook:Null<(glaze.StyleBuilder) -> glaze.StyleBuilder> = null;
+
     /**
      * Overrides how long the pointer must rest before the tooltip shows, in seconds.
      */
@@ -129,6 +133,16 @@ class Toggle extends Component implements Styled implements ParentElement implem
      */
     public function onClick(handler:CheckedListener):Toggle {
         onClickHandler = handler;
+        return this;
+    }
+
+    /**
+     * Addition (KIT-091): the look of the toggle under the pointer while it is not pressed, in place
+     * of the accent ground of the theme (an app whose pressed toggles are on that same ground can
+     * keep the two apart). Null (the default) keeps the accent.
+     */
+    public function hover(f:Null<(glaze.StyleBuilder) -> glaze.StyleBuilder>):Toggle {
+        hoverLook = f;
         return this;
     }
 
@@ -200,7 +214,8 @@ class Toggle extends Component implements Styled implements ParentElement implem
             toggle.borderColor(theme.border).bg(theme.tokens.background.background);
         }
         if (hoverable) {
-            toggle.hover(s -> s.bg(theme.tokens.accent.background).textColor(theme.accentForeground));
+            final look = hoverLook;
+            toggle.hover(look != null ? look : s -> s.bg(theme.tokens.accent.background).textColor(theme.accentForeground));
         }
         toggle.styles(styles -> styles.pressed(s -> s
             .bg(pressedBackground.background)
