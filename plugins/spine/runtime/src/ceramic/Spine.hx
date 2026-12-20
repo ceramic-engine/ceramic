@@ -489,7 +489,7 @@ class Spine extends Visual {
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
      * A file writes the slots by their name: `{ "sword": true }`.
      */
-    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots', adds: 'Hidden slot' } })
     public var hiddenSlots(default, set):IntBoolMap = null;
     function set_hiddenSlots(hiddenSlots:IntBoolMap):IntBoolMap {
         if (this.hiddenSlots == hiddenSlots) return hiddenSlots;
@@ -504,7 +504,7 @@ class Spine extends Visual {
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
      * A file writes the slots by their name: `{ "sword": true }`.
      */
-    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots', adds: 'Visible slot' } })
     public var visibleSlots(default, set):IntBoolMap = null;
     function set_visibleSlots(visibleSlots:IntBoolMap):IntBoolMap {
         if (this.visibleSlots == visibleSlots) return visibleSlots;
@@ -519,7 +519,7 @@ class Spine extends Visual {
      * Use `Spine.globalSlotIndexForName()` to get slot indices.
      * A file writes the slots by their name: `{ "sword": true }`.
      */
-    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots' } })
+    @field({ convert: 'spine-slots', editor: { group: 'Spine', keysFrom: 'spine-slots', adds: 'Disabled slot' } })
     public var disabledSlots(default, set):IntBoolMap = null;
     function set_disabledSlots(disabledSlots:IntBoolMap):IntBoolMap {
         if (this.disabledSlots == disabledSlots) return disabledSlots;
