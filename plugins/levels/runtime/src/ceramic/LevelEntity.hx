@@ -133,11 +133,11 @@ class LevelEntity {
             if (def == null)
                 log.warning('Missing definition for entity instance with name: $typeName / levelsData null? ${levelsData == null}');
 
-            // Its place in pixels, and the cell that holds it: an entity whose pivot is on its right or bottom edge is in the cell before
+            // Its place in pixels, and the cell that holds it: an entity whose anchor is on its right or bottom edge is in the cell before
             pxX = Std.int(node.get('x'));
             pxY = Std.int(node.get('y'));
-            gridX = Std.int((pxX + (reading.float(editor, 'pivotX', 0) == 1 ? -1 : 0)) / gridSize);
-            gridY = Std.int((pxY + (reading.float(editor, 'pivotY', 0) == 1 ? -1 : 0)) / gridSize);
+            gridX = Std.int((pxX + (reading.float(editor, 'anchorX', 0) == 1 ? -1 : 0)) / gridSize);
+            gridY = Std.int((pxY + (reading.float(editor, 'anchorY', 0) == 1 ? -1 : 0)) / gridSize);
 
             final attached = reading.object(node.get('components'));
             if (attached != null && attached.keys.length > 0) components = LevelsJson.toDynamic(attached);

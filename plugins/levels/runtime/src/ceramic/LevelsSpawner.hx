@@ -205,9 +205,7 @@ class LevelsSpawner {
             }
             if (Std.isOfType(object, Visual)) {
                 var visual:Visual = object;
-                var pivotX = entity.def.pivotX;
-                var pivotY = entity.def.pivotY;
-                visual.anchor(pivotX, pivotY);
+                visual.anchor(entity.def.anchorX, entity.def.anchorY);
                 visual.size(entity.width, entity.height);
                 visual.pos(entity.pxX, entity.pxY);
             }

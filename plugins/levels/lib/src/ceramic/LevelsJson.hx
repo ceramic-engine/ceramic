@@ -39,6 +39,16 @@ class LevelsJsonObject {
 
     }
 
+    /** Gives a key another name, at the same place. Nothing changes when the new name is already there. */
+    public function rename(from:String, to:String):Void {
+
+        if (!values.exists(from) || values.exists(to)) return;
+        keys[keys.indexOf(from)] = to;
+        values.set(to, values.get(from));
+        values.remove(from);
+
+    }
+
     public function remove(key:String):Void {
 
         if (values.exists(key)) {

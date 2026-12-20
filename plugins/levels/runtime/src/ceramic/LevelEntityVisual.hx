@@ -63,8 +63,8 @@ class LevelEntityVisual extends Quad {
         var def = levelEntity.def;
 
         anchor(
-            def.pivotX,
-            def.pivotY
+            def.anchorX,
+            def.anchorY
         );
 
         if (levelEntity.def != null && levelEntity.def.tileset != null && levelEntity.def.tileset.ceramicTileset != null) {

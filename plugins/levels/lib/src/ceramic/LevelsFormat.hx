@@ -69,6 +69,63 @@ class LevelsFormat {
 
     }
 
+/// Files of an older shape
+
+    /**
+     * Gives the keys of a document written before they were renamed their
+     * name of today, in place: `pivotX` and `pivotY` became `anchorX` and
+     * `anchorY` (an entity type, a rule), `tilePivotX` of a layer became
+     * `tileAnchorX`, `bgPivotX` of a level became `bgAnchorX`. A document
+     * of today is not changed. The levels of a document that are in files
+     * of their own are given to `upgradeLevel` when they are read.
+     */
+    public static function upgrade(doc:LevelsJsonObject):LevelsJsonObject {
+
+        if (doc.get('schema') is LevelsJsonObject) {
+            final schema:LevelsJsonObject = doc.get('schema');
+            if (schema.get('types') is LevelsJsonObject) {
+                final types:LevelsJsonObject = schema.get('types');
+                for (name in types.keys) {
+                    final type:Dynamic = types.get(name);
+                    if (type is LevelsJsonObject && (type : LevelsJsonObject).get('editor') is LevelsJsonObject) renameKeys((type : LevelsJsonObject).get('editor'), ANCHOR);
+                }
+            }
+        }
+        for (item in items(doc.get('entities'))) renameKeys(item, ANCHOR);
+        for (layer in items(doc.get('layers'))) {
+            renameKeys(layer, ['tilePivotX', 'tileAnchorX', 'tilePivotY', 'tileAnchorY']);
+            for (group in items(layer.get('ruleGroups'))) {
+                for (rule in items(group.get('rules'))) renameKeys(rule, ANCHOR);
+            }
+        }
+        for (world in items(doc.get('worlds'))) {
+            for (level in items(world.get('levels'))) upgradeLevel(level);
+        }
+        return doc;
+
+    }
+
+    /** The same for a level, in its document or in a file of its own. */
+    public static function upgradeLevel(level:LevelsJsonObject):LevelsJsonObject {
+
+        renameKeys(level, ['bgPivotX', 'bgAnchorX', 'bgPivotY', 'bgAnchorY']);
+        return level;
+
+    }
+
+    static final ANCHOR = ['pivotX', 'anchorX', 'pivotY', 'anchorY'];
+
+    /** Renames keys of an object, given as pairs: old name, new name. */
+    static function renameKeys(object:LevelsJsonObject, pairs:Array<String>):Void {
+
+        var i = 0;
+        while (i < pairs.length) {
+            object.rename(pairs[i], pairs[i + 1]);
+            i += 2;
+        }
+
+    }
+
 /// One file per level
 
     /**
@@ -451,7 +508,7 @@ private class Kinds {
         'fillOpacity', 0.08, 'lineOpacity', 0, 'hollow', false, 'renderMode', 'Rectangle', 'showName', true, 'tilesetId', null,
         'tileRenderMode', 'FitInside', 'tileRect', null, 'uiTileRect', null, 'nineSliceBorders', [], 'maxCount', 0,
         'limitScope', 'PerLevel', 'limitBehavior', 'MoveLastOne', 'pivotX', 0, 'pivotY', 0
-    ]);
+    ]).renames(['pivotX', 'anchorX', 'pivotY', 'anchorY']);
 
     public static final fieldDef = new Kind([
         'identifier', 'doc', '__type', 'uid', 'type', 'isArray', 'canBeNull', 'arrayMinLength', 'arrayMaxLength', 'editorDisplayMode',
@@ -478,7 +535,8 @@ private class Kinds {
         'intGridSourceLayerDefUid'
     ]).handles(['__type', 'uid', 'autoRuleGroups', 'biomeFieldUid', 'intGridSourceLayerDefUid']).renames([
         'identifier', 'name', 'uiColor', 'color', 'displayOpacity', 'opacity', 'pxOffsetX', 'offsetX', 'pxOffsetY', 'offsetY',
-        'autoTilesKilledByOtherLayerUid', 'hiddenBy', 'autoSourceLayerDefUid', 'source', 'tilesetDefUid', 'tileset'
+        'autoTilesKilledByOtherLayerUid', 'hiddenBy', 'autoSourceLayerDefUid', 'source', 'tilesetDefUid', 'tileset',
+        'tilePivotX', 'tileAnchorX', 'tilePivotY', 'tileAnchorY'
     ]).drops([
         'guideGridWid', 'guideGridHei', 'guideColor', 'guideOpacity', 'hideFieldsWhenInactive', 'canSelectWhenInactive',
         'uiFilterTags', 'useAsyncRender'
@@ -505,7 +563,7 @@ private class Kinds {
         'tileRandomFlipX', 'tileRandomFlipY', 'xModulo', 'yModulo', 'xOffset', 'yOffset', 'tileXOffset', 'tileYOffset',
         'tileRandomXMin', 'tileRandomXMax', 'tileRandomYMin', 'tileRandomYMax', 'checker', 'tileMode', 'pivotX', 'pivotY',
         'outOfBoundsValue', 'invalidated', 'perlinActive', 'perlinSeed', 'perlinScale', 'perlinOctaves'
-    ]).handles(['uid']).renames(['tileRectsIds', 'tiles']).drops(['invalidated']).withDefaults([
+    ]).handles(['uid']).renames(['tileRectsIds', 'tiles', 'pivotX', 'anchorX', 'pivotY', 'anchorY']).drops(['invalidated']).withDefaults([
         'active', true, 'alpha', 1, 'chance', 1, 'breakOnMatch', true, 'patternAlt', null, 'flipX', false, 'flipY', false,
         'tileRandomFlipX', false, 'tileRandomFlipY', false, 'xModulo', 1, 'yModulo', 1, 'xOffset', 0, 'yOffset', 0,
         'tileXOffset', 0, 'tileYOffset', 0, 'tileRandomXMin', 0, 'tileRandomXMax', 0, 'tileRandomYMin', 0, 'tileRandomYMax', 0,
@@ -521,7 +579,7 @@ private class Kinds {
         '__header__', 'iid', 'uid', '__bgColor', '__smartColor', '__bgPos', 'externalRelPath', 'fieldInstances', 'layerInstances', '__neighbours'
     ]).renames([
         'identifier', 'name', 'worldX', 'x', 'worldY', 'y', 'worldDepth', 'depth', 'pxWid', 'width', 'pxHei', 'height',
-        'bgRelPath', 'bgImage'
+        'bgRelPath', 'bgImage', 'bgPivotX', 'bgAnchorX', 'bgPivotY', 'bgAnchorY'
     ]).drops(['useAutoIdentifier']).withDefaults([
         'worldDepth', 0, 'seed', null, 'bgColor', null, 'useAutoIdentifier', false, 'bgRelPath', null, 'bgPos', null,
         'bgPivotX', 0.5, 'bgPivotY', 0.5
@@ -1129,9 +1187,10 @@ private class Exporter extends Conversion {
 
     public function run(doc:LevelsJsonObject):LevelsJsonObject {
 
+        if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
+        LevelsFormat.upgrade(doc);
         doc = new SchemaShape().toDefs(doc);
         this.doc = doc;
-        if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
         final version:Int = doc.get('levels');
         if (version > LevelsFormat.VERSION) fail('this file has version $version, this version of the plugin reads up to ${LevelsFormat.VERSION}');
 
@@ -1687,8 +1746,8 @@ private class Exporter extends Conversion {
         if (def == null) fail('entity ${item.get('id')} names a type that is not in the file (${item.get('type')})');
         final x:Int = item.get('x');
         final y:Int = item.get('y');
-        final pivotX:Float = def.exists('pivotX') ? def.get('pivotX') : 0;
-        final pivotY:Float = def.exists('pivotY') ? def.get('pivotY') : 0;
+        final anchorX:Float = def.exists('anchorX') ? def.get('anchorX') : 0;
+        final anchorY:Float = def.exists('anchorY') ? def.get('anchorY') : 0;
         final gridSize:Int = layerDef.get('gridSize');
         pointGrid = gridSize;
         final entered = object(item.get('fields'));
@@ -1696,8 +1755,8 @@ private class Exporter extends Conversion {
 
         final out = new LevelsJsonObject();
         out.set('__identifier', def.get('name'));
-        out.set('__grid', [Std.int((x + (pivotX == 1 ? -1 : 0)) / gridSize), Std.int((y + (pivotY == 1 ? -1 : 0)) / gridSize)]);
-        out.set('__pivot', [float3(pivotX), float3(pivotY)]);
+        out.set('__grid', [Std.int((x + (anchorX == 1 ? -1 : 0)) / gridSize), Std.int((y + (anchorY == 1 ? -1 : 0)) / gridSize)]);
+        out.set('__pivot', [float3(anchorX), float3(anchorY)]);
         out.set('__tags', def.exists('tags') ? LevelsJson.copy(def.get('tags')) : []);
 
         var tile:Dynamic = null;
@@ -2186,7 +2245,7 @@ private class SchemaShape extends Conversion {
         final editor = new LevelsJsonObject();
         editor.set('width', item.get('width'));
         editor.set('height', item.get('height'));
-        for (key in ['pivotX', 'pivotY']) if (item.exists(key)) editor.set(key, item.get(key));
+        for (key in ['anchorX', 'anchorY']) if (item.exists(key)) editor.set(key, item.get(key));
         editor.set('color', item.get('color'));
         final rect:LevelsJsonObject = object(item.get('tileRect'));
         // The picture of LDtk had its own colors, whatever the color of the type: the drawing that stands for it keeps the main one
@@ -2361,7 +2420,7 @@ private class SchemaShape extends Conversion {
                 if (node.get('doc') != null) item.set('doc', node.get('doc'));
                 final editor:LevelsJsonObject = object(node.get('editor'));
                 if (editor == null) fail('type $name has no "editor": a type placed in a level needs at least a size');
-                for (key in ['width', 'height', 'pivotX', 'pivotY', 'color', 'tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) {
+                for (key in ['width', 'height', 'anchorX', 'anchorY', 'color', 'tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) {
                     if (editor.exists(key)) item.set(key, editor.get(key));
                 }
                 final tile:LevelsJsonObject = object(editor.get('tile'));

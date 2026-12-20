@@ -81,6 +81,10 @@ class Project extends Entity {
         check('worlds: same count', levels.worlds.length == ldtk.worlds.length && levels.worlds.length > 0);
         check('definitions: same layers', levels.defs.layers.length == ldtk.defs.layers.length && levels.defs.layers.length > 0);
         check('definitions: same tilesets', levels.defs.tilesets.length == ldtk.defs.tilesets.length && levels.defs.tilesets.length > 0);
+        // caves.levels writes the anchor of a stamp with the key of before (pivotX): it is read as the anchor
+        var stampAnchors = 0;
+        for (layer in levels.defs.layers) for (group in layer.autoRuleGroups) for (rule in group.rules) if (rule.anchorX == 0.5) stampAnchors++;
+        check('definitions: the anchor of a stamp, from the old key', stampAnchors == 2);
 
         // A rule can stop at an opaque tile. A `.levels` file does not say which tiles are
         // opaque, the pixels of the tileset do: on a backend that cannot read them, take what
@@ -237,7 +241,7 @@ class Project extends Entity {
         final marker:game.Marker = cast entityOf(first, MARKER).spawned;
         if (marker != null) {
             check('spawn: a visual is placed from its entity', marker.x == 12 * 8 + 4 && marker.y == 20 * 8 + 8 && marker.width == 16 && marker.height == 16);
-            check('spawn: with the pivot of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
+            check('spawn: with the anchor of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
             check('spawn: its field', marker.speed == 2.0 && marker.spawned);
             // The fields a visual has from Ceramic: the one its class exposes and one this entity alone gives
@@ -311,7 +315,7 @@ class Project extends Entity {
         check('project type: its entity is read', beacon != null && beacon.def != null && beacon.def.name == 'game.Beacon');
         if (beacon == null || beacon.def == null) return;
         check('project type: placed with the size its class gives', beacon.width == 8 && beacon.height == 12 && beacon.def.width == 8);
-        check('project type: and its pivot', beacon.def.pivotX == 0.5 && beacon.def.pivotY == 1);
+        check('project type: and its anchor', beacon.def.anchorX == 0.5 && beacon.def.anchorY == 1);
         check('project type: and its tags', beacon.def.tags.length == 1 && beacon.def.tags[0] == 'light');
         check('project type: its fields are those of the class', beacon.def.fieldDefs.length == 3 && beacon.def.fieldDef('power').type == 'Float');
         check('project type: a field of an enum of the project', beacon.def.fieldDef('blink').type == 'LocalEnum.game.Blink' && beacon.fieldInstance('blink').value == 'Fast');
@@ -325,7 +329,9 @@ class Project extends Entity {
         final crate = entityOf(first, CRATE);
         check('schema type: its entity is read', crate != null && crate.def != null && crate.def.name == 'schema.Crate');
         if (crate != null && crate.def != null) {
-            check('schema type: placed with the size its entry gives', crate.width == 16 && crate.height == 8 && crate.def.pivotX == 0.5);
+            check('schema type: placed with the size its entry gives', crate.width == 16 && crate.height == 8);
+            // (game.schema writes the anchor with the keys of before, pivotX and pivotY)
+            check('schema type: and its anchor, from the old keys', crate.def.anchorX == 0.5 && crate.def.anchorY == 0.5);
             check('schema type: a number stays within the bounds its field gives', crate.fieldInstance('weight').value == 20);
             check('schema type: a field that is not given has no value', crate.fieldInstance('label').value == null);
             final box:Dynamic = crate.spawn();

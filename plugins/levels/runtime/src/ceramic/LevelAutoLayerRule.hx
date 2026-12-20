@@ -76,14 +76,14 @@ class LevelAutoLayerRule {
     public var perlinSeed:Float;
 
     /**
-     * X pivot of a tile stamp (0-1)
+     * X anchor of a tile stamp (0-1): the point of the stamp put on its cell
      */
-    public var pivotX:Float;
+    public var anchorX:Float;
 
     /**
-     * Y pivot of a tile stamp (0-1)
+     * Y anchor of a tile stamp (0-1)
      */
-    public var pivotY:Float;
+    public var anchorY:Float;
 
     /**
      * Pattern width & height. Should only be 1,3,5 or 7.
@@ -180,8 +180,8 @@ class LevelAutoLayerRule {
             perlinScale = reading.float(node, 'perlinScale', 0.2);
             final ownPerlinSeed:Dynamic = node.get('perlinSeed');
             perlinSeed = ownPerlinSeed;
-            pivotX = reading.float(node, 'pivotX', 0);
-            pivotY = reading.float(node, 'pivotY', 0);
+            anchorX = reading.float(node, 'anchorX', 0);
+            anchorY = reading.float(node, 'anchorY', 0);
             size = Std.int(node.get('size'));
             final tileModeName = reading.text(node, 'tileMode', 'Single');
             tileMode = LevelTileMode.fromString(tileModeName);
@@ -228,8 +228,9 @@ class LevelAutoLayerRule {
             given.set('tileRandomYMax', reading.int(node, 'tileRandomYMax', 0));
             given.set('checker', reading.text(node, 'checker', 'None'));
             given.set('tileMode', tileModeName);
-            given.set('pivotX', pivotX);
-            given.set('pivotY', pivotY);
+            // The rule engine of LDtk names the anchor of a stamp its pivot
+            given.set('pivotX', anchorX);
+            given.set('pivotY', anchorY);
             given.set('outOfBoundsValue', node.get('outOfBoundsValue'));
             given.set('perlinActive', perlinActive);
             if (ownPerlinSeed != null) given.set('perlinSeed', ownPerlinSeed);
@@ -257,8 +258,8 @@ class LevelAutoLayerRule {
                 perlinOctaves: ''+perlinOctaves,
                 perlinScale: ''+perlinScale,
                 perlinSeed: ''+perlinSeed,
-                pivotX: ''+pivotX,
-                pivotY: ''+pivotY,
+                anchorX: ''+anchorX,
+                anchorY: ''+anchorY,
                 size: ''+size,
                 tileIds: ''+tileIds,
                 tileRectsIds: ''+tileRectsIds,

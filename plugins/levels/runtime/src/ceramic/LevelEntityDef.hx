@@ -49,14 +49,14 @@ class LevelEntityDef {
     public var nineSliceBorders:Array<Int>;
 
     /**
-     * Pivot X coordinate (from 0 to 1.0)
+     * X anchor, from 0 to 1: the point of an entity put on its position
      */
-    public var pivotX:Float;
+    public var anchorX:Float;
 
     /**
-     * Pivot Y coordinate (from 0 to 1.0)
+     * Y anchor, from 0 to 1
      */
-    public var pivotY:Float;
+    public var anchorY:Float;
 
     /**
      * Render mode
@@ -110,8 +110,8 @@ class LevelEntityDef {
             height = Std.int(editor.get('height'));
             this.name = name;
             nineSliceBorders = LevelsHelpers.toIntArray(editor.get('nineSlice'));
-            pivotX = reading.float(editor, 'pivotX', 0);
-            pivotY = reading.float(editor, 'pivotY', 0);
+            anchorX = reading.float(editor, 'anchorX', 0);
+            anchorY = reading.float(editor, 'anchorY', 0);
             // An entity is drawn as its tile when it has one, as the first drawing of its icon otherwise
             var mode = 'Rectangle';
             if (tile != null) mode = 'Tile';
@@ -167,8 +167,8 @@ class LevelEntityDef {
                 height: ''+height,
                 name: ''+name,
                 nineSliceBorders: ''+nineSliceBorders,
-                pivotX: ''+pivotX,
-                pivotY: ''+pivotY,
+                anchorX: ''+anchorX,
+                anchorY: ''+anchorY,
                 tileRect: ''+tileRect,
                 tileRenderMode: ''+tileRenderMode,
                 tileset: ''+tileset,

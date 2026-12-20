@@ -129,6 +129,11 @@ json.dump(data, open(things, 'w'), indent='\t')
 convert(os.path.join(assets, 'caves.ldtk'), 'caves.levels')
 convert(things, 'things.levels', 'Second')
 
+# caves.levels keeps the keys files had before the anchors were named so (pivotX, pivotY): such a file must still be read the same
+caves = os.path.join(assets, 'caves.levels')
+old = open(caves).read().replace('"anchorX"', '"pivotX"').replace('"anchorY"', '"pivotY"')
+open(caves, 'w').write(old)
+
 # A point of a levels file is in pixels: LDtk only knows cells, so the one of the first lamp is moved off the grid by hand
 path = os.path.join(assets, 'things.levels')
 text = open(path).read()

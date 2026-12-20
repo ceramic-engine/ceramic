@@ -155,6 +155,8 @@ class LevelsReading {
         this.levels = levels;
 
         if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
+        // A file written before the anchors were named so
+        LevelsFormat.upgrade(doc);
         final version:Int = doc.get('levels');
         if (version > LevelsFormat.VERSION) fail('this file has version $version, this version of the plugin reads up to ${LevelsFormat.VERSION}');
 
@@ -506,8 +508,8 @@ class LevelsReading {
             final placed = new LevelsJsonObject();
             if (editor.width >= 0) placed.set('width', editor.width);
             if (editor.height >= 0) placed.set('height', editor.height);
-            if (editor.pivotX != 0) placed.set('pivotX', editor.pivotX);
-            if (editor.pivotY != 0) placed.set('pivotY', editor.pivotY);
+            if (editor.anchorX != 0) placed.set('anchorX', editor.anchorX);
+            if (editor.anchorY != 0) placed.set('anchorY', editor.anchorY);
             if (editor.color != null) placed.set('color', editor.color);
             if (editor.nineSlice != null) placed.set('nineSlice', ([for (value in editor.nineSlice) value] : Array<Dynamic>));
             if (editor.tileMode != null) placed.set('tileMode', editor.tileMode);

@@ -10,9 +10,9 @@ typedef SchemaEditorOptions = {
 
     @:optional var height:Float;
 
-    @:optional var pivotX:Float;
+    @:optional var anchorX:Float;
 
-    @:optional var pivotY:Float;
+    @:optional var anchorY:Float;
 
     @:optional var color:String;
 
@@ -46,9 +46,10 @@ class SchemaEditorInfo {
 
     public var height(default, null):Float = -1;
 
-    public var pivotX(default, null):Float = 0;
+    /** The point of an object put on its position, from 0 to 1 on each axis. */
+    public var anchorX(default, null):Float = 0;
 
-    public var pivotY(default, null):Float = 0;
+    public var anchorY(default, null):Float = 0;
 
     /** `"#RRGGBB"`, or null. */
     public var color(default, null):String = null;
@@ -75,8 +76,8 @@ class SchemaEditorInfo {
         if (options == null) return;
         if (Reflect.hasField(options, 'width')) width = options.width;
         if (Reflect.hasField(options, 'height')) height = options.height;
-        if (Reflect.hasField(options, 'pivotX')) pivotX = options.pivotX;
-        if (Reflect.hasField(options, 'pivotY')) pivotY = options.pivotY;
+        if (Reflect.hasField(options, 'anchorX')) anchorX = options.anchorX;
+        if (Reflect.hasField(options, 'anchorY')) anchorY = options.anchorY;
         if (options.color != null) color = options.color;
         if (options.nineSlice != null) nineSlice = options.nineSlice;
         if (options.tileMode != null) tileMode = options.tileMode;

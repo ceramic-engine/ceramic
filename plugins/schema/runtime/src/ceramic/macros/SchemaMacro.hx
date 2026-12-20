@@ -553,8 +553,11 @@ class SchemaMacro {
         if (editorExpr == null) return macro null;
         var editor = objectOf(editorExpr);
         var kept:Array<ObjectField> = [];
-        for (key in ['width', 'height', 'pivotX', 'pivotY', 'color', 'nineSlice', 'tileMode', 'tileset', 'tags', 'toc']) {
+        for (key in ['width', 'height', 'anchorX', 'anchorY', 'color', 'nineSlice', 'tileMode', 'tileset', 'tags', 'toc']) {
             var value = editor.get(key);
+            // (written `pivotX` and `pivotY` before the anchor was named so)
+            if (value == null && key == 'anchorX') value = editor.get('pivotX');
+            if (value == null && key == 'anchorY') value = editor.get('pivotY');
             if (value != null) kept.push({ field: key, expr: value });
         }
         var tile = editor.get('tile');

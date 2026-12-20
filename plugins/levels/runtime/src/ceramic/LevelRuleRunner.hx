@@ -400,8 +400,8 @@ class LevelRuleRunner implements RuleTarget {
 
     public function getSeed():Int return layer.seed;
     public function getGridSize():Int return layer.def.gridSize;
-    public function getTilePivotX():Float return layer.def.tilePivotX;
-    public function getTilePivotY():Float return layer.def.tilePivotY;
+    public function getTilePivotX():Float return layer.def.tileAnchorX;
+    public function getTilePivotY():Float return layer.def.tileAnchorY;
     public function getWidth():Int return layer.cWid;
     public function getHeight():Int return layer.cHei;
 

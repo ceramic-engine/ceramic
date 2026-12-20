@@ -107,15 +107,15 @@ class LevelLayerDef {
 
     /**
      * If the tiles are smaller or larger than the layer grid,
-     * the pivot value will be used to position the tile relatively its grid cell.
+     * the anchor value will be used to position the tile relatively its grid cell.
      */
-    public var tilePivotX:Float;
+    public var tileAnchorX:Float;
 
     /**
      * If the tiles are smaller or larger than the layer grid,
-     * the pivot value will be used to position the tile relatively its grid cell.
+     * the anchor value will be used to position the tile relatively its grid cell.
      */
-    public var tilePivotY:Float;
+    public var tileAnchorY:Float;
 
     /**
      * Uid of the level custom field (an enum) used as biome to filter rule groups, or -1 if none
@@ -157,8 +157,8 @@ class LevelLayerDef {
             id = node.get('id');
             uid = reading.layerUids.get(node.get('id'));
             autoRuleGroups = [for (group in LevelsFormat.items(node.get('ruleGroups'))) new LevelAutoLayerRuleGroup(group, reading)];
-            tilePivotX = reading.float(node, 'tilePivotX', 0);
-            tilePivotY = reading.float(node, 'tilePivotY', 0);
+            tileAnchorX = reading.float(node, 'tileAnchorX', 0);
+            tileAnchorY = reading.float(node, 'tileAnchorY', 0);
             final biomeField:String = node.get('biomeField');
             biomeFieldUid = biomeField != null && reading.fieldUids.exists('/' + biomeField) ? reading.fieldUids.get('/' + biomeField) : -1;
             autoTilesKilledByOtherLayerUid = reading.uidOf('layer', reading.layerUids, node.get('hiddenBy'));
@@ -211,8 +211,8 @@ class LevelLayerDef {
         ld.isIntGrid = (type == IntGrid);
         ld.isAutoLayer = (type == AutoLayer);
         ld.gridSize = gridSize;
-        ld.tilePivotX = tilePivotX;
-        ld.tilePivotY = tilePivotY;
+        ld.tilePivotX = tileAnchorX;
+        ld.tilePivotY = tileAnchorY;
         ld.tilesetDefUid = tilesetDefUid != -1 ? tilesetDefUid : null;
         ld.autoSourceLayerDefUid = autoSourceLayerDefUid != -1 ? autoSourceLayerDefUid : null;
         ld.biomeFieldUid = biomeFieldUid != -1 ? biomeFieldUid : null;
@@ -247,8 +247,8 @@ class LevelLayerDef {
                 autoRuleGroups: ''+autoRuleGroups,
                 biomeFieldUid: ''+biomeFieldUid,
                 autoTilesKilledByOtherLayerUid: ''+autoTilesKilledByOtherLayerUid,
-                tilePivotX: ''+tilePivotX,
-                tilePivotY: ''+tilePivotY
+                tileAnchorX: ''+tileAnchorX,
+                tileAnchorY: ''+tileAnchorY
             });
             LevelsHelpers.endObjectToString();
             return res;
