@@ -317,6 +317,35 @@ class ComponentSettingTest extends TestCase {
         assertEquals(17., overridden.second.top() - baseline.second.top());
     }
 
+    function testTheSelectedGroupIsNamedInTheHeaderWithGroupInTrail() {
+        final page = new SettingPage('Appearance').groups([
+            new SettingGroup().item(item('theme')),
+            new SettingGroup().title('Mode colors').item(item('colors'))
+        ]);
+        // Off by default: the page alone, whatever is selected
+        assertEquals('Appearance', page.headerTitles(1, false).join('|'));
+        // On: the page, then the titled group selected in it
+        assertEquals('Appearance|Mode colors', page.headerTitles(1, true).join('|'));
+        // The page itself, or a group without a title: the page alone
+        assertEquals('Appearance', page.headerTitles(null, true).join('|'));
+        assertEquals('Appearance', page.headerTitles(0, true).join('|'));
+    }
+
+    function testGroupInTrailLeavesTheTitleOffTheGroup() {
+        function openWindow(trail:Bool):Bounds {
+            final opened = VisualTestContext.addWindowRoot(app, dispatcher, (window, rootCx) -> {
+                return rootCx.newEntity((_:Context<TrailHost>) -> new TrailHost(trail));
+            }, 1000, 700);
+            contexts.push(opened.cx);
+            draw(opened.cx);
+            return b('setting-0-1-0');
+        }
+        final titled = openWindow(false);
+        final trailed = openWindow(true);
+        // The title line is gone from over the items of the group: they come up
+        assertTrue(trailed.top() < titled.top());
+    }
+
     function testSelectingAGroupFromAnotherPageScrollsToIt() {
         final opened = setupHost();
         final host = opened.host;
@@ -393,6 +422,27 @@ private class VariantHost extends Model implements Render {
         return div()
             .sizeFull()
             .child(settings.render(window, cx.app).intoAnyElement());
+    }
+
+}
+
+private class TrailHost extends Model implements Render {
+
+    final trail:Bool;
+
+    public function new(trail:Bool) {
+        super();
+        this.trail = trail;
+    }
+
+    public function render(window:Window, cx:Context<Dynamic>):IntoElement {
+        final pages = @:privateAccess [new SettingPage('Appearance').groups([
+            new SettingGroup().item(ComponentSettingTest.item('theme')),
+            new SettingGroup().title('Mode colors').description('The color of each mode.').item(ComponentSettingTest.item('colors'))
+        ])];
+        return div()
+            .sizeFull()
+            .child(Settings.component('trail-test').pages(pages).groupInTrail(trail).render(window, cx.app).intoAnyElement());
     }
 
 }

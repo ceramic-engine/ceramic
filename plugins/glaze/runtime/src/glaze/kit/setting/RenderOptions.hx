@@ -32,6 +32,8 @@ class RenderOptions {
 
     var disabledValue:Bool = false;
 
+    var groupInTrailValue:Bool = false;
+
     public function new() {}
 
     function copy():RenderOptions {
@@ -43,6 +45,7 @@ class RenderOptions {
         result.groupVariantValue = groupVariantValue;
         result.layoutValue = layoutValue;
         result.disabledValue = disabledValue;
+        result.groupInTrailValue = groupInTrailValue;
         return result;
     }
 
@@ -88,6 +91,12 @@ class RenderOptions {
         return result;
     }
 
+    public function withGroupInTrail(groupInTrail:Bool):RenderOptions {
+        final result = copy();
+        result.groupInTrailValue = groupInTrail;
+        return result;
+    }
+
     public function pageIx():Int {
         return pageIxValue;
     }
@@ -114,6 +123,11 @@ class RenderOptions {
 
     public function isDisabled():Bool {
         return disabledValue;
+    }
+
+    /** Whether the selected group is named in the header of its page rather than over its items (`Settings.groupInTrail`). */
+    public function groupInTrail():Bool {
+        return groupInTrailValue;
     }
 
 }

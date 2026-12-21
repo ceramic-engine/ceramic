@@ -1381,6 +1381,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `DivInteractivityTest.testABuilderThatAnswersNullShowsNoTooltip`.
 - **Upstream.** Not proposed.
 
+### KIT-098: Settings, the selected group named in the header of its page
+
+- **Component.** `glaze.kit.setting.Settings` (`groupInTrail`), `SettingPage`, `SettingGroup`, `RenderOptions` (`withGroupInTrail`, `groupInTrail`).
+- **Behaviour of the original.** The header of a page writes the title of the page, whatever group of it is selected in the sidebar, and each titled group writes its title over its items in a small muted line. A page whose items are larger than that line reads upside down (the group title is smaller than what it heads), and the header says « Appearance » while the sidebar and the list are on « Mode colors ».
+- **Addition.** `Settings.groupInTrail(on)`: the header writes the page, then `›`, then the title of the selected group in semibold (`Appearance › Mode colors`), following the selection as the list scrolls; a titled group then shows only its description over its items. A group without a title, or the page itself, leaves the header on the page title alone.
+- **Default.** Off: the header writes the page title, and each group its own title, as in the original.
+- **Scope.** The header of the pages and the heading of the groups of `Settings`; the sidebar is not changed.
+- **Tests.** `ComponentSettingTest.testTheSelectedGroupIsNamedInTheHeaderWithGroupInTrail` (what the header writes, on and off, for a titled group, an untitled one and the page), `ComponentSettingTest.testGroupInTrailLeavesTheTitleOffTheGroup` (the items of a titled group come up without its title line).
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

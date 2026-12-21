@@ -60,6 +60,8 @@ class Settings extends Component implements Sizable {
 
     var sizeValue:Size = Medium;
 
+    var groupInTrailValue:Bool = false;
+
     /**
      * Set the width of the sidebar, default is `250px`.
      */
@@ -145,6 +147,17 @@ class Settings extends Component implements Sizable {
 
     public function withSize(size:IntoSize):Settings {
         sizeValue = size;
+        return this;
+    }
+
+    /**
+     * Name the selected group in the header of its page, after the title
+     * of the page (`Appearance › Mode colors`), instead of over the group
+     * itself: a titled group then shows its description alone. Off by
+     * default: each group has its title over its items.
+     */
+    public function groupInTrail(on:Bool = true):Settings {
+        groupInTrailValue = on;
         return this;
     }
 
@@ -267,7 +280,8 @@ class Settings extends Component implements Sizable {
         }
         final options = new RenderOptions()
             .withSize(sizeValue)
-            .withGroupVariant(groupVariant);
+            .withGroupVariant(groupVariant)
+            .withGroupInTrail(groupInTrailValue);
         final sidebarSizeRange = this.sidebarSizeRange;
         final sidebar = renderSidebar(state, filter, window, cx).intoAnyElement();
 

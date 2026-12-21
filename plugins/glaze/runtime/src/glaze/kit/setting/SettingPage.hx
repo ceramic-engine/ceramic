@@ -205,6 +205,19 @@ class SettingPage {
         return null;
     }
 
+    /**
+     * What the header of the page writes: its title, then the title of the
+     * selected group when `groupInTrail` is on and that group has one.
+     */
+    @:allow(glaze.kit.setting, tests)
+    function headerTitles(selectedGroupIx:Null<Int>, groupInTrail:Bool):Array<String> {
+        if (groupInTrail && selectedGroupIx != null && selectedGroupIx < groupsValue.length) {
+            final group = groupsValue[selectedGroupIx].titleValue;
+            if (group != null) return [titleValue, group];
+        }
+        return [titleValue];
+    }
+
     static function sameIndices(a:Array<Int>, b:Array<Int>):Bool {
         if (a.length != b.length) return false;
         for (i in 0...a.length) {
@@ -273,8 +286,16 @@ class SettingPage {
         }
 
         final titleRow = hFlex()
-            .gap1()
-            .child(titleValue);
+            .gap1();
+        final titles = headerTitles(state.read(cx).value.selectedIndex.groupIx, options.groupInTrail());
+        if (titles.length == 1) titleRow.child(titleValue);
+        else {
+            // The page, then the group selected in it, which is what the list shows
+            titleRow
+                .child(div().textColor(theme.mutedForeground).child(titles[0]))
+                .child(div().textColor(theme.mutedForeground).child('\u203A'))
+                .child(div().fontWeight(glaze.FontWeight.SEMIBOLD).child(titles[1]));
+        }
         if (titleSuffixValue != null) titleRow.child(titleSuffixValue(window, cx));
         final headerRow = hFlex()
             .justifyBetween()
