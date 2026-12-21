@@ -198,6 +198,12 @@ class Popover extends Component implements Styled implements ParentElement {
     @prop var appearance:Bool = true;
 
     /**
+     * Addition (KIT-108): the color of the hairline around the surface and
+     * around its arrow. Null (the default): the ring of the theme.
+     */
+    @prop var ringColor:Null<Hsla> = null;
+
+    /**
      * Set whether clicking outside the popover will dismiss it, default is `true`.
      */
     @prop var overlayClosable:Bool = true;
@@ -302,7 +308,8 @@ class Popover extends Component implements Styled implements ParentElement {
         final theme = Theme.global(cx);
         final styleBackground = popoverStyle.background != null ? popoverStyle.background.asSolid() : null;
         final background:Hsla = styleBackground != null ? styleBackground : theme.popover;
-        final ring = ThemeStyled.popoverRing(cx);
+        final ownRing = this.ringColor;
+        final ring = ownRing != null ? ownRing : ThemeStyled.popoverRing(cx);
         final radius = theme.radius;
         final appearance = this.appearance;
         final style = popoverStyle;
@@ -328,6 +335,8 @@ class Popover extends Component implements Styled implements ParentElement {
                     .tabGroup();
                 if (appearance) {
                     surface.popoverStyle(cx.app).p3();
+                    // Addition (KIT-108): the hairline in the color asked for, over the same shadow
+                    if (ownRing != null) surface.shadow(ThemeStyled.popoverShadow(ownRing, 1., ThemeStyled.popoverInk(cx.app)));
                 }
                 if (content != null) {
                     surface.child(content(state, window, cx));

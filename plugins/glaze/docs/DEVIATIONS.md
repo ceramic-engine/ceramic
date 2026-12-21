@@ -1762,3 +1762,13 @@ The audit of the same defect class (two separately antialiased shapes sharing an
 - **Tests.** `KitTooltipAdditionsTest.testAnApplicationSetsHowNearTheEdgesATooltipGoes`.
 - **Upstream.** Not proposed.
 
+### KIT-108: Popover, the color of its ring
+
+- **Component.** `glaze.kit.popover.Popover` (`ringColor`).
+- **Behaviour of the original.** The hairline around the surface of a popover and around its arrow is the ring of the theme. A surface given another ground (a note, a warning) kept a gray hairline, and its arrow a gray outline.
+- **Addition.** `Popover.ringColor(color)`: the hairline of the surface and the outline of the arrow are drawn in that color. The blurred shadow under the surface is unchanged.
+- **Default.** Null: the ring of the theme, as in the original.
+- **Scope.** A popover with its default appearance. Without it there is no hairline to color.
+- **Tests.** `KitPopupLookAdditionsTest.testAPopoverTakesTheColorOfItsRing`.
+- **Upstream.** Not proposed.
+

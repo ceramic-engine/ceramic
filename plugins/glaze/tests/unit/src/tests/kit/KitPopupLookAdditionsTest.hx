@@ -37,7 +37,8 @@ using glaze.kit.menu.ContextMenu.ContextMenuExt;
  * (KIT-077), the label and the line of a command (KIT-078), the names of
  * a time ruler that follow its width (KIT-080), the ground of a key cap
  * (KIT-081), the ground of the names of a time ruler (KIT-082), and a
- * context menu that opens under its element (KIT-084).
+ * context menu that opens under its element (KIT-084), and the color of
+ * the ring of a popover (KIT-108).
  */
 @:access(glaze.kit.command.CommandState)
 @:access(glaze.kit.command.Command)
@@ -239,6 +240,39 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         final filled = quadsFilled(cx, inside);
         assertEquals(1, filled.length, 'the content shows');
         return {mark: boundsOf(cx, 'mark'), content: filled[0].bounds};
+    }
+
+    /** How many shadows of the scene of an opened popover are in `color`, the popover being given `ring` or not. */
+    function ringShadows(ring:Null<Hsla>, color:Hsla):Int {
+        final closed = hsla(0.1, 0.9, 0.5, 1.);
+        final cx = open((_, _) -> {
+            final popover = Popover.component('ringed')
+                .triggerElement((_, _, _) -> probe('ringed', div().w(px(40.)).h(px(20.)).bg(closed)))
+                .content((_, _, _) -> div().w(px(120.)).h(px(60.)));
+            if (ring != null) popover.ringColor(ring);
+            return div().sizeFull().p(px(20.)).flex().child(popover);
+        }, 800, 600, true);
+        draw(cx);
+        cx.simulateClick(boundsOf(cx, 'ringed').center());
+        for (_ in 0...20) nextFrame(cx);
+        return cx.update((window, _) -> {
+            var count = 0;
+            for (shadow in window.renderedScene().shadows) {
+                if (sameColor(color, hsla(shadow.colorH, shadow.colorS, shadow.colorL, shadow.colorA))) count++;
+            }
+            return count;
+        });
+    }
+
+    function testAPopoverTakesTheColorOfItsRing() {
+        final green = hsla(0.36, 0.5, 0.55, 1.);
+        final ofTheme = app.update(cx -> ThemeStyled.popoverRing(cx));
+        // By default the hairline is the ring of the theme
+        assertTrue(ringShadows(null, ofTheme) > 0);
+        assertEquals(0, ringShadows(null, green));
+        // Given a color, the hairline is in it and the ring of the theme is gone
+        assertTrue(ringShadows(green, green) > 0);
+        assertEquals(0, ringShadows(green, ofTheme));
     }
 
     function testAPopoverOpensAboveATriggerAtTheBottomOfTheWindow() {
