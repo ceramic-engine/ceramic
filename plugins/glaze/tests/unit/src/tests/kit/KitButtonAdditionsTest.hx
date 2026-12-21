@@ -136,4 +136,15 @@ class KitButtonAdditionsTest extends KitAdditionsTestCase {
         assertEquals(0, quadsFilled(hoveredToggle(true, marker), marker).length);
     }
 
+
+    // KIT-093: the key of an action in the tooltip of a toggle
+
+    function testAToggleTooltipCarriesTheKeyOfItsAction() {
+        final toggle = glaze.kit.button.Toggle.component('t').tooltipWithAction('Brush', new tests.KeyDispatchWindowTest.WindowTestAction(), 'Level');
+        assertTrue(toggle.tooltipActionValue != null);
+        assertEquals('Level', toggle.tooltipActionValue.context);
+        final plain = glaze.kit.button.Toggle.component('u').tooltip('Brush');
+        assertTrue(plain.tooltipActionValue == null, 'a text alone has no key');
+    }
+
 }

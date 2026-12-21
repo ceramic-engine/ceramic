@@ -89,6 +89,22 @@ class Toggle extends Component implements Styled implements ParentElement implem
      */
     @prop var tooltipShowDelay:Null<Float> = null;
 
+    /** Addition (KIT-093): the action whose key binding the tooltip shows at the right of its text, as `Button.tooltipWithAction` does. */
+    @:allow(glaze.kit, tests)
+    var tooltipActionValue:Null<{action:glaze.Action, context:Null<String>}> = null;
+
+    /**
+     * Addition (KIT-093): the tooltip `tooltip`, with the key binding of
+     * `action` (looked up in `context`, a key context such as
+     * `"Workspace"`, or among the bindings without one when null) at its
+     * right, as `Button.tooltipWithAction` gives it.
+     */
+    public function tooltipWithAction(tooltip:String, action:glaze.Action, context:Null<String>):Toggle {
+        this.tooltip = tooltip;
+        tooltipActionValue = {action: action, context: context};
+        return this;
+    }
+
     /**
      * Create a new Toggle element.
      */
@@ -223,7 +239,10 @@ class Toggle extends Component implements Styled implements ParentElement implem
             .refineStyle(instanceStyle)));
         toggle.refineStyle(toggleStyle);
         toggle.extend(childElements);
-        return ComponentTooltip.of(tooltip, tooltipShowDelay).apply(toggle, toggle.base);
+        final tip = ComponentTooltip.of(tooltip, tooltipShowDelay);
+        // KIT-093: the key of an action at the right of the text
+        if (tooltip != null && tooltipActionValue != null) tip.text = {text: tooltip, action: tooltipActionValue};
+        return tip.apply(toggle, toggle.base);
     }
 
 }

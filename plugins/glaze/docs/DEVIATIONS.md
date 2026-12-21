@@ -1331,6 +1331,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `ComponentOverlaysTest.testADropdownSettlesAtTheGapOfAPopover` (settled 4 pixels under the trigger). `testTheEnterMotionStartsOverEveryTimeTheDropdownOpens` unchanged.
 - **Upstream.** Not proposed.
 
+### KIT-093: Toggle, the key of an action in its tooltip
+
+- **Component.** `glaze.kit.button.Toggle` (`tooltipWithAction`).
+- **Behaviour of the original.** A toggle's tooltip is a text only; a button can show the key binding of an action at the right of its text (`Button.tooltipWithAction`), a toggle cannot. A tool of a toolbar made of toggles cannot tell its key the way a button next to it does.
+- **Addition.** `Toggle.tooltipWithAction(text, action, context)`: the tooltip `text`, with the key binding of `action` (looked up in the key context `context`, or among the bindings without one when null) at its right, as `Button.tooltipWithAction` draws it.
+- **Default.** None: a toggle without it has the text tooltip of the original.
+- **Scope.** The managed tooltip of the toggle (`ComponentTooltip`), the same as for a button.
+- **Tests.** `KitButtonAdditionsTest.testAToggleTooltipCarriesTheKeyOfItsAction`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.
