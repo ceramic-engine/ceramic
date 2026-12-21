@@ -276,6 +276,19 @@ class DockSkin extends DockAreaRendererBase {
         shared.notify(cx);
     }
 
+    /**
+     * How far below and to the right of the pointer the preview of a
+     * dragged tab hangs, in pixels (port addition, KIT-104). The original
+     * keeps the preview where the tab was grabbed, which covers the line
+     * that tells where the tab goes. 12 by default; null keeps the preview
+     * where it was grabbed, as in the original.
+     */
+    public function setDragPreviewShift(shift:Null<Float>, cx:App):Void {
+        if (shared.dragPreviewShift == shift) return;
+        shared.dragPreviewShift = shift;
+        shared.notify(cx);
+    }
+
 /// Port additions for documents shown side by side in the centre
 
     /**

@@ -976,7 +976,9 @@ class KitDockWindowsTest extends KitAdditionsTestCase {
         assertTrue(desktop.dragWindows[0].visible);
         final payload:glaze.kit.base.dock.DragPanel = drag.value;
         final offset = payload.dragOffset();
-        assertEquals('${Math.fround(1200 - offset.x)},${Math.fround(500 - offset.y)}', '${desktop.dragWindows[0].x},${desktop.dragWindows[0].y}');
+        // (the preview hangs below and to the right of the pointer, KIT-104)
+        assertEquals('${Math.fround(1200 - drag.cursorOffset.x)},${Math.fround(500 - drag.cursorOffset.y)}', '${desktop.dragWindows[0].x},${desktop.dragWindows[0].y}');
+        assertEquals('-12,-12', drag.cursorOffset.x + ',' + drag.cursorOffset.y);
         assertEquals(0, windows.windows().length);
 
         // Released: a window of the family at the pointer, the tab where it was grabbed

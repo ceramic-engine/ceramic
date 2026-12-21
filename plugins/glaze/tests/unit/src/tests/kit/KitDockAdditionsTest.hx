@@ -850,6 +850,37 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
 
 /// KIT-061
 
+    function testThePreviewOfADraggedTabHangsBelowThePointer() {
+        function grabBeta(shift:Null<Float>, keep:Bool):glaze.AnyDrag {
+            DockDebugBounds.clear();
+            final cx = twoGroups((_, skin, _, cx) -> if (!keep) skin.setDragPreviewShift(shift, cx));
+            final found = DockDebugBounds.all(cx.window, TabGroupSkin.TAB_SELECTOR + '-1');
+            assertEquals(1, found.length);
+            final at = found[0].center();
+            cx.simulateMouseMove(at);
+            cx.simulateMouseDown(at, Left);
+            cx.simulateMouseMove(new glaze.Point(at.x + 20, at.y + 30), Left);
+            draw(cx);
+            final drag = app.activeDrag;
+            app.update(cx -> cx.activeDrag = null);
+            cx.simulateMouseUp(new glaze.Point(at.x + 20, at.y + 30), Left);
+            return drag;
+        }
+        // By default: 12 pixels below and to the right of the pointer, so that the insertion line shows
+        var drag = grabBeta(null, true);
+        assertTrue(drag != null);
+        assertEquals('-12,-12', drag.cursorOffset.x + ',' + drag.cursorOffset.y);
+        // Another distance
+        drag = grabBeta(20, false);
+        assertEquals('-20,-20', drag.cursorOffset.x + ',' + drag.cursorOffset.y);
+        // Null: where the tab was grabbed, as in the original (the pointer is inside the tab)
+        drag = grabBeta(null, false);
+        assertTrue(drag.cursorOffset.x > 0 && drag.cursorOffset.y > 0);
+        // The dock still knows where the tab was grabbed
+        final payload:glaze.kit.base.dock.DragPanel = drag.value;
+        assertEquals(drag.cursorOffset.x, payload.dragOffset().x);
+    }
+
     function testAMiddleClickClosesATabAndARightClickOpensItsMenu() {
         final asked:Array<Int> = [];
         var built_menus = 0;

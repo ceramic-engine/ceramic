@@ -290,6 +290,16 @@ class TabGroupSkin extends TabGroupRendererBase {
     }
 
     /**
+     * Where the preview of a dragged tab hangs from the pointer: below and
+     * to its right, so that the line that tells where the tab goes shows
+     * (KIT-104), or null where the tab was grabbed.
+     */
+    function previewShift():Null<Point> {
+        final shift = shared.dragPreviewShift;
+        return shift != null ? new Point(shift, shift) : null;
+    }
+
+    /**
      * The drag listener of a tab or of the one-panel title: the styled
      * preview, and the offset and size base reads for the placeholder.
      */
@@ -341,7 +351,7 @@ class TabGroupSkin extends TabGroupRendererBase {
             .textEllipsis()
             .whitespaceNowrap()
             .child(DragPanelPreview.panelTitle(panel, window, cx));
-        if (drag != null) title.onDrag(drag, dragPreview(panel, shared.area()));
+        if (drag != null) title.onDrag(drag, dragPreview(panel, shared.area())).dragPreviewAt(previewShift());
         bar.child(title);
         final suffix = handle != null ? handle.titleSuffix(window, cx) : null;
         if (suffix != null) bar.child(suffix);
@@ -669,7 +679,7 @@ class TabGroupSkin extends TabGroupRendererBase {
             // A collapsed group is a strip of tabs with no content, so there is
             // nothing to rearrange in it.
             if (!collapsed) {
-                if (drag != null) tab.onDrag(drag, dragPreview(panel, shared.area()));
+                if (drag != null) tab.onDrag(drag, dragPreview(panel, shared.area())).dragPreviewAt(previewShift());
                 if (droppable) {
                     // A dragged panel lands in the slot under the pointer, drawn by the line of
                     // `insertionLine`, not at this tab (KIT-074)

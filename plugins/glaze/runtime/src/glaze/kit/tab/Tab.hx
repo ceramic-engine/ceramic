@@ -339,6 +339,12 @@ class Tab extends Component implements Styled implements ParentElement implement
         return this;
     }
 
+    /** Where the view of the drag of `onDrag` shows from the pointer: see `Div.dragPreviewAt` (KIT-104). */
+    public function dragPreviewAt(offset:Null<Point>):Tab {
+        base.base.dragPreviewAt(offset);
+        return this;
+    }
+
     /** The style applied while a drag of type `type` is over this tab. */
     public function dragOver<S>(type:Class<S>, f:(StyleBuilder, S, Window, App) -> StyleBuilder):Tab {
         base.base.dragOver(type, f);

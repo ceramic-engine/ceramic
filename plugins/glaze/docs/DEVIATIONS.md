@@ -1441,6 +1441,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testTheApplicationGivesTheTooltipOfEachTab`.
 - **Upstream.** Not proposed.
 
+### KIT-104: Dock, the preview of a dragged tab hangs below the pointer
+
+- **Component.** `glaze.Interactivity`, `glaze.Div` and `glaze.kit.tab.Tab` (`dragPreviewAt`), `glaze.kit.dock.DockSkin` (`setDragPreviewShift`), `TabGroupSkin`, `SkinShared`.
+- **Behaviour of the original.** The view of a drag is drawn where the element was grabbed: the preview of a dragged tab sits on the pointer, over the tab bar it is dragged across, and covers the line that tells where the tab will go (KIT-101 made that line as tall as the bar, which was not enough).
+- **Change.** `Div.dragPreviewAt(offset)`: the view of the drag the element starts shows with its top left corner at `offset` from the pointer (`AnyDrag.cursorOffset` is `-offset`), here and in the OS window of a drag that left its window (ADD-021). The render of the drag still gets the offset of the pointer in the element. The dock uses it for its tabs and the one-panel title: 12 pixels below and to the right of the pointer, so the insertion line is in sight. `DockSkin.setDragPreviewShift(shift)` changes the distance, null keeps the preview where it was grabbed. `DragPanel.dragOffset()` is still where the tab was grabbed: a tab dropped over no window gets a window placed as before; the drop placeholder starts its flight from there, a few pixels away from the preview.
+- **Default.** Changed for the dock: 12 pixels (the original: where the tab was grabbed). Better for every app: the user sees where the tab goes while dragging it. `Div.dragPreviewAt` is null by default: other drags are unchanged.
+- **Scope.** Every drag of a tab of the dock of the component kit.
+- **Tests.** `KitDockAdditionsTest.testThePreviewOfADraggedTabHangsBelowThePointer` (default, another distance, null); `KitDockWindowsTest.testATabReleasedOverNoWindowGetsAWindowAtThePointer` updated (the OS window of the drag follows the shifted preview, the new window is placed as before).
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

@@ -53,6 +53,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** KIT-103: the tooltip of a tab, given by the application, or null for none. */
     var tabTooltip:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Null<(glaze.Window, glaze.App) -> glaze.AnyView>> = null;
 
+    /** KIT-104: how far below and to the right of the pointer the preview of a dragged tab hangs, or null where it was grabbed. */
+    @observe var dragPreviewShift:Null<Float> = 12.;
+
     /** The groups of the centre always draw tabs, even for one panel (KIT-054). */
     @observe var centerTabsAlways:Bool = false;
 
@@ -124,6 +127,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         hiddenCloseButtonKeepsRoom = other.hiddenCloseButtonKeepsRoom;
         tabBusy = other.tabBusy;
         tabTooltip = other.tabTooltip;
+        dragPreviewShift = other.dragPreviewShift;
         centerTabsAlways = other.centerTabsAlways;
         unfocusedTabForeground = other.unfocusedTabForeground;
         dividerTopInset = other.dividerTopInset;

@@ -635,6 +635,16 @@ class Div extends Element implements Styled implements ParentElement {
     }
 
     /**
+     * The view of the drag this element starts (`onDrag`) shows with its
+     * top left corner at `offset` from the pointer: see
+     * `Interactivity.dragPreviewAt` (port addition, KIT-104).
+     */
+    public function dragPreviewAt(offset:Null<Point>):Div {
+        interactivity.dragPreviewAt(offset);
+        return this;
+    }
+
+    /**
      * Bind the given callback on the hover start and end events of this element. Note that the boolean
      * passed to the callback is true when the hover starts and false when it ends.
      */

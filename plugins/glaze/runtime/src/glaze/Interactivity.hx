@@ -135,6 +135,9 @@ class DragListener {
     /** The drag may leave its window (`Interactivity.dragAcrossWindows`, port addition, ADD-021) */
     public var mayLeaveWindow:Bool = false;
 
+    /** Where the view of the drag shows from the pointer, or null where the element was grabbed (`Interactivity.dragPreviewAt`, KIT-104) */
+    public var previewAt:Null<Point> = null;
+
     public function new(value:Dynamic, render:(Dynamic, Point, Window, App) -> AnyView) {
         this.value = value;
         this.render = render;
@@ -790,6 +793,24 @@ class Interactivity {
     public function onDrag<T>(value:T, constructor:(T, Point, Window, App) -> AnyView):Void {
         dragListener = new DragListener(value, (value, offset, window, cx) -> constructor(cast value, offset, window, cx));
         dragListener.mayLeaveWindow = dragLeavesWindow;
+        dragListener.previewAt = dragPreviewShown;
+    }
+
+    /** Where the view of the drag of `onDrag` shows from the pointer (`dragPreviewAt`), or null */
+    public var dragPreviewShown:Null<Point> = null;
+
+    /**
+     * The view of the drag this element starts (`onDrag`) shows with its
+     * top left corner at `offset` from the pointer, instead of where the
+     * element was grabbed (port addition, KIT-104): a view that hangs
+     * beside the pointer leaves what is under the pointer in sight, like
+     * the line that tells where a dragged tab goes. Null, the default,
+     * keeps the view where it was grabbed. The render of the drag is still
+     * given the offset of the pointer in the element.
+     */
+    public function dragPreviewAt(offset:Null<Point>):Void {
+        dragPreviewShown = offset;
+        if (dragListener != null) dragListener.previewAt = offset;
     }
 
     /** Whether the drag of `onDrag` may leave its window (`dragAcrossWindows`) */
@@ -2307,8 +2328,11 @@ private class ClickMouseMoveEntry extends glaze.Window.MouseListenerEntry {
             final listener = state.dragListenerLeft;
             state.dragListenerLeft = null;
             state.clickedState.reset();
-            final cursorOffset = event.position.sub(state.hitbox.origin);
-            final view = listener.render(listener.value, cursorOffset, window, cx);
+            final grabbed = event.position.sub(state.hitbox.origin);
+            final view = listener.render(listener.value, grabbed, window, cx);
+            // The view hangs where the element asked, from the pointer (KIT-104), or where it was grabbed
+            final shown = listener.previewAt;
+            final cursorOffset = shown != null ? new Point(-shown.x, -shown.y) : grabbed;
             final drag = new AnyDrag(view, listener.value, cursorOffset, state.dragCursorStyle);
             // (port addition, ADD-021)
             drag.sourceWindow = window;
