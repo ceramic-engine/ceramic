@@ -77,7 +77,7 @@ class Text extends Visual {
      * The font size in points.
      * Default is 20.
      */
-    @field({ "default": 20, min: 1, editor: { group: 'Text', label: 'Size', animatable: true } }) public var pointSize(default, set):Float = 20;
+    @field({ "default": 20, min: 1, editor: { group: 'Text', label: 'Point size', animatable: true } }) public var pointSize(default, set):Float = 20;
     function set_pointSize(pointSize:Float):Float {
         if (this.pointSize == pointSize) return pointSize;
         contentDirty = true;

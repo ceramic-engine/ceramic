@@ -56,7 +56,7 @@ class Border extends Mesh {
      * Default size of all borders in pixels.
      * Individual border sizes override this value.
      */
-    @field({ "default": 1, min: 0, editor: { group: 'Shape', label: 'Size', animatable: true } }) public var borderSize(default,set):Float = 1;
+    @field({ "default": 1, min: 0, editor: { group: 'Shape', label: 'Thickness', animatable: true } }) public var borderSize(default,set):Float = 1;
     inline function set_borderSize(borderSize:Float):Float {
         if (this.borderSize == borderSize) return borderSize;
         this.borderSize = borderSize;
