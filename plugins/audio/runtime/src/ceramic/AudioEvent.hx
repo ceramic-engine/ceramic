@@ -244,11 +244,11 @@ class AudioEvent {
     public var curves:Array<AudioEventCurve> = [];
 
     /**
-     * For an instance that follows a visual: how much of its pan comes from
-     * where the visual is, from 0 (none) to 1 (fully left or right at the
-     * edge of the screen).
+     * For an instance that follows a visual: how far the sound goes left and
+     * right with the place of the visual on screen, from 0 (not at all) to 1
+     * (fully left or right at the edge of the screen). It adds to `pan`.
      */
-    public var panAmount:Float = 1;
+    public var spread:Float = 1;
 
     /**
      * For an instance that follows a visual: the distance to the listener,
@@ -663,7 +663,8 @@ class AudioEvent {
         curves = curvesOf(Reflect.field(data, 'curves'), true);
 
         final position:Dynamic = Reflect.field(data, 'position');
-        panAmount = position != null ? floatOf(position, 'pan', 1) : 1;
+        // (`pan` is the name it had in older files)
+        spread = position != null ? floatOf(position, 'spread', floatOf(position, 'pan', 1)) : 1;
         fullVolumeDistance = position != null ? floatOf(position, 'full', 0) : 0;
         silentDistance = position != null ? floatOf(position, 'silent', 0) : 0;
         falloff = position != null ? AudioCurve.fromData(Reflect.field(position, 'falloff')) : null;

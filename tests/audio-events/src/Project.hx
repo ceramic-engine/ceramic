@@ -987,6 +987,13 @@ class Project extends Entity {
         hero.anchor(0.5, 0.5);
         hero.pos(cx + screen.width * 0.25, cy);
 
+        // The spread of a place on screen, and its older name in a file
+        final older = new AudioBank('older');
+        older.apply({ events: [{ name: 'growl', position: { pan: 0.25 } }] });
+        check('the spread of the file', near(audio().bank('world').event('growl').spread, 0.5));
+        check('the spread of an older file, named pan there', near(older.event('growl').spread, 0.25));
+        older.destroy();
+
         final growl = audio().play(Banks.WORLD.GROWL);
         check('without a position: plain', near(growl.player.volume, 1) && near(growl.player.pan, 0));
 

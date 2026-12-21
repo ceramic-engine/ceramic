@@ -23,7 +23,7 @@
             "name": "growl",
             "loop": true,
             "volume": 1,
-            "position": { "pan": 0.5, "full": 20, "silent": 120 },
+            "position": { "spread": 0.5, "full": 20, "silent": 120 },
             "sounds": ["sounds/tone"]
         },
         { "name": "voice", "bus": "voices", "loop": true, "sounds": ["sounds/tone"] },

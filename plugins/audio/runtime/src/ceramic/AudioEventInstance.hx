@@ -1329,7 +1329,7 @@ class AudioEventInstance extends Entity {
             var side = half > 0 ? dx / half : 0;
             if (side < -1) side = -1;
             if (side > 1) side = 1;
-            positionPan = side * event.panAmount;
+            positionPan = side * event.spread;
 
             if (event.silentDistance > event.fullVolumeDistance) {
                 final distance = Math.sqrt(dx * dx + dy * dy);
