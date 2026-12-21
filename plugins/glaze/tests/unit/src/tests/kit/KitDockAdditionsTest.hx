@@ -708,6 +708,25 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertEquals(0, closeButtons(bare).length);
     }
 
+/// KIT-103
+
+    function testTheApplicationGivesTheTooltipOfEachTab() {
+        final plain = dock((_, _) -> {});
+        final signature = sceneSignature(plain);
+        DockDebugBounds.clear();
+        final asked = new Map<String, Bool>();
+        final told = dock((skin, cx) -> skin.setTabTooltip((panel, _) -> {
+            asked.set(Std.string(panel), true);
+            return (window, cx) -> new glaze.kit.tooltip.Tooltip('A tab').build(window, cx);
+        }, cx));
+        assertEquals(3, [for (key in asked.keys()) key].length, 'asked for each of the three tabs');
+        assertEquals(signature, sceneSignature(told), 'a tooltip changes nothing drawn');
+        DockDebugBounds.clear();
+        // A provider that answers null gives no tooltip, and breaks nothing
+        final none = dock((skin, cx) -> skin.setTabTooltip((_, _) -> null, cx));
+        assertEquals(signature, sceneSignature(none));
+    }
+
 /// KIT-059
 
     /** How many quads of the tab bar height have a left border and a bottom one, and none at the top: the controls at the end of a bar. */

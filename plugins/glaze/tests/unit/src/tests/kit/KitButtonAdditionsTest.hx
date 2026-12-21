@@ -147,4 +147,27 @@ class KitButtonAdditionsTest extends KitAdditionsTestCase {
         assertTrue(plain.tooltipActionValue == null, 'a text alone has no key');
     }
 
+    // KIT-102: a tooltip built by the app
+
+    function testAButtonAToggleAndASwitchTakeATooltipBuiltByTheApp() {
+        final builder = (window:glaze.Window, cx:glaze.App) -> new glaze.kit.tooltip.Tooltip('Rich').build(window, cx);
+        final button = Button.component('b').tooltip('Plain').tooltipView(builder);
+        assertTrue(button.tooltipBuilder != null);
+        assertTrue(Button.component('c').tooltip('Plain').tooltipBuilder == null, 'a text alone builds nothing');
+        final toggle = glaze.kit.button.Toggle.component('t').tooltip('Plain').tooltipView(builder);
+        assertTrue(toggle.tooltipBuilderValue != null);
+        assertTrue(glaze.kit.button.Toggle.component('u').tooltip('Plain').tooltipBuilderValue == null);
+        final on = glaze.kit.switch_.Switch.component('s').tooltip('Plain').tooltipView(builder);
+        assertTrue(on.tooltipBuilderValue != null);
+        assertTrue(glaze.kit.switch_.Switch.component('v').tooltip('Plain').tooltipBuilderValue == null);
+    }
+
+    /** A button given a built tooltip draws the same as one without: the tooltip is only built under the pointer. */
+    function testATooltipBuiltByTheAppChangesNothingDrawn() {
+        final plain = open((_, _) -> div().p(px(20.)).child(Button.component('b').label('Run').tooltip('Plain')));
+        final built = open((_, _) -> div().p(px(20.)).child(Button.component('b').label('Run').tooltip('Plain')
+            .tooltipView((window, cx) -> new glaze.kit.tooltip.Tooltip('Rich').build(window, cx))));
+        assertEquals(sceneSignature(plain), sceneSignature(built));
+    }
+
 }

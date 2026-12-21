@@ -1421,6 +1421,26 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `ComponentDockIntegrationTest.testTheInsertionLineFollowsThePointer` (the line is found at least as tall as a tab, at the slot under the pointer); the look of the preview is seen on the captures of the editor.
 - **Upstream.** Not proposed.
 
+### KIT-102: Button, Toggle and Switch, a tooltip built by the app
+
+- **Component.** `glaze.kit.button.Button`, `glaze.kit.button.Toggle`, `glaze.kit.switch_.Switch` (`tooltipView`).
+- **Behaviour of the original.** The tooltip of these controls is a text (with the key of an action for a button). A `Div` takes any tooltip view (`Div.tooltip(builder)`), but a control of the kit cannot: an app that wants a richer tooltip on a button (a title, a paragraph that wraps, a list of gestures) has to wrap the button in another element and lose the managed tooltip of the control.
+- **Addition.** `tooltipView(builder)`: the tooltip is the view the builder answers (for example `Tooltip.element(...)`), in place of the text of `tooltip`, shown by the same managed tooltip (same placement, delay, dismissal on press). The button already had the field (`tooltipBuilder`), without a way to set it.
+- **Default.** None: a control without it has the text tooltip of the original.
+- **Scope.** The managed tooltip of the three controls (`ComponentTooltip.builder` for the toggle and the switch).
+- **Tests.** `KitButtonAdditionsTest.testAButtonAToggleAndASwitchTakeATooltipBuiltByTheApp`, `testATooltipBuiltByTheAppChangesNothingDrawn`.
+- **Upstream.** Not proposed.
+
+### KIT-103: Dock, the tooltip of a tab given by the application
+
+- **Component.** `glaze.kit.dock.DockSkin` (`setTabTooltip`), `TabGroupSkin`, `SkinShared`.
+- **Behaviour of the original.** The tabs of the dock have no tooltip, and the application has no way to give them one.
+- **Addition.** `setTabTooltip(provider)`: the provider answers the builder of the tooltip of the tab of a panel, or null for none. The tab shows it as any tooltip of a `Div`. A collapsed strip has none. The provider is called while the tabs render, so a tab bar that reads an observed model is drawn again when it changes (a help turned on).
+- **Default.** None: without a provider, tabs have no tooltip, as in the original.
+- **Scope.** The tabs of the dock of the component kit.
+- **Tests.** `KitDockAdditionsTest.testTheApplicationGivesTheTooltipOfEachTab`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

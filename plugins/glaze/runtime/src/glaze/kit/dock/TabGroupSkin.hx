@@ -562,6 +562,12 @@ class TabGroupSkin extends TabGroupRendererBase {
                 final builder = menuOf(panel.panelId(cx), cx);
                 if (builder != null) tab.contextMenu(builder).contextMenuBelow(shared.tabMenuGap);
             }
+            // KIT-103: the tooltip the application gives the tab
+            final tipOf = shared.tabTooltip;
+            if (tipOf != null && !collapsed) {
+                final tip = tipOf(panel.panelId(cx), cx);
+                if (tip != null) tab.tooltip(tip);
+            }
             if (shared.closeOnMiddleClick && !collapsed && group.isPanelClosable(panel.panelId(cx), cx)) {
                 final closedId = panel.panelId(cx);
                 tab.onMouseDown(glaze.MouseButton.Middle, (_, window, cx) -> {

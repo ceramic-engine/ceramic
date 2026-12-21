@@ -643,6 +643,7 @@ class Button extends Component implements Styled implements ParentElement implem
      */
     @prop var tooltipPlacement:Null<glaze.kit.base.Geometry.Placement> = null;
 
+    @:allow(glaze.kit, tests)
     var tooltipBuilder:Null<(Window, App) -> glaze.AnyView> = null;
 
     /**
@@ -841,6 +842,16 @@ class Button extends Component implements Styled implements ParentElement implem
     public function tooltip(tooltip:String):Button {
         tooltipValue = tooltip;
         tooltipActionValue = null;
+        return this;
+    }
+
+    /**
+     * Addition (KIT-102): a tooltip built by the app (`Tooltip.element`, any
+     * content), in place of the text of `tooltip`. It shows as the text one
+     * does (managed, same placement and delay).
+     */
+    public function tooltipView(builder:(Window, App) -> glaze.AnyView):Button {
+        tooltipBuilder = builder;
         return this;
     }
 

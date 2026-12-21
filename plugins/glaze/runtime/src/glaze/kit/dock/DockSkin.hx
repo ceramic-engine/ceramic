@@ -262,6 +262,20 @@ class DockSkin extends DockAreaRendererBase {
         shared.notify(cx);
     }
 
+    /**
+     * The tooltip of a tab, given by the application (port addition,
+     * KIT-103): the provider answers the builder of the tooltip of the tab
+     * of `panel`, or null for none. A collapsed strip has no tooltip.
+     * `null`, the default: tabs have no tooltip, as in the original.
+     *
+     * The provider is called while the tabs are rendered: what it reads
+     * from observed models renders the tabs again when it changes.
+     */
+    public function setTabTooltip(provider:Null<(panel:glaze.kit.base.dock.PanelId, cx:App) -> Null<(Window, App) -> glaze.AnyView>>, cx:App):Void {
+        shared.tabTooltip = provider;
+        shared.notify(cx);
+    }
+
 /// Port additions for documents shown side by side in the centre
 
     /**

@@ -92,6 +92,19 @@ class Switch extends Component implements Styled implements Sizable implements D
      */
     @prop var tooltipShowDelay:Null<Float> = null;
 
+    /** Addition (KIT-102): a tooltip built by the app, in place of the text of `tooltip`. */
+    @:allow(glaze.kit, tests)
+    var tooltipBuilderValue:Null<(Window, App) -> glaze.AnyView> = null;
+
+    /**
+     * Addition (KIT-102): a tooltip built by the app (`Tooltip.element`, any
+     * content), in place of the text of `tooltip`, shown as the text one is.
+     */
+    public function tooltipView(builder:(Window, App) -> glaze.AnyView):Switch {
+        tooltipBuilderValue = builder;
+        return this;
+    }
+
     /**
      * Set whether the switch participates in keyboard focus traversal,
      * default is true.
@@ -295,7 +308,10 @@ class Switch extends Component implements Styled implements Sizable implements D
                 track.focusRingStyle(window, cx);
             }
         }
-        ComponentTooltip.of(tooltip, tooltipShowDelay).apply(track, @:privateAccess track.base);
+        final tip = ComponentTooltip.of(tooltip, tooltipShowDelay);
+        // KIT-102: a tooltip built by the app wins over the text
+        if (tooltipBuilderValue != null) tip.builder = tooltipBuilderValue;
+        tip.apply(track, @:privateAccess track.base);
         // Switch Toggle
         track.child(SwitchThumb.component(checked).rounded(radius).size(barWidth).left(glaze.Prelude.px(thumbX)).bg(toggleBg));
         base.child(track);

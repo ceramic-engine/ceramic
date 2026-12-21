@@ -105,6 +105,19 @@ class Toggle extends Component implements Styled implements ParentElement implem
         return this;
     }
 
+    /** Addition (KIT-102): a tooltip built by the app, in place of the text of `tooltip`. */
+    @:allow(glaze.kit, tests)
+    var tooltipBuilderValue:Null<(Window, App) -> glaze.AnyView> = null;
+
+    /**
+     * Addition (KIT-102): a tooltip built by the app (`Tooltip.element`, any
+     * content), in place of the text of `tooltip`, shown as the text one is.
+     */
+    public function tooltipView(builder:(Window, App) -> glaze.AnyView):Toggle {
+        tooltipBuilderValue = builder;
+        return this;
+    }
+
     /**
      * Create a new Toggle element.
      */
@@ -242,6 +255,8 @@ class Toggle extends Component implements Styled implements ParentElement implem
         final tip = ComponentTooltip.of(tooltip, tooltipShowDelay);
         // KIT-093: the key of an action at the right of the text
         if (tooltip != null && tooltipActionValue != null) tip.text = {text: tooltip, action: tooltipActionValue};
+        // KIT-102: a tooltip built by the app wins over the text
+        if (tooltipBuilderValue != null) tip.builder = tooltipBuilderValue;
         return tip.apply(toggle, toggle.base);
     }
 

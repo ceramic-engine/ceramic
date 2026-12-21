@@ -50,6 +50,9 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** Tells which tabs are busy: such a tab draws a spinner where its close button is (KIT-087). */
     var tabBusy:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Bool> = null;
 
+    /** KIT-103: the tooltip of a tab, given by the application, or null for none. */
+    var tabTooltip:Null<(panel:glaze.kit.base.dock.PanelId, cx:glaze.App) -> Null<(glaze.Window, glaze.App) -> glaze.AnyView>> = null;
+
     /** The groups of the centre always draw tabs, even for one panel (KIT-054). */
     @observe var centerTabsAlways:Bool = false;
 
@@ -120,6 +123,7 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         closeButtonOnHover = other.closeButtonOnHover;
         hiddenCloseButtonKeepsRoom = other.hiddenCloseButtonKeepsRoom;
         tabBusy = other.tabBusy;
+        tabTooltip = other.tabTooltip;
         centerTabsAlways = other.centerTabsAlways;
         unfocusedTabForeground = other.unfocusedTabForeground;
         dividerTopInset = other.dividerTopInset;
