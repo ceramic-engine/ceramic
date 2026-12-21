@@ -143,8 +143,8 @@ class SettingGroup implements Styled {
         final group = GroupBox.component()
             .id('group-${options.groupIx()}')
             .withVariant(variantValue != null ? variantValue : options.groupVariant());
-        if (titleValue != null) {
-            // (named in the header of the page instead: the description alone)
+        // (named in the header of the page instead: the description alone, or no heading at all)
+        if (titleValue != null && (!options.groupInTrail() || descriptionValue != null)) {
             final heading = vFlex().gap1();
             if (!options.groupInTrail()) heading.child(titleValue);
             if (descriptionValue != null) {
