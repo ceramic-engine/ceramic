@@ -363,6 +363,12 @@ class TooltipOverlay extends Model implements Render {
             return div();
         }
         final view = content.build(window, cx.app);
+        // A builder that returns nothing shows nothing, as with the tooltip of a `Div`: the tooltip of a
+        // text that is only told when it is cut
+        if (view == null) {
+            resolved = null;
+            return div();
+        }
         final transition = isSwitching && previousBounds != null
             ? TooltipTransition.Switch(animationEpoch, previousBounds, content.triggerBounds)
             : TooltipTransition.Enter(animationEpoch);

@@ -537,6 +537,17 @@ class BaseOverlaysTest extends TestCase {
         });
     }
 
+    function testBuilderThatReturnsNothingShowsNothing() {
+        // The tooltip of a text told only when it is cut: its builder may answer null
+        final opened = open((_, _) -> new TooltipOverlay().renderWith((_, _, _, _) -> throw 'nothing to render without a view'));
+        final state = opened.view;
+        final cx = opened.cx;
+        draw(cx);
+        cx.update((window, cx) -> state.update(cx, (tooltip, cx) -> tooltip.requestShow(new TooltipRequest(bounds(0., 0., 20., 20.), (_, _) -> null).withShowDelay(0.), window, cx)));
+        draw(cx);
+        cx.update((_, cx) -> assertTrue((state : TooltipOverlay).position() == null));
+    }
+
     function testTooltipPriorityExceedsPopupLayer() {
         assertTrue(@:privateAccess TooltipOverlay.TOOLTIP_PRIORITY > Popup.POPUP_PRIORITY);
     }

@@ -1451,6 +1451,16 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitDockAdditionsTest.testThePreviewOfADraggedTabHangsBelowThePointer` (default, another distance, null); `KitDockWindowsTest.testATabReleasedOverNoWindowGetsAWindowAtThePointer` updated (the OS window of the drag follows the shifted preview, the new window is placed as before).
 - **Upstream.** Not proposed.
 
+### KIT-105: Tooltip, a builder that returns nothing shows nothing
+
+- **Component.** `glaze.kit.base.Tooltip` (`TooltipOverlay.render`).
+- **Behaviour of the original.** The overlay of the managed tooltips hands what the builder of a request returns to its renderer. A builder cannot return nothing.
+- **Change.** When the builder of the shown request returns null, the overlay draws nothing and has no position, as the tooltip of a `Div` does. An element can then take a managed tooltip, anchored to it and with its arrow, for a text it tells only at times (a name shown only when it is cut).
+- **Default.** Unchanged for every builder that returns a view.
+- **Scope.** Every managed tooltip.
+- **Tests.** `BaseOverlaysTest.testBuilderThatReturnsNothingShowsNothing`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.
