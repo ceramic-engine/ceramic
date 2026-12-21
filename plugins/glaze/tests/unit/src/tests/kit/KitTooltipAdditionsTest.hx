@@ -119,4 +119,24 @@ class KitTooltipAdditionsTest extends KitAdditionsTestCase {
         assertNull(bubble(cx));
     }
 
+/// KIT-107
+
+    function testAnApplicationSetsHowNearTheEdgesATooltipGoes() {
+        // A place near the right edge of the window, 800 pixels wide: the tooltip above it cannot be centred
+        final near = new Bounds(new glaze.Point(770., 200.), new glaze.Size(16., 16.));
+        function rightEdge():Float {
+            final cx = tooltipWindow(theme -> theme.tooltipGap = 7.);
+            cx.update((window, app) -> Tooltip.showAt(near, 'A tooltip that is wide enough', window, app, Placement.Top));
+            for (_ in 0...30) nextFrame(cx);
+            return (bubble(cx).right() : Float);
+        }
+        // By default the element is kept 4 pixels from the edge, and the popup 7 more inside it
+        assertTrue(Math.abs(rightEdge() - 789.) <= 0.5, 'default');
+        // The gap taken away: the popup itself is 4 pixels from the edge
+        app.update(cx -> glaze.kit.base.Tooltip.TooltipDefaults.global(cx).withWindowMargin(-3.).install(cx));
+        final nearer = rightEdge();
+        app.update(cx -> glaze.kit.base.Tooltip.TooltipDefaults.global(cx).withWindowMargin(4.).install(cx));
+        assertTrue(Math.abs(nearer - 796.) <= 0.5, '$nearer');
+    }
+
 }

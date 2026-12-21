@@ -78,6 +78,9 @@ class TooltipDefaults {
 
     var gracePeriodValue:Float;
 
+    /** Addition (KIT-107): see `withWindowMargin`. */
+    var windowMarginValue:Float = TooltipPositioner.WINDOW_MARGIN;
+
     /**
      * Creates the Base defaults: a 500 ms show delay and a 300 ms grace period.
      */
@@ -107,8 +110,26 @@ class TooltipDefaults {
         return result;
     }
 
+    /**
+     * Addition (KIT-107): sets how far from the edges of the window the element of a tooltip is kept,
+     * 4 pixels by default. A popup that keeps a margin around what it draws (the gap of the kit theme)
+     * stays that much further from the edges: an application takes it away here, with a negative
+     * distance if need be, so that the arrow of a tooltip can reach a control near an edge.
+     */
+    public function withWindowMargin(margin:Float):TooltipDefaults {
+        final result = copy();
+        result.windowMarginValue = margin;
+        return result;
+    }
+
+    /** How far from the edges of the window the element of a tooltip is kept. */
+    public function windowMargin():Float {
+        return windowMarginValue;
+    }
+
     function copy():TooltipDefaults {
         final result = new TooltipDefaults();
+        result.windowMarginValue = windowMarginValue;
         result.showDelayValue = showDelayValue;
         result.gracePeriodValue = gracePeriodValue;
         return result;
@@ -373,7 +394,7 @@ class TooltipOverlay extends Model implements Render {
             ? TooltipTransition.Switch(animationEpoch, previousBounds, content.triggerBounds)
             : TooltipTransition.Enter(animationEpoch);
         final rendered = renderer(view, transition, window, cx.app);
-        final positioner = TooltipPositioner.create(content.triggerBounds);
+        final positioner = TooltipPositioner.create(content.triggerBounds, TooltipDefaults.global(cx.app).windowMargin());
         positioner.onPosition(position -> resolved = position);
         if (content.preferredPlacement != null) {
             positioner.placement(content.preferredPlacement);
@@ -398,11 +419,11 @@ class TooltipOverlay extends Model implements Render {
  */
 class TooltipPositioner {
 
-    static inline final WINDOW_MARGIN:Float = 4.;
+    public static inline final WINDOW_MARGIN:Float = 4.;
 
-    public static function create(triggerBounds:Bounds):Positioner {
+    public static function create(triggerBounds:Bounds, margin:Float = WINDOW_MARGIN):Positioner {
         // KIT-096: off the bands of the window an application marked (`ClearBands`), when it marked some
-        return Positioner.side(triggerBounds).margin(WINDOW_MARGIN).clearOfBands();
+        return Positioner.side(triggerBounds).margin(margin).clearOfBands();
     }
 
 }

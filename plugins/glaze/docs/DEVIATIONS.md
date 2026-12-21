@@ -1751,3 +1751,14 @@ The audit of the same defect class (two separately antialiased shapes sharing an
 - **Scope.** `Tab`, and the tabs of the dock that are given a tooltip.
 - **Tests.** `KitTooltipAdditionsTest.testATabTakesATooltipAnchoredToItWithItsArrow`.
 - **Upstream.** Not proposed.
+
+### KIT-107: Tooltip, how near the edges of the window it goes
+
+- **Component.** `glaze.kit.base.Tooltip.TooltipDefaults` (`withWindowMargin`, `windowMargin`), `TooltipPositioner`.
+- **Behaviour of the original.** The element of a tooltip is kept 4 pixels from the edges of the window. The popup of the kit keeps a margin around what it draws (`theme.tooltipGap`, or 12 pixels), so what one sees stays that much further inside. Its arrow cannot leave the popup, nor stand on a rounded corner: next to a control near an edge of the window, it pointed beside the control.
+- **Addition.** `TooltipDefaults.withWindowMargin(margin)`: the distance kept from the edges, which may be negative to take the margin of the popup away.
+- **Default.** 4 pixels, as in the original.
+- **Scope.** Every tooltip shown through `TooltipOverlay`.
+- **Tests.** `KitTooltipAdditionsTest.testAnApplicationSetsHowNearTheEdgesATooltipGoes`.
+- **Upstream.** Not proposed.
+
