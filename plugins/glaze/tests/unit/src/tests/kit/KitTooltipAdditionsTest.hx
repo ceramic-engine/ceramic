@@ -89,4 +89,34 @@ class KitTooltipAdditionsTest extends KitAdditionsTestCase {
         assertEquals((bubble(plain).size.height : Float), (bubble(arrowed).size.height : Float));
     }
 
+/// KIT-106
+
+    function testATabTakesATooltipAnchoredToItWithItsArrow() {
+        Theme.update(app, theme -> {
+            theme.tooltipBackground = BUBBLE;
+            theme.tooltipArrow = true;
+        });
+        var entered = 0;
+        final cx = open((_, _) -> div().sizeFull().pt(px(100.)).pl(px(100.)).child(glaze.kit.tab.TabBar.component('tabs').w(px(320.)).child(
+            glaze.kit.tab.Tab.component().label('Alpha')
+                .anchoredTooltip((window, cx) -> new Tooltip('About tabs').build(window, cx))
+                // (given after the tooltip, as the dock does: both are told)
+                .onHover((hovered, _, _) -> if (hovered) entered++))), 800, 600, true);
+        assertNull(bubble(cx));
+        final before = paths(cx);
+        cx.simulateMouseMove(new glaze.Point(112., 110.));
+        for (_ in 0...90) nextFrame(cx);
+        final shown = bubble(cx);
+        assertNotNull(shown, 'shown under the pointer resting on the tab');
+        // Below the tab, and aimed at it
+        assertTrue((shown.origin.y : Float) > 110., '${shown.origin.y}');
+        assertTrue(paths(cx) > before, 'the arrow of the theme');
+        assertTrue(entered > 0, 'the hover listener of the tab is still told');
+        // A press hides it
+        cx.simulateMouseDown(new glaze.Point(112., 110.), Left);
+        cx.simulateMouseUp(new glaze.Point(112., 110.), Left);
+        for (_ in 0...30) nextFrame(cx);
+        assertNull(bubble(cx));
+    }
+
 }

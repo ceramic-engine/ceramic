@@ -1435,7 +1435,7 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 
 - **Component.** `glaze.kit.dock.DockSkin` (`setTabTooltip`), `TabGroupSkin`, `SkinShared`.
 - **Behaviour of the original.** The tabs of the dock have no tooltip, and the application has no way to give them one.
-- **Addition.** `setTabTooltip(provider)`: the provider answers the builder of the tooltip of the tab of a panel, or null for none. The tab shows it as any tooltip of a `Div`. A collapsed strip has none. The provider is called while the tabs render, so a tab bar that reads an observed model is drawn again when it changes (a help turned on).
+- **Addition.** `setTabTooltip(provider)`: the provider answers the builder of the tooltip of the tab of a panel, or null for none. The tab shows it anchored to itself, with the arrow of the theme (KIT-106). A collapsed strip has none. The provider is called while the tabs render, so a tab bar that reads an observed model is drawn again when it changes (a help turned on).
 - **Default.** None: without a provider, tabs have no tooltip, as in the original.
 - **Scope.** The tabs of the dock of the component kit.
 - **Tests.** `KitDockAdditionsTest.testTheApplicationGivesTheTooltipOfEachTab`.
@@ -1741,3 +1741,13 @@ The audit of the same defect class (two separately antialiased shapes sharing an
 - **Overlays of fills sharing a rounded corner** (progress fill over its track, nested rounded fills): no pair of quads with different bounds shares a rounded corner in the current scenarios.
 - **Images with rounded corners** (`images`, `kit-avatars`): no image shares its edge with a quad below it (avatar images are inset by the border).
 - **Focus rings** (`focus-ring`): drawn around the element with an offset, no shared edge.
+
+### KIT-106: Tab, a tooltip anchored to the tab
+
+- **Component.** `glaze.kit.tab.Tab` (`anchoredTooltip`), `glaze.kit.base.Tabs.BaseTab` (`wireAfterPress`), `TabGroupSkin`.
+- **Behaviour of the original.** `Tab.tooltip` is the tooltip of a `Div`: placed under the pointer, without an arrow. The tabs of the dock used it for the tooltip the application gives (KIT-103), so it was the only tooltip of an application that did not point at its control.
+- **Addition.** `anchoredTooltip(builder)`: the managed tooltip of the kit (`ManagedTooltip`), below the tab unless there is no room, with the arrow when the theme asks for one, hidden by a press until the pointer leaves. The tab holds one hover listener, so the one given by `onHover` is called after the one of the tooltip. `BaseTab.wireAfterPress` lets the tab add its listeners after the one that stops a press of the left button, since the last listener added is told first. The tabs of the dock now use it for the tooltip of KIT-103.
+- **Default.** None: `Tab.tooltip` is unchanged, a tab without `anchoredTooltip` behaves as in the original.
+- **Scope.** `Tab`, and the tabs of the dock that are given a tooltip.
+- **Tests.** `KitTooltipAdditionsTest.testATabTakesATooltipAnchoredToItWithItsArrow`.
+- **Upstream.** Not proposed.

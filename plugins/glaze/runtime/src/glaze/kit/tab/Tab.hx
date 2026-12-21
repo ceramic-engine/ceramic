@@ -369,6 +369,17 @@ class Tab extends Component implements Styled implements ParentElement implement
         return this;
     }
 
+    /**
+     * Addition (KIT-106): a tooltip anchored to the tab, with the arrow of the theme, as the one of a button.
+     * It is shown below the tab unless there is no room. A press hides it until the pointer leaves the tab.
+     */
+    public function anchoredTooltip(buildTooltip:(Window, App) -> glaze.AnyView):Tab {
+        anchoredTooltipBuilder = buildTooltip;
+        return this;
+    }
+
+    var anchoredTooltipBuilder:Null<(Window, App) -> glaze.AnyView> = null;
+
     public function extend(elements:Array<AnyElement>):Void {
         for (element in elements) childElements.push(element);
     }
@@ -633,6 +644,18 @@ class Tab extends Component implements Styled implements ParentElement implement
         base.id(ix)
             .selected(this.selected)
             .disabled(this.disabled);
+        // Addition (KIT-106): the anchored tooltip listens to the hover of the tab, which holds one listener:
+        // the one given by `onHover` is called after it. It is wired after the tab stops a press, to hear it.
+        final anchored = anchoredTooltipBuilder;
+        if (anchored != null) base.wireAfterPress = element -> {
+            final given = element.interactivity.hoverListener;
+            glaze.kit.tooltip.Tooltip.ManagedTooltip.managedTooltipAt(element, glaze.kit.base.Geometry.Placement.Bottom, anchored);
+            final shows = element.interactivity.hoverListener;
+            if (given != null && shows != null) element.onHover((hovered, window, cx) -> {
+                shows(hovered, window, cx);
+                given(hovered, window, cx);
+            });
+        };
         if (ariaLabel != null) base.accessibilityLabel(ariaLabel);
         base.styles(styles -> styles
             .selected(style -> style

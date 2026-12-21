@@ -572,11 +572,11 @@ class TabGroupSkin extends TabGroupRendererBase {
                 final builder = menuOf(panel.panelId(cx), cx);
                 if (builder != null) tab.contextMenu(builder).contextMenuBelow(shared.tabMenuGap);
             }
-            // KIT-103: the tooltip the application gives the tab
+            // KIT-103: the tooltip the application gives the tab, anchored to it (KIT-106)
             final tipOf = shared.tabTooltip;
             if (tipOf != null && !collapsed) {
                 final tip = tipOf(panel.panelId(cx), cx);
-                if (tip != null) tab.tooltip(tip);
+                if (tip != null) tab.anchoredTooltip(tip);
             }
             if (shared.closeOnMiddleClick && !collapsed && group.isPanelClosable(panel.panelId(cx), cx)) {
                 final closedId = panel.panelId(cx);

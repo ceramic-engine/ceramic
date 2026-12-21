@@ -45,6 +45,9 @@ class BaseTab extends Component implements Styled implements ParentElement {
     /** The element the tab renders. */
     public final base:Div;
 
+    /** Addition (KIT-106): called while the tab renders, to add listeners that hear a press before it is stopped. */
+    public var wireAfterPress:Null<(Div) -> Void> = null;
+
     final tabStyle:StyleRefinement = new StyleRefinement();
 
     var semanticStyles:TabStyles = new TabStyles();
@@ -140,6 +143,10 @@ class BaseTab extends Component implements Styled implements ParentElement {
         if (positionInSet != null) a11y.positionInSet = positionInSet;
         if (sizeOfSet != null) a11y.sizeOfSet = sizeOfSet;
         element.onMouseDown(Left, (_, _, cx) -> cx.stopPropagation());
+        // Addition (KIT-106): listeners that must hear a press of the left button are added after the one
+        // above, which stops it: the last one added is told first
+        final wired = wireAfterPress;
+        if (wired != null) wired(element);
         final onClick = this.onClick;
         if (!disabled && onClick != null) {
             a11y.clickable = true;
