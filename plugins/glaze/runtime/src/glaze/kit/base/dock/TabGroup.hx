@@ -465,7 +465,7 @@ class TabGroup extends Model implements Render {
             dragged.setRefused(false);
             window.refresh();
         }
-        final placement = Drag.splitPlacementAt(bounds, drag.event.position);
+        final placement = dropPlacementAt(bounds, drag.event.position, cx.app);
         // The placeholder flies in from wherever the preview currently is.
         final position = drag.event.position;
         final offset = dragged.dragOffset();
@@ -491,7 +491,7 @@ class TabGroup extends Model implements Render {
             return;
         }
 
-        final placement = Drag.splitPlacementAt(bounds, drag.event.position);
+        final placement = dropPlacementAt(bounds, drag.event.position, cx.app);
         final source = DropPlaceholderBounds.forPlacement(bounds, placement);
 
         syncDropPlaceholder(bounds, placement, Drag.ITEM_DRAG_SESSION_ID, source, cx);
@@ -601,6 +601,17 @@ class TabGroup extends Model implements Render {
     var contentBounds:Null<Bounds> = null;
 
     /**
+     * The edge of `bounds` a panel dropped at `position` splits the group
+     * on, or null for its centre. A group without a panel (an emptied dock
+     * shown again during a drag, KIT-085) has nothing to split beside: all
+     * of it takes the panel (port addition, KIT-100).
+     */
+    function dropPlacementAt(bounds:Bounds, position:Point, cx:Null<App>):Null<Placement> {
+        final empty = cx != null ? visiblePanels(cx).length == 0 : panelsValue.length == 0;
+        return empty ? null : Drag.splitPlacementAt(bounds, position);
+    }
+
+    /**
      * Where a panel released at `position` would land in this group, or
      * null when the position is outside it or the group takes no panel
      * (port addition, KIT-064). What a drag over the group resolves, from a
@@ -608,11 +619,11 @@ class TabGroup extends Model implements Render {
      * and its tab bar add a tab. `position` is in the coordinates of the
      * window the group is drawn in.
      */
-    public function insertTargetAt(position:Point):Null<InsertTarget> {
+    public function insertTargetAt(position:Point, ?cx:App):Null<InsertTarget> {
         if (!droppable() || constraints.isCollapsed()) return null;
         final content = contentBounds;
         if (content != null && content.contains(position)) {
-            final placement = Drag.splitPlacementAt(content, position);
+            final placement = dropPlacementAt(content, position, cx);
             return placement != null ? InsertTarget.Split(nodeValue, placement, null) : InsertTarget.Tabs(nodeValue, null, true);
         }
         final frame = frameBounds;

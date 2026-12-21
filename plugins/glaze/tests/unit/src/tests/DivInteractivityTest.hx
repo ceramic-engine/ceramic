@@ -525,6 +525,23 @@ class DivInteractivityTest extends TestCase {
         assertFalse(activeTooltip.isSome());
     }
 
+    function testAHolderThatIsNotDrawnHoldsNoTooltipBack() {
+        // A menu closed without giving the focus back still has it, but is no longer drawn (KIT-099)
+        final holder = app.focusHandle();
+        final owner = setupTooltipOwnerTest(null);
+        final activeTooltip = owner.capturedActiveTooltip;
+        assertNotNull(activeTooltip);
+        cx.update((window, cx) -> {
+            window.holdTooltipsWhileFocused(holder);
+            window.focus(holder, cx);
+        });
+        cx.update((window, _) -> assertFalse(window.tooltipsHeld()));
+
+        cx.advanceClock(Interactivity.DEFAULT_TOOLTIP_SHOW_DELAY);
+        cx.runUntilParked();
+        assertTrue(isVisible(activeTooltip));
+    }
+
     function testTooltipHidesAfterMouseLeavesOrigin() {
         final owner = setupTooltipOwnerTest(null);
 

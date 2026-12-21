@@ -2052,7 +2052,8 @@ class Interactivity {
         window:Window,
         cx:App
     ):Bool {
-        final built = buildTooltip(window, cx);
+        // No tooltip opens while a menu is open (KIT-099)
+        final built = window.tooltipsHeld() ? null : buildTooltip(window, cx);
         var newTooltip:Null<ActiveTooltip> = null;
         if (built != null) {
             final tooltipIsHoverable = built.hoverable;

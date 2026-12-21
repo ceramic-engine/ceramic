@@ -1384,6 +1384,8 @@ class PopupMenu extends Model implements Render {
         final cx:Context<PopupMenu> = cast cx;
         final theme = Theme.global(cx);
         updateSubmenuMenuAnchor(window);
+        // No tooltip shows over the menu while it holds the focus (KIT-099)
+        window.holdTooltipsWhileFocused(focusHandle);
 
         // Submenus attached via the public `item()` + `PopupMenuItem.submenu()`
         // path (from contexts that only have the menu value, e.g. a table

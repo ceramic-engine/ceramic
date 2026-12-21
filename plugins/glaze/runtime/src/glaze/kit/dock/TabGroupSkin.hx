@@ -453,7 +453,9 @@ class TabGroupSkin extends TabGroupRendererBase {
             var left = x - width / 2;
             if (left < strip.left()) left = strip.left();
             if (left + width > strip.right()) left = strip.right() - width;
-            window.paintQuad(fill(new Bounds(new Point(left, first.top()), new Size(width, first.size.height)), Theme.global(cx).dragBorder));
+            // Modified for Glaze (KIT-101): the whole height of the strip, not that of a tab,
+            // so that the line still shows beside the preview that hangs on the pointer
+            window.paintQuad(fill(new Bounds(new Point(left, strip.top()), new Size(width, strip.size.height)), Theme.global(cx).dragBorder));
         }).absolute().inset0();
     }
 

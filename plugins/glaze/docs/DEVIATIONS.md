@@ -1391,6 +1391,36 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `ComponentSettingTest.testTheSelectedGroupIsNamedInTheHeaderWithGroupInTrail` (what the header writes, on and off, for a titled group, an untitled one and the page), `ComponentSettingTest.testGroupInTrailLeavesTheTitleOffTheGroup` (the items of a titled group come up without its title line).
 - **Upstream.** Not proposed.
 
+### KIT-099: No tooltip over an open menu
+
+- **Component.** `glaze.Window` (`holdTooltipsWhileFocused`, `tooltipsHeld`), `glaze.DispatchTree.hasFocusable`, `glaze.Interactivity` (tooltips of `Div`), `glaze.kit.base.Tooltip.TooltipOverlay` (managed tooltips), `glaze.kit.menu.PopupMenu`.
+- **Behaviour of the original.** A menu does not hide tooltips. A right click on an element that has a tooltip opens its context menu at the pointer, and the tooltip of the element, still hovered, opens over the menu a moment later and hides the start of its first item (« Reset to default » read « fault »).
+- **Change.** A focus handle can hold tooltips back while it has the focus or contains it, as long as the element it tracks is drawn: no tooltip opens then, and none is painted. Every `PopupMenu` (context menus, dropdown menus, submenus) holds them from the frame it is drawn: no tooltip shows while a menu is open, and the tooltips come back once it is closed. A handle that has lost the focus is forgotten; a menu closed without giving the focus back holds nothing, since it is no longer drawn.
+- **Default.** Changed: every menu of every app holds tooltips back. Better for every app: a tooltip over an open menu only hides what the menu offers, and native menus behave the same.
+- **Scope.** Tooltips of `Div` and the managed tooltips of the kit (buttons, toggles). Popovers do not hold tooltips back.
+- **Tests.** `ComponentMenuTest.testAnOpenMenuHoldsTooltipsBack` (held once the context menu is open, not before, not after Escape), `DivInteractivityTest.testAHolderThatIsNotDrawnHoldsNoTooltipBack` (a focused holder that is not drawn holds nothing and the tooltip shows).
+- **Upstream.** Not proposed.
+
+### KIT-100: Dock, an empty group takes a dropped panel whole
+
+- **Component.** `glaze.kit.base.dock.TabGroup` (`dropPlacementAt`, `insertTargetAt`, `onPanelDragMove`, `onItemDragMove`), `DockArea.insertTargetAt`.
+- **Behaviour of the original.** A panel dragged over a group splits it on the edge the pointer is near, and goes in as a tab in its middle. A group without a visible panel (a dock emptied while the docks may be emptied, KIT-085, drawn again during the drag) is split the same way: only the half of it near the pointer lights up, and one cannot tell whether the panel will take the whole dock or half of it.
+- **Change.** A group with no visible panel has nothing to split beside: wherever the pointer is in it, the panel goes in as its tab, and the whole group lights up.
+- **Default.** Changed for empty groups only, which the original never shows during a drag; a group with panels is split as before.
+- **Scope.** Drops of panels and of host drag items on a tab group.
+- **Tests.** `KitDockAdditionsTest.testTheLastPanelOfADockStaysUnlessTheDocksMayBeEmptied` (the emptied dock drawn during a drag answers a tab target near its lower edge and near its side).
+- **Upstream.** Not proposed.
+
+### KIT-101: Dock, the insertion line on the whole height of the tab bar, a plain preview
+
+- **Component.** `glaze.kit.dock.TabGroupSkin` (`insertionLine`), `glaze.kit.dock.DragPanelPreview`.
+- **Behaviour of the original (and of KIT-074, KIT-079).** The blue line that tells where a dragged tab lands between two tabs has the height of a tab; the preview that hangs on the pointer covers most of it. The preview writes the title in the colour of an inactive tab, so a preview that a place takes looks as dimmed as one that is refused.
+- **Change.** The line runs from the top to the bottom of the strip of tabs. The preview writes its title in the foreground colour, and keeps the dimmed colour for a place that refuses the panel.
+- **Default.** Changed: better for every app, the line shows beside the preview and an accepted drop no longer reads as refused.
+- **Scope.** The dock of the component kit.
+- **Tests.** `ComponentDockIntegrationTest.testTheInsertionLineFollowsThePointer` (the line is found at least as tall as a tab, at the slot under the pointer); the look of the preview is seen on the captures of the editor.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.

@@ -702,7 +702,7 @@ class DockArea extends Model implements Render {
         keys.sort((a, b) -> a - b);
         for (key in keys) {
             if (zoomed != null && zoomed.asU64() != key) continue;
-            final target = groups.get(key).entity.read(cx).insertTargetAt(position);
+            final target = groups.get(key).entity.read(cx).insertTargetAt(position, cx);
             if (target != null) return target;
         }
         if (zoomed == null && firstTabGroup(center.root()) == null) {

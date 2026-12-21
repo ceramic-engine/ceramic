@@ -225,6 +225,31 @@ class ComponentMenuTest extends TestCase {
         cx.update((window, app) -> assertEquals(contentFocus, window.focused(app)));
     }
 
+    /** An open context menu holds tooltips back until it is dismissed (KIT-099). */
+    function testAnOpenMenuHoldsTooltipsBack() {
+        final opened = open((_, _) -> new ScriptView((_, _) -> div()
+            .sizeFull()
+            .child(
+                div()
+                    .id('tab')
+                    .h(px(60.))
+                    .contextMenu((menu, _, _) -> menu.menu('Close', new RemoveTab()))
+            )));
+        final cx = opened.cx;
+        draw(cx);
+        cx.update((window, _) -> assertFalse(window.tooltipsHeld()));
+
+        cx.simulateMouseDown(new Point(50., 30.), Right);
+        cx.runUntilParked();
+        draw(cx);
+        cx.update((window, _) -> assertTrue(window.tooltipsHeld()));
+
+        cx.simulateKeystrokes('escape');
+        cx.runUntilParked();
+        draw(cx);
+        cx.update((window, _) -> assertFalse(window.tooltipsHeld()));
+    }
+
     /**
      * The issue shape (#3134): rows rendered from one call site without an
      * `ElementId` share the context menu's element state.

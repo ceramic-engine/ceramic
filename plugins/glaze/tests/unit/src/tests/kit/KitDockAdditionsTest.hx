@@ -276,6 +276,24 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         final dragging = new glaze.AnyDrag(shown, drag, new glaze.Point(0., 0.));
         app.update(cx -> cx.activeDrag = dragging);
         assertFalse(area.isDockHidden(DockPlacement.Left, app));
+
+        // All of the emptied dock takes the panel, its lower half as its middle: it has nothing to split beside (KIT-100)
+        // (drawn with a preview of its own: the area cannot be drawn as its own preview)
+        final ghost:glaze.AnyView = AdditionsPanel.create('ghost', app);
+        app.update(cx -> cx.activeDrag = new glaze.AnyDrag(ghost, drag, new glaze.Point(0., 0.)));
+        draw(cx);
+        final shownGroup = area.groups.get(area.groupNodes(DockPlacement.Left)[0].asU64()).entity.read(app);
+        final content = shownGroup.contentBounds;
+        assertNotNull(content);
+        final low = new glaze.Point(content.origin.x + content.size.width * 0.5, content.origin.y + content.size.height * 0.9);
+        final near = new glaze.Point(content.origin.x + content.size.width * 0.1, content.origin.y + content.size.height * 0.5);
+        for (point in [low, near]) {
+            switch shownGroup.insertTargetAt(point, app) {
+                case Tabs(_, _, _):
+                case other: fail('the emptied dock should take the panel whole, not ' + Std.string(other));
+            }
+        }
+
         app.update(cx -> cx.activeDrag = null);
         assertTrue(area.isDockHidden(DockPlacement.Left, app));
 

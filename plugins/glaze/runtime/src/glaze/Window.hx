@@ -1111,6 +1111,9 @@ class Window implements WindowInvalidator {
 
     var tooltipBounds:Null<TooltipBounds> = null;
 
+    /** The focus handles that hold tooltips back while they hold the focus: open menus (port addition, KIT-099). */
+    final tooltipHolders:Array<FocusHandle> = [];
+
     var requestedAutoscroll:Null<Bounds> = null;
 
     var _defaultPrevented:Bool = false;
@@ -2322,6 +2325,8 @@ class Window implements WindowInvalidator {
     }
 
     function prepaintTooltip():Null<AnyElement> {
+        // No tooltip over an open menu (KIT-099)
+        if (tooltipsHeld(true)) return null;
         var tooltipRequestIndex = nextFrame.tooltipRequests.length - 1;
         while (tooltipRequestIndex >= 0) {
             final tooltipRequest = nextFrame.tooltipRequests[tooltipRequestIndex];
@@ -8459,6 +8464,39 @@ class Window implements WindowInvalidator {
         final id = nextTooltipId++;
         nextFrame.tooltipRequests.push(new TooltipRequest(id, tooltip));
         return id;
+    }
+
+    /**
+     * No tooltip shows while `handle` holds the focus or contains it (port
+     * addition, KIT-099). An open menu calls it when it is drawn: a tooltip
+     * over a menu would hide its first item. A handle that has lost the focus
+     * is forgotten the next time tooltips are asked about.
+     */
+    public function holdTooltipsWhileFocused(handle:FocusHandle):Void {
+        if (tooltipHolders.indexOf(handle) == -1) tooltipHolders.push(handle);
+    }
+
+    /**
+     * Whether a handle given to `holdTooltipsWhileFocused` holds the focus now, in what was drawn last (or
+     * in the frame being drawn, `drawn`) (KIT-099).
+     */
+    public function tooltipsHeld(drawn:Bool = false):Bool {
+        if (tooltipHolders.length == 0) return false;
+        final focused = focusId();
+        var held = false;
+        var i = tooltipHolders.length - 1;
+        while (i >= 0) {
+            final handle = tooltipHolders[i];
+            if (focused != -1 && (handle.id == focused || focusContains(handle.id, focused))) {
+                // (a menu closed without giving the focus back keeps it: it holds nothing once it is not drawn)
+                if ((drawn ? nextFrame : renderedFrame).dispatchTree.hasFocusable(handle.id)) held = true;
+            }
+            else {
+                tooltipHolders.splice(i, 1);
+            }
+            i--;
+        }
+        return held;
     }
 
     /**

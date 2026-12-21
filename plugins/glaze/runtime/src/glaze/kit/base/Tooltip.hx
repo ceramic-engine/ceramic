@@ -286,6 +286,10 @@ class TooltipOverlay extends Model implements Render {
         if (!enabled) {
             return;
         }
+        // No tooltip opens while a menu is open (KIT-099)
+        if (window.tooltipsHeld()) {
+            return;
+        }
         setHideTask(null);
         final showDelay:Float = content.showDelay != null ? content.showDelay : TooltipDefaults.global(cx.app).showDelay();
         final wasVisible = this.content != null;
@@ -354,7 +358,7 @@ class TooltipOverlay extends Model implements Render {
 
     public function render(window:Window, cx:Context<Dynamic>):IntoElement {
         final content = this.content;
-        if (content == null) {
+        if (content == null || window.tooltipsHeld()) {
             resolved = null;
             return div();
         }

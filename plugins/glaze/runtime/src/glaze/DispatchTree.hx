@@ -426,6 +426,11 @@ class DispatchTree {
         activeNode().actionListeners.push(entry);
     }
 
+    /** Whether an element with the focus handle `focusId` is in this tree (port addition, KIT-099). */
+    public function hasFocusable(focusId:Int):Bool {
+        return focusableNodeIds.exists(focusId);
+    }
+
     public function focusContains(parent:Int, child:Int):Bool {
         if (parent == child) {
             return true;

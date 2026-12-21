@@ -42,7 +42,8 @@ class DragPanelPreview extends Model implements Render {
         final theme = Theme.global(cx.app);
         // Modified for Glaze: the preview is opaque, with the outline and the shadow of a popup,
         // so that its title is not read through what is under it. It is dimmed over a group that
-        // keeps the panel out.
+        // keeps the panel out, and written plain otherwise (KIT-101): the colour of an inactive
+        // tab read as dimmed too.
         final refused = drag != null && drag.isRefused();
         return div()
             .id('drag-panel')
@@ -53,7 +54,7 @@ class DragPanelPreview extends Model implements Render {
             .overflowHidden()
             .whitespaceNowrap()
             .rounded(theme.radius)
-            .textColor(refused ? theme.mutedForeground.opacity(0.6) : theme.tabForeground)
+            .textColor(refused ? theme.mutedForeground.opacity(0.6) : theme.foreground)
             .bg(theme.popover)
             .shadow(glaze.kit.ThemeStyled.popoverShadow(glaze.kit.ThemeStyled.popoverRing(cx.app), 1., glaze.kit.ThemeStyled.popoverInk(cx.app)))
             .child(panelTitle(panel, window, cx.app))
