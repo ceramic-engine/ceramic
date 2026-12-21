@@ -86,6 +86,12 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
     /** The gap under a tab its menu opens at, or null for a menu at the pointer (KIT-084). */
     var tabMenuGap:Null<Float> = null;
 
+    /** The menu of a group sets apart only Close, Zoom In joining the entries of the panel (KIT-095). */
+    @observe var menuLineBeforeCloseOnly:Bool = false;
+
+    /** The tab bars of the dock are bands tooltips keep clear of (KIT-096). */
+    @observe var tabBarsKeptClear:Bool = false;
+
     /** A click of the middle button on the tab of a panel that can be closed closes it (KIT-061). */
     @observe var closeOnMiddleClick:Bool = false;
 
@@ -124,6 +130,8 @@ class SkinShared extends ceramic.Entity implements tracker.Observable {
         tabMenu = other.tabMenu;
         tabMenuGap = other.tabMenuGap;
         closeOnMiddleClick = other.closeOnMiddleClick;
+        menuLineBeforeCloseOnly = other.menuLineBeforeCloseOnly;
+        tabBarsKeptClear = other.tabBarsKeptClear;
         emptyCenter = other.emptyCenter;
         windows = other.windows;
     }

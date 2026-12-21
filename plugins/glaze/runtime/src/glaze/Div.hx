@@ -653,6 +653,8 @@ class Div extends Element implements Styled implements ParentElement {
 
     /**
      * Use the given callback to construct a new tooltip view when the mouse hovers over this element.
+     * Port addition (KIT-097): the callback may answer null, and no tooltip shows that time (a
+     * text that tells its whole self only when it is cut).
      */
     public function tooltip(buildTooltip:(Window, App) -> AnyView):Div {
         interactivity.tooltip(buildTooltip);

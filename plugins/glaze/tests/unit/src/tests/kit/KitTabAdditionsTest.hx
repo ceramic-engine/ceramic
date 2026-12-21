@@ -541,6 +541,65 @@ class KitTabAdditionsTest extends KitAdditionsTestCase {
         assertEquals(viewport.right(), boundsOf(cx, 'tab-3').right());
     }
 
+
+/// KIT-094
+
+    /** Three tabs of 60 px and 40 px of `lastEmptySpace` in a 200 px bar: the tabs fit, the strip scrolls by its empty space. */
+    function rewindHarness(rewind:Null<Bool>, selected:Array<Int>, handle:ScrollHandle):VisualTestContext {
+        app.update(cx -> cx.setReduceMotion(true));
+        return open((_, _) -> {
+            final bar = TabBar.component('rewind-tabs')
+                .wFull()
+                .trackScroll(handle)
+                .revealSelected(true)
+                .selectedIndex(selected[0])
+                .lastEmptySpace(div().flexShrink0().w(px(40.)).h(px(10.)))
+                .onClick((_, _, _) -> {})
+                .children([for (ix in 0...3) new ProbedAdditionTab('tab-$ix').w(px(60.)).label('Tab $ix')]);
+            if (rewind != null) bar.rewindWhenAllFit(rewind);
+            return probe('bar', div().w(px(200.)).child(bar));
+        });
+    }
+
+    function testAStripWhoseTabsAllFitStaysAtItsStart() {
+        final selected = [0];
+        final handle = new ScrollHandle();
+        final cx = rewindHarness(null, selected, handle);
+        for (_ in 0...3) nextFrame(cx);
+        assertTrue(handle.maxOffset().x > 0., 'the empty space makes the strip scroll');
+
+        // The last tab revealed with `Peek` would show the empty space after it
+        select(cx, selected, 2);
+        assertEquals(0., handle.offset().x);
+
+        // A strip scrolled by the wheel comes back at the next render
+        handle.setOffset(point(px(-12.), px(0.)));
+        rerender(cx);
+        for (_ in 0...3) nextFrame(cx);
+        assertEquals(0., handle.offset().x);
+    }
+
+    function testWithoutRewindTheStripStaysWhereItWas() {
+        final selected = [0];
+        final handle = new ScrollHandle();
+        final cx = rewindHarness(false, selected, handle);
+        for (_ in 0...3) nextFrame(cx);
+        select(cx, selected, 2);
+        assertEquals(-handle.maxOffset().x, handle.offset().x);
+    }
+
+    function testAStripThatDoesNotFitKeepsItsScroll() {
+        final selected = [0];
+        final tabs = [5];
+        final handle = new ScrollHandle();
+        final cx = revealHarness(false, selected, handle, tabs);
+        for (_ in 0...3) nextFrame(cx);
+        handle.setOffset(point(px(-10.), px(0.)));
+        rerender(cx);
+        for (_ in 0...3) nextFrame(cx);
+        assertEquals(-10., handle.offset().x);
+    }
+
 }
 
 private class TabDragValue {

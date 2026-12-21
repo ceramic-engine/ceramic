@@ -405,6 +405,31 @@ class DockSkin extends DockAreaRendererBase {
     }
 
     /**
+     * Draws a single line in the menu of the « ... » button of a group,
+     * before Close (port addition, KIT-095): Zoom In joins the entries the
+     * panel adds, instead of standing alone between two lines. Off by
+     * default, as in gpui-kit: a line before Zoom In and one before Close.
+     */
+    public function setMenuLineBeforeCloseOnly(only:Bool, cx:App):Void {
+        if (shared.menuLineBeforeCloseOnly == only) return;
+        shared.menuLineBeforeCloseOnly = only;
+        shared.notify(cx);
+    }
+
+    /**
+     * Makes the tab bars of the dock, and the title bar of a lone panel,
+     * bands that tooltips keep clear of (port addition, KIT-096, see
+     * `glaze.kit.base.ClearBands`): the tooltip of a button just under a
+     * tab bar opens below the button instead of over the tabs. Off by
+     * default: tooltips are placed as before.
+     */
+    public function setTabBarsKeptClear(kept:Bool, cx:App):Void {
+        if (shared.tabBarsKeptClear == kept) return;
+        shared.tabBarsKeptClear = kept;
+        shared.notify(cx);
+    }
+
+    /**
      * Lets a click of the middle button on a tab close its panel, when the
      * panel can be closed (port addition, KIT-061): the same as a click on
      * its cross, cross shown or not. Off by default, as in gpui-kit.

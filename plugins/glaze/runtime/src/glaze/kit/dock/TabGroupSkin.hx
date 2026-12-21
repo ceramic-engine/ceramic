@@ -278,8 +278,9 @@ class TabGroupSkin extends TabGroupRendererBase {
             .dropdownMenu((menu, window, mcx) -> {
                 var menu = menu;
                 if (panel != null) menu = panel.dropdownMenu(menu, window, mcx.app);
-                menu = menu.separator()
-                    .menuWithDisabled(zoomed ? I18n.t('Dock.Zoom Out') : I18n.t('Dock.Zoom In'), new ToggleZoom(), !menuZoom);
+                // KIT-095: Zoom In may join the entries of the panel
+                if (!shared.menuLineBeforeCloseOnly) menu = menu.separator();
+                menu = menu.menuWithDisabled(zoomed ? I18n.t('Dock.Zoom Out') : I18n.t('Dock.Zoom In'), new ToggleZoom(), !menuZoom);
                 if (closable) {
                     menu = menu.separator().menu(I18n.t('Dock.Close'), new ClosePanel());
                 }
@@ -787,6 +788,14 @@ class TabGroupSkin extends TabGroupRendererBase {
     }
 
     public function renderTabBar(group:TabGroupContext, window:Window, cx:App):AnyElement {
+        final bar = renderBar(group, window, cx);
+        // KIT-096: the bar is a band tooltips keep clear of
+        if (!shared.tabBarsKeptClear || Std.isOfType(bar.element, Empty)) return bar;
+        return glaze.kit.base.ClearBands.mark(div().flexShrink0().child(bar), 'glaze-dock-tab-bar').intoAnyElement();
+    }
+
+    /** The tab bar of a group, the title bar of a lone panel, or nothing. */
+    function renderBar(group:TabGroupContext, window:Window, cx:App):AnyElement {
         final visible = visibleIndices(group, cx);
 
         if (visible.length == 0) return new Empty().intoAnyElement();

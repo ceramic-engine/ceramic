@@ -130,6 +130,9 @@ class Positioner extends Element implements ParentElement {
 
     var occludeValue:Bool = false;
 
+    /** Addition (KIT-096): whether the bands of the window (`ClearBands`) are kept clear. */
+    var bandsKeptClear:Bool = false;
+
     final childElements:Array<AnyElement> = [];
 
     // Rust `PositionerState`
@@ -255,6 +258,18 @@ class Positioner extends Element implements ParentElement {
     }
 
     /**
+     * Addition (KIT-096): keeps the popup off the bands of its window
+     * (`ClearBands`) when it can. Only meaningful for `Positioner.side`
+     * placed above or below its trigger: the popup goes to the other side
+     * when the side it would take covers a band and the other side does
+     * not, or covers less. Off by default; tooltips turn it on.
+     */
+    public function clearOfBands():Positioner {
+        bandsKeptClear = true;
+        return this;
+    }
+
+    /**
      * Sets the minimum distance kept between the popup and the viewport edge.
      */
     public function margin(margin:Float):Positioner {
@@ -309,12 +324,15 @@ class Positioner extends Element implements ParentElement {
      * clamped into the viewport, keeping `margin` from each edge.
      */
     @:allow(tests)
-    static function resolve(strategy:PositionerStrategy, popupSize:Size, viewportSize:Size, margin:Edges, ?obstacle:Bounds):ResolvedPosition {
+    static function resolve(strategy:PositionerStrategy, popupSize:Size, viewportSize:Size, margin:Edges, ?obstacle:Bounds, ?bands:Array<Bounds>):ResolvedPosition {
         final position = switch strategy {
             case Corner(anchor, position):
                 new ResolvedPosition(clamp(Bounds.fromAnchorAndSize(anchor, position, popupSize), viewportSize, margin), null);
             case Side(triggerBounds, placement, align, offset):
-                final placement = resolvePlacement(triggerBounds, popupSize, viewportSize, margin, placement);
+                var placement = resolvePlacement(triggerBounds, popupSize, viewportSize, margin, placement);
+                if (bands != null && bands.length > 0) {
+                    placement = sideClearOfBands(triggerBounds, popupSize, viewportSize, margin, placement, align, offset, bands);
+                }
                 final origin = sideOrigin(triggerBounds, popupSize, placement, align, offset);
                 new ResolvedPosition(clamp(new Bounds(origin, popupSize), viewportSize, margin), placement);
         }
@@ -433,6 +451,41 @@ class Positioner extends Element implements ParentElement {
         return Placement.Top;
     }
 
+    /**
+     * Addition (KIT-096): the side of a popup above or below its trigger
+     * once the bands of the window are kept clear. `placement` is kept when
+     * it covers no band; otherwise the other side is taken when the popup
+     * fits there and covers less of the bands there. A band that holds the
+     * centre of the trigger does not count.
+     */
+    static function sideClearOfBands(triggerBounds:Bounds, popupSize:Size, viewportSize:Size, margin:Edges, placement:Placement, align:Align, offset:Float,
+            bands:Array<Bounds>):Placement {
+        if (placement != Placement.Top && placement != Placement.Bottom) return placement;
+        final here = bandsCovered(triggerBounds, popupSize, viewportSize, margin, placement, align, offset, bands);
+        if (here == 0.) return placement;
+        final other = placement == Placement.Top ? Placement.Bottom : Placement.Top;
+        final available = other == Placement.Top
+            ? triggerBounds.top() - margin.top
+            : Math.max(viewportSize.height - margin.bottom, margin.top) - triggerBounds.bottom();
+        if (popupSize.height + offset > available) return placement;
+        final there = bandsCovered(triggerBounds, popupSize, viewportSize, margin, other, align, offset, bands);
+        return there < here ? other : placement;
+    }
+
+    /** Addition (KIT-096): how much of the bands a popup on `placement` covers, in square pixels. */
+    static function bandsCovered(triggerBounds:Bounds, popupSize:Size, viewportSize:Size, margin:Edges, placement:Placement, align:Align, offset:Float,
+            bands:Array<Bounds>):Float {
+        final popup = clamp(new Bounds(sideOrigin(triggerBounds, popupSize, placement, align, offset), popupSize), viewportSize, margin);
+        final trigger = triggerBounds.center();
+        var covered = 0.;
+        for (band in bands) {
+            if (band.contains(trigger) || !band.intersects(popup)) continue;
+            final common = band.intersect(popup);
+            covered += common.size.width * common.size.height;
+        }
+        return covered;
+    }
+
     static function sideOrigin(triggerBounds:Bounds, popupSize:Size, placement:Placement, align:Align, offset:Float):Point {
         final alignedX = switch align {
             case Start: triggerBounds.left();
@@ -520,7 +573,8 @@ class Positioner extends Element implements ParentElement {
                 ? flippedKeeping(strategy, flipKept, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), insets)
                 : flipped(strategy, flipTrigger.value, flipOffset, popupSize, window.viewportSize(), insets);
         }
-        final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin), window.systemControlsBounds());
+        final bands = bandsKeptClear ? ClearBands.of(window) : null;
+        final position = resolve(strategy, popupSize, window.viewportSize(), frame.map(inset -> inset + margin), window.systemControlsBounds(), bands);
         if (onPositionCallback != null) {
             onPositionCallback(position);
         }

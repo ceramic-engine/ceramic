@@ -489,23 +489,50 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
     }
 
     function testADockMayRevealOnlyATabThatIsCut() {
-        // A width where the tabs fit and the empty space after them does not: the first tab is scrolled out of view
-        // by default (the last tab shows the end of the strip, as in gpui-kit), and stays with the nearest reveal
-        // (from wide to narrow: the first width where the strip moves is one where only the empty space is left out)
-        var found = false;
+        // Since KIT-094 a strip whose tabs fit stays at its start whatever the reveal: wherever the nearest
+        // reveal keeps the first tab in view, the default one (the last tab shows the end of the strip, as in
+        // gpui-kit) keeps it too, its empty space left out
+        var compared = 0;
         var width = 400.;
-        while (width >= 150. && !found) {
-            final peek = firstTabAfterAClickOnTheLast(width, false);
-            if (peek < -1.) {
-                final nearest = firstTabAfterAClickOnTheLast(width, true);
-                assertTrue(nearest > -1., 'at $width px the first tab is at $peek px by default, $nearest px with the nearest reveal');
-                found = true;
+        while (width >= 150.) {
+            final nearest = firstTabAfterAClickOnTheLast(width, true);
+            if (nearest > -1.) {
+                final peek = firstTabAfterAClickOnTheLast(width, false);
+                assertTrue(peek > -1., 'at $width px the first tab is at $peek px by default, $nearest px with the nearest reveal');
+                compared++;
             }
-            width -= 4.;
+            width -= 8.;
         }
-        assertTrue(found, 'a width where the default reveal scrolls the first tab away');
+        assertTrue(compared > 0, 'a width where the nearest reveal keeps the first tab');
         // Wide enough for everything: nothing moves either way
         assertTrue(firstTabAfterAClickOnTheLast(600., false) > -1.);
+    }
+
+/// KIT-095, KIT-096
+
+    function testTheMenuLineAndTheBandsOfTheTabBarsAreOffByDefault() {
+        final cx = twoGroups((_, _, _, _) -> {});
+        final shared = @:privateAccess built.skin.shared;
+        assertFalse(@:privateAccess shared.menuLineBeforeCloseOnly);
+        assertFalse(@:privateAccess shared.tabBarsKeptClear);
+        assertEquals(null, glaze.kit.base.ClearBands.of(cx.window));
+    }
+
+    function testTheTabBarsOfADockAreBandsTooltipsKeepClearOf() {
+        final cx = twoGroups((_, skin, _, cx) -> {
+            skin.setTabBarsKeptClear(true, cx);
+            skin.setMenuLineBeforeCloseOnly(true, cx);
+        });
+        draw(cx);
+        final bands = glaze.kit.base.ClearBands.of(cx.window);
+        assertTrue(bands != null);
+        // One band per group of the centre, across its top
+        assertEquals(2, bands.length);
+        for (band in bands) {
+            assertTrue(band.size.height > 20. && band.size.height < 40., 'a band ${band.size.height} px high');
+            assertTrue(band.size.width > 50.);
+        }
+        assertTrue(@:privateAccess built.skin.shared.menuLineBeforeCloseOnly);
     }
 
 /// KIT-057

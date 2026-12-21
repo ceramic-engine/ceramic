@@ -1600,7 +1600,11 @@ class Interactivity {
                 final longPressTooltipActive = elementState.longPressTooltipActive;
 
                 final tooltipIsHoverable = tooltipBuilder.hoverable;
-                final buildTooltip = (window:Window, cx:App) -> {view: tooltipBuilder.build(window, cx), hoverable: tooltipIsHoverable};
+                // Port addition (KIT-097): a builder that answers null shows no tooltip this time
+                final buildTooltip = (window:Window, cx:App) -> {
+                    final view = tooltipBuilder.build(window, cx);
+                    return view != null ? {view: view, hoverable: tooltipIsHoverable} : null;
+                };
                 // Use bounds instead of testing hitbox since this is called during prepaint.
                 final sourceBounds = hitbox.bounds;
                 final checkIsHoveredDuringPrepaint = (window:Window) -> {

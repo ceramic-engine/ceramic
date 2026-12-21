@@ -507,6 +507,24 @@ class DivInteractivityTest extends TestCase {
         assertFalse(activeTooltip.alive);
     }
 
+    function testABuilderThatAnswersNullShowsNoTooltip() {
+        TooltipOwner.answersNull = true;
+        final owner = setupTooltipOwnerTest(null);
+
+        final activeTooltip = owner.capturedActiveTooltip;
+        assertNotNull(activeTooltip);
+        assertTrue(isWaitingForShow(activeTooltip));
+
+        // The builder is asked when the pointer has rested
+        cx.advanceClock(Interactivity.DEFAULT_TOOLTIP_SHOW_DELAY);
+        cx.runUntilParked();
+        TooltipOwner.answersNull = false;
+
+        // Nothing shows, and nothing is left waiting
+        assertFalse(isVisible(activeTooltip));
+        assertFalse(activeTooltip.isSome());
+    }
+
     function testTooltipHidesAfterMouseLeavesOrigin() {
         final owner = setupTooltipOwnerTest(null);
 
@@ -822,6 +840,9 @@ private class TooltipOwner extends Model implements Render {
 
     public var capturedActiveTooltip:Null<ActiveTooltipCell> = null;
 
+    /** KIT-097: the builder answers null, no tooltip. */
+    public static var answersNull:Bool = false;
+
     final showDelayOverride:Null<Float>;
 
     public function new(showDelayOverride:Null<Float>) {
@@ -834,7 +855,7 @@ private class TooltipOwner extends Model implements Render {
             .id('target')
             .w(px(50))
             .h(px(50))
-            .tooltip((_, cx) -> cx.newEntity(_ -> new TestTooltipView()));
+            .tooltip((_, cx) -> answersNull ? null : cx.newEntity(_ -> new TestTooltipView()));
         if (showDelayOverride != null) {
             target = target.tooltipShowDelay(showDelayOverride);
         }

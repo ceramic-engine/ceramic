@@ -391,7 +391,8 @@ class TooltipPositioner {
     static inline final WINDOW_MARGIN:Float = 4.;
 
     public static function create(triggerBounds:Bounds):Positioner {
-        return Positioner.side(triggerBounds).margin(WINDOW_MARGIN);
+        // KIT-096: off the bands of the window an application marked (`ClearBands`), when it marked some
+        return Positioner.side(triggerBounds).margin(WINDOW_MARGIN).clearOfBands();
     }
 
 }

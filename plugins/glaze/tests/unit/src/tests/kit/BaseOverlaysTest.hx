@@ -168,6 +168,55 @@ class BaseOverlaysTest extends TestCase {
         assertEquals(42., position.bounds.bottom());
     }
 
+/// KIT-096
+
+    static function banded(triggerBounds:Bounds, popup:Size, bands:Array<Bounds>):ResolvedPosition {
+        return @:privateAccess Positioner.resolve(Side(triggerBounds, null, Center, 0.), popup, viewport(), Edges.all(MARGIN), null, bands);
+    }
+
+    function testATooltipThatWouldCoverABandGoesToTheOtherSide() {
+        // A button just under a tab bar: above, its tooltip would cover the tabs
+        final tabs = trigger(0., 80., 300., 32.);
+        final position = banded(trigger(200., 120., 20., 20.), new Size(60., 24.), [tabs]);
+        assertEquals(Placement.Bottom, position.placement);
+        assertEquals(140., position.bounds.top());
+    }
+
+    function testATooltipClearOfTheBandsKeepsItsSide() {
+        final position = banded(trigger(200., 200., 20., 20.), new Size(60., 24.), [trigger(0., 80., 300., 32.)]);
+        assertEquals(Placement.Top, position.placement);
+    }
+
+    function testBetweenTwoBandsATooltipTakesTheSideThatCoversLess() {
+        // Tabs 4 px above the button, a status bar 10 px below it
+        final tabs = trigger(0., 160., 500., 36.);
+        final status = trigger(0., 230., 500., 30.);
+        final position = banded(trigger(200., 200., 20., 20.), new Size(60., 24.), [tabs, status]);
+        assertEquals(Placement.Bottom, position.placement);
+        final reversed = banded(trigger(200., 200., 20., 20.), new Size(60., 24.), [trigger(0., 190., 500., 4.), trigger(0., 225., 500., 30.)]);
+        assertEquals(Placement.Top, reversed.placement);
+    }
+
+    function testTheBandThatHoldsTheTriggerDoesNotCount() {
+        // A button of a tab bar: its tooltip may only cover its own bar
+        final bar = trigger(0., 100., 500., 40.);
+        final position = banded(trigger(200., 110., 20., 20.), new Size(60., 24.), [bar]);
+        assertEquals(Placement.Top, position.placement);
+    }
+
+    function testABandDoesNotMoveATooltipToASideWhereItDoesNotFit() {
+        final position = banded(trigger(200., 360., 20., 20.), new Size(60., 24.), [trigger(0., 300., 500., 40.)]);
+        assertEquals(Placement.Top, position.placement);
+    }
+
+    function testWithoutBandsAPositionerKeepsTheSideOfGpuiKit() {
+        final position = banded(trigger(200., 120., 20., 20.), new Size(60., 24.), []);
+        assertEquals(Placement.Top, position.placement);
+        final positioner = Positioner.side(trigger(0., 0., 1., 1.));
+        assertFalse(@:privateAccess positioner.bandsKeptClear);
+        assertTrue(@:privateAccess glaze.kit.base.Tooltip.TooltipPositioner.create(trigger(0., 0., 1., 1.)).bandsKeptClear);
+    }
+
     function testAPopupOnTheWindowButtonsMovesDownPastThem() {
         final position = @:privateAccess Positioner.resolve(Corner(Anchor.TopLeft, new Point(10., 10.)), new Size(40., 30.), viewport(), Edges.all(MARGIN), controls());
         assertEquals(10., position.bounds.left());

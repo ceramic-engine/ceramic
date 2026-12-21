@@ -3,7 +3,7 @@
 // Modified: translated from Rust to Haxe for Ceramic. See NOTICE.md.
 // Also modified during the initial port: deviation DEV-014 (no indicator under a disabled selected tab). See docs/DEVIATIONS.md.
 // Additions without upstream equivalent (KIT-001, KIT-002 in docs/DEVIATIONS.md): `custom`, `labelMaxWidth`, `revealSelected`.
-// KIT-033: `revealMode`.
+// KIT-033: `revealMode`. KIT-094: `rewindWhenAllFit`.
 package glaze.kit.tab;
 
 import glaze.Anchor;
@@ -153,6 +153,15 @@ class TabBar extends Component implements Styled implements Sizable {
      * distance that shows it whole.
      */
     @prop var revealMode:TabRevealMode = Peek;
+
+    /**
+     * Set whether a strip whose tabs all fit goes back to its start
+     * (addition, KIT-094): after a tab is closed, the bar widened or a
+     * reveal that showed the empty space after the last tab, no tab stays
+     * cut while there is room for all of them. On by default; gpui-kit
+     * leaves the strip where it was.
+     */
+    @prop var rewindWhenAllFit:Bool = true;
 
     var appearanceValue:Null<TabAppearance> = null;
 
@@ -497,7 +506,8 @@ class TabBar extends Component implements Styled implements Sizable {
                 case _: 32.;
             },
             numTabs,
-            revealMode == Nearest
+            revealMode == Nearest,
+            rewindWhenAllFit
         );
         if (revealSelected) {
             // A selection changed by code is revealed one frame later, when
@@ -519,6 +529,8 @@ class TabBar extends Component implements Styled implements Sizable {
             }
         }
         reveal.advance(window, cx);
+        // KIT-094: no tab cut while they all fit
+        if (rewindWhenAllFit) reveal.rewindWhenAllFit();
 
         final paddingX = paddings.left;
         final indicator = renderIndicator(boundsRc, window, cx);
@@ -769,7 +781,10 @@ private class TabReveal {
     /** Only the tab itself is shown, and only when it is cut (KIT-033). */
     final nearest:Bool;
 
-    public function new(springId:String, target:KeyedCell<Null<RevealTarget>>, scrollHandle:ScrollHandle, view:Int, peek:Float, numTabs:Int, nearest:Bool) {
+    /** A strip whose tabs all fit stays at its start (KIT-094). */
+    final rewind:Bool;
+
+    public function new(springId:String, target:KeyedCell<Null<RevealTarget>>, scrollHandle:ScrollHandle, view:Int, peek:Float, numTabs:Int, nearest:Bool, rewind:Bool) {
         this.springId = springId;
         this.target = target;
         this.scrollHandle = scrollHandle;
@@ -777,6 +792,7 @@ private class TabReveal {
         this.peek = peek;
         this.numTabs = numTabs;
         this.nearest = nearest;
+        this.rewind = rewind;
     }
 
     public function reveal(ix:Int, cx:Null<App>):Void {
@@ -805,6 +821,8 @@ private class TabReveal {
         final viewport = handle.bounds();
         final tab = handle.boundsForItem(ix);
         if (tab == null) return null;
+        // KIT-094: nothing to reveal in a strip whose tabs all fit
+        if (rewind && allFit()) return 0.;
         final max = handle.maxOffset().x;
         // Child bounds are laid out unscrolled: content at x is on screen at
         // x + offset, so the visible content spans `viewport - offset`.
@@ -840,6 +858,25 @@ private class TabReveal {
         showRight(tab.right());
         showLeft(tab.left());
         return Math.max(Math.min(offset, 0.), -max);
+    }
+
+    /**
+     * Addition (KIT-094): puts the strip back at its start when no reveal
+     * is running and its tabs all fit in its view, as laid out by the last
+     * frame. A strip that needs scrolling stays where it is.
+     */
+    public function rewindWhenAllFit():Void {
+        if (target.value != null || numTabs == 0) return;
+        final offset = scrollHandle.offset();
+        if (offset.x == 0.) return;
+        if (allFit()) scrollHandle.setOffset(point(0., offset.y));
+    }
+
+    /** Whether the last tab ends inside the view at offset 0, as the last frame laid them out. */
+    function allFit():Bool {
+        final last = numTabs > 0 ? scrollHandle.boundsForItem(numTabs - 1) : null;
+        // Child bounds are laid out unscrolled: at offset 0 the view ends at its own right edge
+        return last != null && last.right() <= scrollHandle.bounds().right() + 0.5;
     }
 
     /** Steps a running reveal by one frame. */

@@ -1341,6 +1341,46 @@ Options and components added to the kit (`runtime/src/glaze/kit`) that gpui-kit 
 - **Tests.** `KitButtonAdditionsTest.testAToggleTooltipCarriesTheKeyOfItsAction`.
 - **Upstream.** Not proposed.
 
+### KIT-094: TabBar, a strip whose tabs all fit goes back to its start
+
+- **Component.** `glaze.kit.tab.TabBar` (`rewindWhenAllFit`), so every tab bar of the dock.
+- **Behaviour of the original.** The strip keeps its scroll offset whatever happens next. A click on the last tab scrolls it to its very end, the empty space after the tabs included, which hides the start of the first tab even when every tab has room; a tab closed or a bar made wider leaves the strip scrolled. A tab is then shown cut for no reason.
+- **Deviation.** When no reveal is running and the last tab ends inside the view at offset 0 (as the last frame laid them out), the strip goes back to offset 0 at its next render, and a reveal asked for in such a strip goes to 0. A strip that needs scrolling keeps its offset, wheel included.
+- **Default.** Changed, for every app: a cut tab always means that the tabs do not all fit. `rewindWhenAllFit(false)` gives the original back.
+- **Scope.** The horizontal offset of the strip of tabs. A strip resized without a render of its bar (rare: a dock is drawn again while it is resized) is put back at its next render.
+- **Tests.** `KitTabAdditionsTest.testAStripWhoseTabsAllFitStaysAtItsStart`, `testWithoutRewindTheStripStaysWhereItWas`, `testAStripThatDoesNotFitKeepsItsScroll`; `KitDockAdditionsTest.testADockMayRevealOnlyATabThatIsCut` updated (the default reveal no longer scrolls a strip whose tabs fit).
+- **Upstream.** Not proposed.
+
+### KIT-095: Dock, one line in the menu of a group
+
+- **Component.** `glaze.kit.dock.DockSkin` (`setMenuLineBeforeCloseOnly`), the menu of the « ... » button of a group (`TabGroupSkin`).
+- **Behaviour of the original.** The menu draws a line before Zoom In and another before Close. With one entry from the panel (Move to New Window), each entry stands alone between two lines, and the menu reads heavier than the menu of a tab that lists the same actions.
+- **Addition.** `setMenuLineBeforeCloseOnly(true)`: Zoom In follows the entries of the panel, and the only line is before Close, the entry that takes the panel away.
+- **Default.** None: off, the two lines of the original.
+- **Scope.** That menu only.
+- **Tests.** `KitDockAdditionsTest.testTheMenuLineAndTheBandsOfTheTabBarsAreOffByDefault`, `testTheTabBarsOfADockAreBandsTooltipsKeepClearOf` (the setting reaches the skin).
+- **Upstream.** Not proposed.
+
+### KIT-096: Tooltips keep clear of the bands an application marks
+
+- **Component.** `glaze.kit.base.ClearBands` (new), `glaze.kit.base.Positioner` (`clearOfBands`), `TooltipPositioner` (the managed tooltips of buttons and toggles), `glaze.kit.dock.DockSkin` (`setTabBarsKeptClear`).
+- **Behaviour of the original.** A tooltip opens above its button when it fits there, else below, else on the side with more room; it only knows the window. The tooltip of a button just under a tab bar covers the tabs, and the one of a button under a top bar covers that bar.
+- **Addition.** `ClearBands.mark(element, key)` makes an element a band that tooltips keep clear of, for as long as it is drawn (its bounds live in the element state of the element). A side-placed positioner with `clearOfBands()` keeps its side unless it covers a band; it then takes the other side when the popup fits there and covers less of the bands there (so the side that covers least when both cover one). A band that holds the centre of the trigger does not count. `TooltipPositioner` turns it on. `DockSkin.setTabBarsKeptClear(true)` marks the tab bars of the dock and the title bar of a lone panel.
+- **Default.** Without a marked band nothing changes, and nothing is marked by default (`setTabBarsKeptClear` is off): tooltips are placed as in the original.
+- **Scope.** Placements above and below the trigger; a popover, a menu or a select is not moved by the bands.
+- **Tests.** `BaseOverlaysTest.testATooltipThatWouldCoverABandGoesToTheOtherSide`, `testATooltipClearOfTheBandsKeepsItsSide`, `testBetweenTwoBandsATooltipTakesTheSideThatCoversLess`, `testTheBandThatHoldsTheTriggerDoesNotCount`, `testABandDoesNotMoveATooltipToASideWhereItDoesNotFit`, `testWithoutBandsAPositionerKeepsTheSideOfGpuiKit`; `KitDockAdditionsTest.testTheTabBarsOfADockAreBandsTooltipsKeepClearOf`.
+- **Upstream.** Not proposed.
+
+### KIT-097: Div, a tooltip builder may answer null
+
+- **Component.** `glaze.Div.tooltip` and `hoverableTooltip` (`Interactivity`).
+- **Behaviour of the original.** The builder of a tooltip always answers a view: an element either always has a tooltip or never has one, decided when it is drawn. A text cut with « … » that tells its whole self in a tooltip shows it also when it is not cut, repeating what is already read.
+- **Addition.** The builder may answer null when the pointer has rested on the element: no tooltip shows that time (it is asked again at the next rest). A text can then tell its whole self only when its layout cut it.
+- **Default.** None: a builder that answers a view behaves as in the original.
+- **Scope.** The tooltips of `Div` (`tooltip`, `hoverableTooltip`); the managed tooltips of the kit are not concerned.
+- **Tests.** `DivInteractivityTest.testABuilderThatAnswersNullShowsNoTooltip`.
+- **Upstream.** Not proposed.
+
 ## Engine deviations (internals, no change of output)
 
 Deviations of GPUI's internal behaviour that do not change what is drawn. They have no reference patch: the original's output is the truth unchanged, and the golden (pixels, scene dumps, cache equivalence) checks that the port still draws exactly that. `reference/verify-deviations.js` reads the `DEV-nnn` entries only.
