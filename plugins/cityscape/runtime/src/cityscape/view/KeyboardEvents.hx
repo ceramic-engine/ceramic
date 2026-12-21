@@ -6,8 +6,10 @@ package cityscape.view;
 import cityscape.Cityscape;
 import cityscape.base.common.KeyCodes.KeyCode;
 import cityscape.base.common.KeyCodes.KeyCodeUtils;
+import cityscape.base.common.KeyCodes.KeyMod;
 import cityscape.base.common.Keybindings.KeyCodeChord;
 import cityscape.base.common.Platform;
+import cityscape.base.common.Platform.OperatingSystem;
 import cityscape.platform.keybinding.common.Keybinding.IKeyboardEvent;
 import cityscape.platform.keybinding.common.UsLayoutResolvedKeybinding;
 import glaze.App;
@@ -244,6 +246,36 @@ class KeyboardEvents {
             result += 'cmd-';
         }
         return result + key;
+    }
+
+    /**
+     * Monaco's keybinding (`KeyMod.CtrlCmd | KeyCode.KeyS`) of a Glaze
+     * keystroke written as text (`cmd-s`, `shift-alt-up`, `f2`), or 0 when
+     * Monaco has no code for its key (Cityscape addition): what an
+     * application gives `Cityscape.rebindCommand` from its own table of
+     * shortcuts. `cmd` is the command key on macOS (Monaco's `CtrlCmd`
+     * there), `ctrl` the control key (Monaco's `CtrlCmd` elsewhere).
+     */
+    public static function keybindingOf(keystroke:String):Int {
+        final chord = chordOf(Keystroke.parse(keystroke));
+        if (chord.keyCode == KeyCode.Unknown) {
+            return 0;
+        }
+        final mac = Platform.OS == OperatingSystem.Macintosh;
+        var result:Int = chord.keyCode;
+        if (mac ? chord.metaKey : chord.ctrlKey) {
+            result |= KeyMod.CtrlCmd;
+        }
+        if (mac ? chord.ctrlKey : chord.metaKey) {
+            result |= KeyMod.WinCtrl;
+        }
+        if (chord.shiftKey) {
+            result |= KeyMod.Shift;
+        }
+        if (chord.altKey) {
+            result |= KeyMod.Alt;
+        }
+        return result;
     }
 
     /**

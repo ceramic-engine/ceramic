@@ -341,6 +341,37 @@ class CityscapeApiTest extends TestCase {
         assertEquals('[1,11 -> 1,11]', a.getSelection().toString());
     }
 
+    function testRebindACommandToTheKeysOfTheApplication() {
+        open('alpha beta', 'gamma');
+        final a = state.a;
+        focus(a);
+        // The text of a Glaze keystroke gives Monaco's keybinding
+        assertEquals(KeyCode.F2, cityscape.view.KeyboardEvents.keybindingOf('f2'));
+        assertEquals(KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyE, cityscape.view.KeyboardEvents.keybindingOf(mod() + '-alt-e'));
+        assertEquals(KeyMod.Shift | KeyMod.Alt | KeyCode.UpArrow, cityscape.view.KeyboardEvents.keybindingOf('shift-alt-up'));
+        // cursorEnd moves with End, under the condition of its default keybinding
+        assertEquals(1, Cityscape.defaultKeybindingConditions('cursorEnd', context).length);
+        final rebind = Cityscape.rebindCommand('cursorEnd', [cityscape.view.KeyboardEvents.keybindingOf(mod() + '-alt-e')], context);
+        a.setPosition({lineNumber: 1, column: 1});
+        key('end');
+        assertEquals('[1,1 -> 1,1]', a.getSelection().toString(), 'its default key is gone');
+        key(mod() + '-alt-e');
+        assertEquals('[1,11 -> 1,11]', a.getSelection().toString(), 'its new key moves');
+        // Disposed: the default comes back, the new key does nothing
+        rebind.dispose();
+        a.setPosition({lineNumber: 1, column: 1});
+        key(mod() + '-alt-e');
+        assertEquals('[1,1 -> 1,1]', a.getSelection().toString());
+        key('end');
+        assertEquals('[1,11 -> 1,11]', a.getSelection().toString());
+        // No key: the command has none left
+        final none = Cityscape.rebindCommand('cursorEnd', [], context);
+        a.setPosition({lineNumber: 1, column: 1});
+        key('end');
+        assertEquals('[1,1 -> 1,1]', a.getSelection().toString());
+        none.dispose();
+    }
+
     function testChords() {
         open('alpha', 'gamma');
         final a = state.a;

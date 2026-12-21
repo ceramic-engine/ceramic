@@ -511,6 +511,68 @@ class Cityscape {
     }
 
     /**
+     * Gives a command these keybindings in place of its default ones
+     * (Cityscape addition): every default keybinding of `command` is removed
+     * (a `'-command'` rule), and each of `keybindings` is added under the
+     * conditions its default keybindings had (each distinct `when` once,
+     * none when it had no default). An application that decides the keys of
+     * the editor in its own table of shortcuts tells them this way, without
+     * knowing the `when` clauses of the editor. A command whose defaults hold
+     * under different conditions (the Enter of a field of the find widget) has
+     * every new key under each of them: give such a command its keys with
+     * `addKeybindingRules` instead. An empty `keybindings` leaves the command
+     * without keys. Disposing gives the defaults back.
+     */
+    public static function rebindCommand(command:String, keybindings:Array<Int>, ?context:Cityscape):IDisposable {
+        final c = ctx(context);
+        // the default keybindings must exist before their conditions are read
+        c.editorExtensions;
+        final whens:Array<Null<cityscape.platform.contextkey.common.ContextKey.ContextKeyExpression>> = [];
+        final seen = new Map<String, Bool>();
+        for (item in c.keybindingsRegistry.getDefaultKeybindings()) {
+            if (item.command != command) {
+                continue;
+            }
+            final key = item.when != null ? item.when.serialize() : '';
+            if (seen.exists(key)) {
+                continue;
+            }
+            seen.set(key, true);
+            whens.push(item.when);
+        }
+        if (whens.length == 0) {
+            whens.push(null);
+        }
+        final rules:Array<IStandaloneKeybindingRule> = [{keybinding: 0, command: '-' + command}];
+        for (keybinding in keybindings) {
+            for (when in whens) {
+                rules.push({keybinding: keybinding, command: command, when: when});
+            }
+        }
+        return c.keybindingService.addDynamicKeybindings(rules);
+    }
+
+    /**
+     * The conditions under which the default keybindings of `command` hold, each once, as `when`
+     * clauses (Cityscape addition): what `rebindCommand` gives the new keys.
+     */
+    public static function defaultKeybindingConditions(command:String, ?context:Cityscape):Array<String> {
+        final c = ctx(context);
+        c.editorExtensions;
+        final found:Array<String> = [];
+        for (item in c.keybindingsRegistry.getDefaultKeybindings()) {
+            if (item.command != command) {
+                continue;
+            }
+            final key = item.when != null ? item.when.serialize() : '';
+            if (found.indexOf(key) == -1) {
+                found.push(key);
+            }
+        }
+        return found;
+    }
+
+    /**
      * Registers a command (`monaco.editor.registerCommand`).
      */
     public static function registerCommand(id:String, handler:ICommandHandler, ?context:Cityscape):IDisposable {
