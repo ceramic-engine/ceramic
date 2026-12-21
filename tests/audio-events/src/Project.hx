@@ -610,7 +610,8 @@ class Project extends Entity {
             fps: 10,
             items: [
                 { id: 'torch', type: 'ceramic.Quad', fields: { x: 10, audioEvent: 'player#drone' } },
-                { id: 'hero', type: 'ceramic.Quad', fields: { x: 50 } }
+                { id: 'hero', type: 'ceramic.Quad', fields: { x: 50 } },
+                { id: 'bell', type: 'ceramic.Quad', fields: { x: 80, audioTrigger: 'player#footstep' } }
             ],
             tracks: [
                 { entity: 'hero', field: 'audioTrigger', loop: false, keyframes: [
@@ -620,8 +621,10 @@ class Project extends Entity {
             ]
         };
 
+        final footsteps = countOf('footstep');
         final fragment = new Fragment(assets());
         fragment.fragmentData = data;
+        check('fragment: a field audioTrigger plays its event once when the fragment loads', countOf('footstep') == footsteps + 1);
 
         final torch:Quad = cast fragment.get('torch');
         final hero:Quad = cast fragment.get('hero');
