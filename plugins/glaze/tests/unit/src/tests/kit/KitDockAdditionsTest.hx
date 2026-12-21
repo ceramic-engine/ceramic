@@ -553,6 +553,18 @@ class KitDockAdditionsTest extends KitAdditionsTestCase {
         assertTrue(@:privateAccess built.skin.shared.menuLineBeforeCloseOnly);
     }
 
+    function testMarkingTheTabBarsAsBandsChangesNothingThatIsDrawn() {
+        // The box of the buttons at the end of a strip fills its height, with its line under it on the
+        // line of the strip: the element that marks the band must not take that height away from it
+        final plain = twoGroups((_, _, _, _) -> {});
+        draw(plain);
+        final drawn = sceneSignature(plain);
+        final marked = twoGroups((_, skin, _, cx) -> skin.setTabBarsKeptClear(true, cx));
+        draw(marked);
+        assertTrue(glaze.kit.base.ClearBands.of(marked.window) != null);
+        assertEquals(drawn, sceneSignature(marked));
+    }
+
 /// KIT-057
 
     function testTheActiveTabTakesTheGroundOfItsPanel() {

@@ -809,7 +809,9 @@ class TabGroupSkin extends TabGroupRendererBase {
         final bar = renderBar(group, window, cx);
         // KIT-096: the bar is a band tooltips keep clear of
         if (!shared.tabBarsKeptClear || Std.isOfType(bar.element, Empty)) return bar;
-        return glaze.kit.base.ClearBands.mark(div().flexShrink0().child(bar), 'glaze-dock-tab-bar').intoAnyElement();
+        // (a column, as the group the bar was a child of: what fills the height of the bar, the boxes of its
+        // buttons and their line under them, still measures it)
+        return glaze.kit.base.ClearBands.mark(div().flexShrink0().flex().flexCol().child(bar), 'glaze-dock-tab-bar').intoAnyElement();
     }
 
     /** The tab bar of a group, the title bar of a lone panel, or nothing. */
