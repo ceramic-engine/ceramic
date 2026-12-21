@@ -250,6 +250,19 @@ class ScrollbarLook {
         }
     }
 
+    /**
+     * The width of the thumb at rest in the editor's band, and its inset
+     * from the band's right edge (the kit's when the band is the kit's own):
+     * the column the overview ruler's marks take with `scrollbar.markRadius`.
+     */
+    public function restThumbWidth():Float {
+        return Math.isNaN(thumbWidths[0]) ? (resolvedKitWidth > 0 ? resolvedKitWidth : KIT_THUMB_WIDTH) : thumbWidths[0];
+    }
+
+    public function restThumbInset():Float {
+        return Math.isNaN(thumbInsets[0]) ? KIT_THUMB_INSET : thumbInsets[0];
+    }
+
     function trackStyle(t:ScrollbarTrackStyle, state:Int):ScrollbarTrackStyle {
         if (clearTrack) {
             t.bg(TRANSPARENT).borderColor(TRANSPARENT);

@@ -283,6 +283,21 @@ class Cityscape {
      */
     public var codeActionsBelowSelection:Bool = false;
 
+    /**
+     * Cityscape addition: the height of the rename input (F2), to draw it
+     * like a text field of the host. 0, the default, is Monaco's look: the
+     * input, 3 pixels of padding and an outline in a box that keeps a band
+     * on its right for a button. Above 0: the box is the field alone, this
+     * many pixels high, 8 pixels of padding on its sides, its corners
+     * rounded by `renameFieldRadius`, on `input.background` (else
+     * `editorWidget.background`), ringed by `widget.border` (`focusBorder`
+     * while focused, when the theme has one) with the `widget.shadow`.
+     */
+    public var renameFieldHeight:Float = 0;
+
+    /** Cityscape addition: the corner radius of the rename input when `renameFieldHeight` is above 0. */
+    public var renameFieldRadius:Float = 4;
+
     var _hoverParticipants:Null<Array<(editor:cityscape.view.EditorBrowser.ICodeEditor) -> cityscape.contrib.hover.view.HoverTypes.IEditorHoverParticipant>> = null;
 
     /**

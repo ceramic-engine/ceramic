@@ -406,7 +406,10 @@ class RenameWidget implements IOverlayWidget implements IDisposable {
  * corners, at least 200 pixels wide) around `.rename-input-with-button`
  * (3 pixels of padding, `input.background`, an `input.border` border when
  * the theme has one, a `focusBorder` outline while focused) holding the
- * kit input in the editor's font, `input.size` characters wide.
+ * kit input in the editor's font, `input.size` characters wide. With
+ * `Cityscape.renameFieldHeight` (addition), the box is the field alone:
+ * that height, `renameFieldRadius` corners, `input.background`, ringed
+ * by `focusBorder` while focused, no band on its right.
  */
 class RenameWidgetView extends Model implements Render {
 
@@ -542,34 +545,17 @@ class RenameWidgetView extends Model implements Render {
             .lineHeight(px(lineHeight))
             .textColor(foreground);
 
-        // `.rename-input-with-button`
-        final inputWithButton = div()
-            .id('cityscape-rename-input')
-            .flex()
-            .flexRow()
-            .itemsCenter()
-            .p(px(3))
-            .rounded(px(2))
-            .child(inputElement);
-        if (inputBackground != null) {
-            inputWithButton.bg(inputBackground);
-        }
-        if (focused && focusBorder != null) {
-            inputWithButton.border1().borderColor(focusBorder);
-        }
-        else if (inputBorder != null) {
-            inputWithButton.border1().borderColor(inputBorder);
-        }
-
-        // `.rename-box`
+        // `Cityscape.renameFieldHeight`: the box is the field alone, like a text field of the host
+        final context = editor.context;
+        final asField = context.renameFieldHeight > 0;
         final box = div()
             .id('cityscape-rename-box')
             .keyContext('CityscapeRenameWidget')
             .flex()
             .flexCol()
             .minW(px(200))
-            .rounded(px(4))
-            .bg(background)
+            .rounded(px(asField ? context.renameFieldRadius : 4))
+            .bg(asField && inputBackground != null ? inputBackground : background)
             .textColor(foreground)
             .onAction(Enter, (_:Enter, _:Window, cx:App) -> {
                 cx.stopPropagation();
@@ -578,13 +564,38 @@ class RenameWidgetView extends Model implements Render {
             .onAction(Escape, (_:Escape, _:Window, cx:App) -> {
                 cx.stopPropagation();
                 widget.cancelInput(true, 'cancelRenameInput command');
-            })
-            .child(div().pr(px(8)).child(inputWithButton));
+            });
+        if (asField) {
+            box.h(px(context.renameFieldHeight)).px(px(8)).justifyCenter()
+                .child(div().id('cityscape-rename-input').flex().flexRow().itemsCenter().child(inputElement));
+        }
+        else {
+            // `.rename-input-with-button`
+            final inputWithButton = div()
+                .id('cityscape-rename-input')
+                .flex()
+                .flexRow()
+                .itemsCenter()
+                .p(px(3))
+                .rounded(px(2))
+                .child(inputElement);
+            if (inputBackground != null) {
+                inputWithButton.bg(inputBackground);
+            }
+            if (focused && focusBorder != null) {
+                inputWithButton.border1().borderColor(focusBorder);
+            }
+            else if (inputBorder != null) {
+                inputWithButton.border1().borderColor(inputBorder);
+            }
+            box.child(div().pr(px(8)).child(inputWithButton));
+        }
         if (widgetShadow != null) {
             box.shadow([new BoxShadow(0, 0, widgetShadow).withBlurRadius(8).withSpreadRadius(2)]);
         }
-        if (widgetBorder != null) {
-            box.border1().borderColor(widgetBorder);
+        final ring = asField && focused && focusBorder != null ? focusBorder : widgetBorder;
+        if (ring != null) {
+            box.border1().borderColor(ring);
         }
 
         // ContentWidgets._prepareRenderWidget with the widget's preferences

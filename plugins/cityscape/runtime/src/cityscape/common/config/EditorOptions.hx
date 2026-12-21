@@ -2050,6 +2050,15 @@ typedef IEditorScrollbarOptions = {
      * pixels long. The colors are the editor's in both.
      */
     @:optional var widgetStyle:String;
+    /**
+     * Cityscape addition (not in Monaco): with the overview ruler under the
+     * scrollbar (`overviewRulerPosition: 'overlay'`), its marks are drawn
+     * in the column of the scrollbar's thumb at rest, exactly as wide as the
+     * thumb, whatever their lane, with corners of this radius in pixels (at
+     * most half the mark's width or height). A mark then says where to drag
+     * the thumb. Defaults to null: Monaco's square marks in their lanes.
+     */
+    @:optional var markRadius:Float;
 }
 
 typedef InternalEditorScrollbarOptions = {
@@ -2075,6 +2084,8 @@ typedef InternalEditorScrollbarOptions = {
     final thumbRadius:Null<Float>;
     /** Cityscape addition: the shape of the widgets' scrollbars, `'monaco'`, or null for the kit's (`'kit'`). */
     final widgetStyle:Null<String>;
+    /** Cityscape addition: the corner radius of the overview ruler's marks drawn in the thumb's column (0 to 1000), null for Monaco's marks. */
+    final markRadius:Null<Float>;
 }
 
 private function _scrollbarVisibilityFromString(visibility:Any, defaultValue:ScrollbarVisibility):ScrollbarVisibility {
@@ -2110,6 +2121,7 @@ class EditorScrollbar extends BaseEditorOption<InternalEditorScrollbarOptions> {
             thumbColor: null,
             thumbRadius: null,
             widgetStyle: null,
+            markRadius: null,
         };
         super(EditorOption.scrollbar, 'scrollbar', defaults);
     }
@@ -2140,6 +2152,7 @@ class EditorScrollbar extends BaseEditorOption<InternalEditorScrollbarOptions> {
             thumbColor: _color(JsValues.field(input, 'thumbColor')),
             thumbRadius: _radius(JsValues.field(input, 'thumbRadius')),
             widgetStyle: _widgetStyle(JsValues.field(input, 'widgetStyle')),
+            markRadius: _radius(JsValues.field(input, 'markRadius')),
         };
     }
 

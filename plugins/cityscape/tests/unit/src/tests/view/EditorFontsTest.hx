@@ -59,6 +59,19 @@ class EditorClipTestHost extends glaze.Component {
 
 }
 
+/** A rename provider that only needs to exist: the rename input shows for the word under the cursor. */
+private class AnyRename implements cityscape.common.Languages.RenameProvider {
+
+    public var resolveRenameLocation(default, null):Null<(model:ITextModel, position:cityscape.common.core.Position, token:cityscape.base.common.Cancellation.CancellationToken, resolve:(location:Null<cityscape.common.Languages.RenameLocation>) -> Void) -> Void> = null;
+
+    public function new() {}
+
+    public function provideRenameEdits(model:ITextModel, position:cityscape.common.core.Position, newName:String, token:cityscape.base.common.Cancellation.CancellationToken, resolve:(edit:Null<cityscape.common.Languages.WorkspaceEditAndRejection>) -> Void):Void {
+        resolve({edits: []});
+    }
+
+}
+
 class EditorFontsTest extends TestCase {
 
     var app:App;
@@ -201,6 +214,73 @@ class EditorFontsTest extends TestCase {
         beside.updateOptions({overviewRulerPosition: 'left'});
         assertEquals('overlay', beside.getOption(EditorOption.overviewRulerPosition));
         assertEquals(0.0, rulerRight(beside));
+    }
+
+    /**
+     * `scrollbar.markRadius` (Cityscape addition): with the ruler under the
+     * scrollbar, the marks of every lane take the column of the thumb at
+     * rest (6 pixels, 2 from the right edge in a band of 10), rounded; the
+     * height stays Monaco's (at least 6 pixels). Without it, Monaco's lanes.
+     */
+    function testOverviewRulerMarksInTheThumbColumn() {
+        final text = [for (i in 0...200) 'line $i'].join('\n');
+        final e = open(text, {fontSize: 14, stickyScroll: {enabled: false}, hideCursorInOverviewRuler: true, overviewRulerBorder: false,
+            scrollbar: {verticalScrollbarSize: 10, verticalSliderSize: 8, markRadius: 1}});
+        e.deltaDecorations([], [
+            {range: new cityscape.common.core.Range(50, 1, 50, 1), options: {description: 'left', overviewRuler: {color: '#ff0000', position: cityscape.common.Model.OverviewRulerLane.Left}}},
+            {range: new cityscape.common.core.Range(120, 1, 120, 1), options: {description: 'right', overviewRuler: {color: '#0000ff', position: cityscape.common.Model.OverviewRulerLane.Right}}}
+        ]);
+        app.update(_ -> window.draw());
+        inline function marks():Array<glaze.scene.Quad> {
+            return [for (q in rulerQuads(990, 1000)) if (q.backgroundSolidA == 1 && q.backgroundSolidS == 1 && q.boundsHeight < 100) q];
+        }
+        var found = marks();
+        assertEquals(2, found.length);
+        for (q in found) {
+            assertFloatEquals(1984, q.boundsX, 0.001, 'x');
+            assertFloatEquals(12, q.boundsWidth, 0.001, 'width');
+            assertFloatEquals(12, q.boundsHeight, 0.001, 'height');
+            assertTrue(q.cornerRadiusTopLeft > 0 && q.cornerRadiusBottomRight > 0, 'rounded');
+        }
+        // Monaco's marks without it
+        window.destroy();
+        final monaco = open(text, {fontSize: 14, stickyScroll: {enabled: false}, hideCursorInOverviewRuler: true, overviewRulerBorder: false,
+            scrollbar: {verticalScrollbarSize: 10, verticalSliderSize: 8}});
+        monaco.deltaDecorations([], [
+            {range: new cityscape.common.core.Range(50, 1, 50, 1), options: {description: 'left', overviewRuler: {color: '#ff0000', position: cityscape.common.Model.OverviewRulerLane.Left}}},
+            {range: new cityscape.common.core.Range(120, 1, 120, 1), options: {description: 'right', overviewRuler: {color: '#0000ff', position: cityscape.common.Model.OverviewRulerLane.Right}}}
+        ]);
+        app.update(_ -> window.draw());
+        found = marks();
+        assertEquals(2, found.length);
+        for (q in found) {
+            assertTrue(q.boundsX != 1984 || q.boundsWidth != 12, 'in a lane');
+            assertEquals(0.0, q.cornerRadiusTopLeft);
+        }
+    }
+
+    /**
+     * `Cityscape.renameFieldHeight` (Cityscape addition): the rename input
+     * is drawn as a field of the host, the box that high, with corners of
+     * `renameFieldRadius`, and no band on its right. 0 keeps Monaco's box.
+     */
+    function testRenameInputAsAField() {
+        context.renameFieldHeight = 24;
+        context.renameFieldRadius = 5;
+        context.registerRenameProvider('plaintext', new AnyRename());
+        final e = open('let count = 1;\ncount = count + 1;\n', {fontSize: 12});
+        e.setPosition(new cityscape.common.core.Position(1, 7));
+        e.getEditor().trigger('keyboard', cityscape.contrib.rename.view.Rename.RenameAction.ID, null);
+        for (_ in 0...4) app.update(_ -> window.draw());
+        final box = [for (q in window.renderedScene().quads) if (q.boundsHeight == 48 && q.cornerRadiusTopLeft == 10) q];
+        // Monaco's box is higher than a line, with corners of 4
+        context.renameFieldHeight = 0;
+        for (_ in 0...2) app.update(_ -> window.draw());
+        assertEquals(0, [for (q in window.renderedScene().quads) if (q.boundsHeight == 48 && q.cornerRadiusTopLeft == 10) q].length);
+        assertTrue(box.length > 0, 'a box of 24 pixels with corners of 5');
+        var widest = 0.;
+        for (q in box) widest = Math.max(widest, q.boundsWidth);
+        assertTrue(widest >= 360, 'about 200 pixels wide: ' + widest);
     }
 
     /**

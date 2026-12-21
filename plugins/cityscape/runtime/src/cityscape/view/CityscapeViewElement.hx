@@ -972,6 +972,23 @@ class CityscapeViewElement extends Element {
         inline function canvasRect(cx:Int, cy:Int, cw:Int, ch:Int, color:Hsla):Void {
             fillRect(window, x + cx * px, y + cy * py, cw * px, ch * py, color);
         }
+        // `scrollbar.markRadius` (Cityscape addition): with the ruler under
+        // the scrollbar, every mark is in the column of the thumb at rest,
+        // as wide as the thumb, with rounded corners
+        final markRadius = options.get(EditorOption.scrollbar).markRadius;
+        final inThumb = markRadius != null && cityscape.common.config.EditorViewOptions.OverviewRulerPlacement.right(options) == 0;
+        final look = v.editorScrollbarLook;
+        final thumbWidth = inThumb ? Math.min(width, look.restThumbWidth()) : 0.;
+        final thumbX = inThumb ? x + width - Math.min(width - thumbWidth, look.restThumbInset()) - thumbWidth : 0.;
+        inline function markRect(lane:Int, cy:Int, ch:Int, color:Hsla):Void {
+            if (inThumb) {
+                final h = ch * py;
+                final r = Math.min(markRadius, Math.min(thumbWidth, h) / 2);
+                fillRect(window, thumbX, y + cy * py, thumbWidth, h, color, state.corners(r, r, r, r));
+            } else {
+                canvasRect(laneX[lane], cy, laneW[lane], ch, color);
+            }
+        }
 
         // `editorOverviewRuler.background` when the theme defines it (no
         // minimap here), else the canvas stays transparent
@@ -1011,7 +1028,7 @@ class CityscapeViewElement extends Element {
                 if (y1 > prevY2 + 1 || lane != prevLane) {
                     // flush prev
                     if (i != 0) {
-                        canvasRect(laneX[prevLane], prevY1, laneW[prevLane], prevY2 - prevY1, color);
+                        markRect(prevLane, prevY1, prevY2 - prevY1, color);
                     }
                     prevLane = lane;
                     prevY1 = y1;
@@ -1023,15 +1040,13 @@ class CityscapeViewElement extends Element {
                     }
                 }
             }
-            canvasRect(laneX[prevLane], prevY1, laneW[prevLane], prevY2 - prevY1, color);
+            markRect(prevLane, prevY1, prevY2 - prevY1, color);
         }
 
         // Draw cursors
         if (!options.get(EditorOption.hideCursorInOverviewRuler)) {
             final cursorHeight = Std.int(2 * pixelRatio);
             final halfCursorHeight = Std.int(cursorHeight / 2);
-            final cursorX = laneX[7];
-            final cursorW = laneW[7];
             final single = state.overviewRulerColor(PaintState.RULER_CURSOR_SINGLE, theme.getColor('editorCursor.foreground'), 0.7);
             final primary = state.overviewRulerColor(PaintState.RULER_CURSOR_PRIMARY, theme.getColor('editorMultiCursor.primary.foreground'), 0.7);
             final secondary = state.overviewRulerColor(PaintState.RULER_CURSOR_SECONDARY, theme.getColor('editorMultiCursor.secondary.foreground'), 0.7);
@@ -1060,7 +1075,7 @@ class CityscapeViewElement extends Element {
                 if (y1 > prevY2 + 1 || prevColor == null || !color.equals(prevColor)) {
                     // flush prev
                     if (i != 0 && prevColor != null) {
-                        canvasRect(cursorX, prevY1, cursorW, prevY2 - prevY1, prevColor);
+                        markRect(7, prevY1, prevY2 - prevY1, prevColor);
                     }
                     prevY1 = y1;
                     prevY2 = y2;
@@ -1073,7 +1088,7 @@ class CityscapeViewElement extends Element {
                 prevColor = color;
             }
             if (prevColor != null) {
-                canvasRect(cursorX, prevY1, cursorW, prevY2 - prevY1, prevColor);
+                markRect(7, prevY1, prevY2 - prevY1, prevColor);
             }
         }
 
