@@ -608,10 +608,9 @@ class Project extends Entity {
             width: 100,
             height: 100,
             fps: 10,
-            schema: { 'ceramic.Quad': { audioEvent: 'ceramic.AudioEventId', audioTrigger: 'ceramic.AudioEventId', x: 'Float' } },
             items: [
-                { id: 'torch', entity: 'ceramic.Quad', props: { x: 10, audioEvent: 'player#drone' } },
-                { id: 'hero', entity: 'ceramic.Quad', props: { x: 50 } }
+                { id: 'torch', type: 'ceramic.Quad', fields: { x: 10, audioEvent: 'player#drone' } },
+                { id: 'hero', type: 'ceramic.Quad', fields: { x: 50 } }
             ],
             tracks: [
                 { entity: 'hero', field: 'audioTrigger', loop: false, keyframes: [
