@@ -213,11 +213,62 @@ class App extends Entity {
      * what is dropped on a window. What the system hands over before the app
      * is ready is told right after `ready`.
      *
+     * Where files dropped on a window were dropped is told just before by
+     * `filesDroppedAt`, and their drag over the window by `filesDragEnter`,
+     * `filesDragMove` and `filesDragLeave`.
+     *
      * @param paths The absolute paths of the files and folders
      * @param window The window opened with `createWindow()` they were dropped
      *               on, `null` when it is the main window or no window at all
      */
     @event function filesDropped(paths:Array<String>, window:Window);
+
+    /**
+     * Files dragged from outside the app entered a window. Then
+     * `filesDragMove` while they move over it, and either `filesDragLeave`,
+     * or `filesDroppedAt` then `filesDropped` when they are dropped on it.
+     *
+     * Desktop only (Windows, Mac, Linux), and on the web inside Electron.
+     *
+     * @param x The pointer, in the coordinates of the pointer of that window:
+     *          those of the screen (`screen.pointerX`) for the main window,
+     *          those of its mouse events for a window opened with `createWindow()`
+     * @param y The pointer (see `x`)
+     * @param count How many files are dragged, or -1 when it is only known
+     *              at the drop (native builds, and browsers that do not tell it)
+     * @param window The window opened with `createWindow()`, `null` for the main window
+     */
+    @event function filesDragEnter(x:Float, y:Float, count:Int, window:Window);
+
+    /**
+     * Files dragged over a window moved (see `filesDragEnter`).
+     *
+     * @param x The pointer, in the coordinates of the pointer of that window
+     * @param y The pointer
+     * @param window The window opened with `createWindow()`, `null` for the main window
+     */
+    @event function filesDragMove(x:Float, y:Float, window:Window);
+
+    /**
+     * Files dragged over a window left it, or their drag was cancelled,
+     * without being dropped on it (see `filesDragEnter`).
+     *
+     * @param window The window opened with `createWindow()`, `null` for the main window
+     */
+    @event function filesDragLeave(window:Window);
+
+    /**
+     * Files were dropped on a window at a position: emitted right before
+     * `filesDropped`, which gets the same files. Ends the drag that
+     * `filesDragEnter` started. Not emitted for files the system hands over
+     * with no window (those only have `filesDropped`).
+     *
+     * @param paths The absolute paths of the files and folders
+     * @param x Where they were dropped, in the coordinates of the pointer of that window (see `filesDragEnter`)
+     * @param y Where they were dropped
+     * @param window The window opened with `createWindow()`, `null` for the main window
+     */
+    @event function filesDroppedAt(paths:Array<String>, x:Float, y:Float, window:Window);
 
 /// Immediate update system
 
@@ -1269,6 +1320,15 @@ class App extends Entity {
     /**
      * The window with the given backend id, if any.
      */
+    /** A position of files dragged over a window (in its logical points) in the coordinates of its pointer: those of the screen for the main window. */
+    inline function dragX(window:Window, x:Float, y:Float):Float {
+        return window == null ? screen.screenXOf(x, y) : x;
+    }
+
+    inline function dragY(window:Window, x:Float, y:Float):Float {
+        return window == null ? screen.screenYOf(x, y) : y;
+    }
+
     function windowById(id:Int):Window {
 
         for (i in 0..._windows.length) {
@@ -1496,6 +1556,31 @@ class App extends Entity {
             }
             beginUpdateCallbacks.push(function() {
                 emitFilesDropped(paths, windowById(windowId));
+            });
+        });
+        // Files dragged over a window, and where they are dropped
+        backend.windows.onFilesDragEnter(this, function(windowId, x, y, count) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                emitFilesDragEnter(dragX(window, x, y), dragY(window, x, y), count, window);
+            });
+        });
+        backend.windows.onFilesDragMove(this, function(windowId, x, y) {
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                emitFilesDragMove(dragX(window, x, y), dragY(window, x, y), window);
+            });
+        });
+        backend.windows.onFilesDragLeave(this, function(windowId) {
+            beginUpdateCallbacks.push(function() {
+                emitFilesDragLeave(windowById(windowId));
+            });
+        });
+        backend.windows.onFilesDroppedAt(this, function(windowId, paths, x, y) {
+            if (filesDroppedBeforeReady != null) return;
+            beginUpdateCallbacks.push(function() {
+                final window = windowById(windowId);
+                emitFilesDroppedAt(paths, dragX(window, x, y), dragY(window, x, y), window);
             });
         });
         #end

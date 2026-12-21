@@ -269,6 +269,18 @@ class Screen extends Entity implements Observable implements RenderTarget {
     @:allow(ceramic.Visual)
     private var reverseMatrix:Transform = new Transform();
 
+    /** The screen x of a point given in logical points of the main window, as mouse events are converted. */
+    @:allow(ceramic.App)
+    function screenXOf(x:Float, y:Float):Float {
+        return reverseMatrix.transformX(x * nativeDensity, y * nativeDensity);
+    }
+
+    /** The screen y of a point given in logical points of the main window (see `screenXOf`). */
+    @:allow(ceramic.App)
+    function screenYOf(x:Float, y:Float):Float {
+        return reverseMatrix.transformY(x * nativeDensity, y * nativeDensity);
+    }
+
     /**
      * In order to prevent nested resizes.
      */

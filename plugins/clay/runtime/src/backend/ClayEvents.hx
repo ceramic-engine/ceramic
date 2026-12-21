@@ -1237,6 +1237,37 @@ class ClayEvents extends clay.Events {
 
     }
 
+    /** Files dragged from outside the app entered a window (see `ceramic.App.filesDragEnter`). */
+    override function filesDragEnter(x:Int, y:Int, count:Int, windowId:Int) {
+
+        final windows = backend.windows;
+        windows.emitFilesDragEnter(windowId, windows.pointsOf(windowId, x), windows.pointsOf(windowId, y), count);
+
+    }
+
+    /** Files dragged over a window moved (see `ceramic.App.filesDragMove`). */
+    override function filesDragMove(x:Int, y:Int, windowId:Int) {
+
+        final windows = backend.windows;
+        windows.emitFilesDragMove(windowId, windows.pointsOf(windowId, x), windows.pointsOf(windowId, y));
+
+    }
+
+    /** Files dragged over a window left it (see `ceramic.App.filesDragLeave`). */
+    override function filesDragLeave(windowId:Int) {
+
+        backend.windows.emitFilesDragLeave(windowId);
+
+    }
+
+    /** Files were dropped on a window at a position (see `ceramic.App.filesDroppedAt`). */
+    override function filesDroppedAt(paths:Array<String>, x:Int, y:Int, windowId:Int) {
+
+        final windows = backend.windows;
+        windows.emitFilesDroppedAt(windowId, paths, windows.pointsOf(windowId, x), windows.pointsOf(windowId, y));
+
+    }
+
     /**
      * The light or dark theme of the system changed.
      * @param dark Whether the system now uses a dark theme

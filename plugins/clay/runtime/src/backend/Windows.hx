@@ -128,6 +128,22 @@ class Windows implements tracker.Events #if !completion implements spec.Windows 
      */
     @event function filesDropped(windowId:Int, paths:Array<String>);
 
+    /**
+     * Files dragged from outside the app entered a window, the pointer at
+     * `x`, `y` in logical points of that window. `count`: how many files,
+     * -1 when only known at the drop (see `ceramic.App.filesDragEnter`).
+     */
+    @event function filesDragEnter(windowId:Int, x:Float, y:Float, count:Int);
+
+    /** Files dragged over a window moved, the pointer at `x`, `y` in logical points of that window. */
+    @event function filesDragMove(windowId:Int, x:Float, y:Float);
+
+    /** Files dragged over a window left it without being dropped on it. */
+    @event function filesDragLeave(windowId:Int);
+
+    /** Files were dropped on a window at `x`, `y` in logical points of that window, told right before `filesDropped`. */
+    @event function filesDroppedAt(windowId:Int, paths:Array<String>, x:Float, y:Float);
+
 /// State
 
     /**
@@ -509,6 +525,15 @@ class Windows implements tracker.Events #if !completion implements spec.Windows 
     }
 
     /** Converts a coordinate in pixels of a window to its logical units. */
+    /** A pixel coordinate of a window in logical points: the density of the main window is the one of the screen. */
+    @:allow(backend.ClayEvents)
+    function pointsOf(windowId:Int, value:Int):Float {
+
+        if (!isOtherWindow(windowId)) return value / Clay.app.screenDensity;
+        return toLogical(windowId, value);
+
+    }
+
     inline function toLogical(windowId:Int, value:Float):Float {
 
         final density = Clay.app.runtime.windowDevicePixelRatioOf(windowId);
