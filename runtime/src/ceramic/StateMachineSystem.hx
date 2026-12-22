@@ -54,7 +54,8 @@ class StateMachineSystem extends System {
         // Call
         for (i in 0...len) {
             var machine = _updatingStateMachines.unsafeGet(i);
-            if (machine.autoUpdate) {
+            // A machine may have been destroyed by one updated before it
+            if (!machine.destroyed && machine.autoUpdate) {
                 machine.update(delta);
             }
         }

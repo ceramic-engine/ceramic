@@ -87,7 +87,8 @@ class SpineSystem extends System {
         // Call
         for (i in 0...len) {
             var spine = _updatingSpines.unsafeGet(i);
-            if (!spine.pausedOrFrozen && spine.autoUpdate) {
+            // An instance may have been destroyed by one updated before it
+            if (!spine.destroyed && !spine.pausedOrFrozen && spine.autoUpdate) {
                 spine.update(delta);
             }
         }

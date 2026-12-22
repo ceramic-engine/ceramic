@@ -1,0 +1,11 @@
+app:
+    package: ceramic.tests.updates
+    name: updates
+    displayName: updates
+    author: Ceramic
+    version: '1.0'
+
+    plugins:
+        - arcade
+        - sprite
+        - tilemap

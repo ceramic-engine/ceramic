@@ -54,7 +54,8 @@ class SpriteSystem extends System {
         // Call
         for (i in 0...len) {
             var sprite = _updatingSprites.unsafeGet(i);
-            if (!sprite.paused && sprite.autoUpdate) {
+            // A sprite may have been destroyed by one updated before it
+            if (!sprite.destroyed && !sprite.paused && sprite.autoUpdate) {
                 sprite.update(delta);
             }
         }
