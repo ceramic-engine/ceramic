@@ -1568,7 +1568,6 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
                 tilemap.computeCollidableLayers();
             }
 
-            var tilemapData:TilemapData = tilemap.tilemapData;
             var layers = tilemap.computedCollidableLayers;
             var tileWidth = layerData.tileWidth;
             var tileHeight = layerData.tileHeight;
@@ -1662,10 +1661,6 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
                         tileBody.checkCollisionNone = !layer.checkCollisionUp && !layer.checkCollisionRight && !layer.checkCollisionDown && !layer.checkCollisionLeft;
 
                         if ((checkCollisionValues != null) ? checkCollisionValues.contains(gid) : gid > 0) {
-
-                            // Check if there is a slope assigned to this tile
-                            var tileset = tilemapData.tilesetForGid(gid);
-                            var slope = tileset.slope(gid);
 
                             // We reuse the same body for every tile collision
                             tileBody.reset(
