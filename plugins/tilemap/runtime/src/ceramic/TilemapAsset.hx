@@ -124,6 +124,11 @@ class TilemapAsset extends Asset {
 
     #end
 
+    /**
+     * Images of tilesets that the owner is already loading. A new one for each load.
+     */
+    var awaitedImages:AwaitedImages = null;
+
 /// Lifecycle
 
     override public function new(name:String, ?variant:String, ?options:AssetOptions) {
@@ -146,6 +151,7 @@ class TilemapAsset extends Asset {
 
         // Load tilemap data
         status = LOADING;
+        awaitedImages = new AwaitedImages();
         ceramic.App.app.logger.info('Load tilemap $path');
 
         // Use runtime assets if provided
@@ -218,7 +224,7 @@ class TilemapAsset extends Asset {
                             tilemapData.asset = this;
 
                             // Run load of assets again to load textures
-                            assets.onceComplete(this, function(isSuccess) {
+                            loadTilesetImages(function(isSuccess) {
 
                                 if (isSuccess) {
 
@@ -236,8 +242,6 @@ class TilemapAsset extends Asset {
                                 }
 
                             });
-
-                            assets.load(false);
 
                         }
                         else {
@@ -411,7 +415,8 @@ class TilemapAsset extends Asset {
 
                     switch asset.status {
                         case NONE | LOADING:
-                            asset.onceComplete(this, function(isSuccess) {
+                            // Another asset of the owner: this one is not complete before it is there
+                            awaitedImages.add(this, asset, function(isSuccess) {
                                 if (isSuccess) {
                                     var texture = owner.texture(asset.name);
                                     done(texture);
@@ -464,6 +469,21 @@ class TilemapAsset extends Asset {
         else {
             log.warning('Cannot load texture for source: $source');
         }
+
+    }
+
+    /**
+     * Loads the images asked for with `loadTextureFromSource()`.
+     * @param done Called when they are all there, those that the owner was already loading included
+     */
+    function loadTilesetImages(done:(success:Bool)->Void):Void {
+
+        final awaited = awaitedImages;
+        assets.onceComplete(this, function(isSuccess) {
+            awaited.whenReady(function(areReady) done(isSuccess && areReady));
+        });
+
+        assets.load(false);
 
     }
 
@@ -533,7 +553,7 @@ class TilemapAsset extends Asset {
                     ldtkData.onTilesetsPixelDataChange(this, relayTilesetsPixelDataChange);
 
                     // Run load of assets again to load textures
-                    assets.onceComplete(this, function(isSuccess) {
+                    loadTilesetImages(function(isSuccess) {
 
                         if (isSuccess) {
 
@@ -561,8 +581,6 @@ class TilemapAsset extends Asset {
                         }
 
                     });
-
-                    assets.load(false);
 
                 }
                 catch (e:Dynamic) {

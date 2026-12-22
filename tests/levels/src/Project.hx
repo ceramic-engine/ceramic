@@ -53,7 +53,7 @@ class Project extends Entity {
             catch (e:Dynamic) {
                 fail('uncaught: $e');
             }
-            finish();
+            imageLoadedAfter(finish);
         });
         assets.load();
 
@@ -63,6 +63,42 @@ class Project extends Entity {
             fail('timed out');
             finish();
         });
+
+    }
+
+    /**
+     * The images of tilesets are also assets of the project, loaded one at a time after the
+     * levels: the levels and the tilemap are complete with their images.
+     */
+    function imageLoadedAfter(done:()->Void):Void {
+
+        final own = new Assets();
+        own.scheduleMethod = SERIAL;
+        own.addLevels('caves');
+        own.add('tilemap:caves');
+        for (tileset in assets.levels('caves').defs.tilesets) {
+            if (tileset.relPath != null) own.addImage(ceramic.Path.withoutExtension(tileset.relPath));
+        }
+        own.onceComplete(this, success -> {
+            check('image loaded after: success', success);
+            var images = 0;
+            if (own.levels('caves') != null) for (tileset in own.levels('caves').defs.tilesets) {
+                if (tileset.relPath == null) continue;
+                images++;
+                check('image loaded after: tileset ${tileset.relPath}', tileset.ceramicTileset.image.texture != null);
+            }
+            check('image loaded after: tilesets', images > 0);
+            done();
+        });
+        // Each asset has its images when it completes, not only at the end
+        own.levelsAsset('caves').onceComplete(this, success -> {
+            var there = success;
+            if (success) for (tileset in own.levels('caves').defs.tilesets) {
+                if (tileset.relPath != null && tileset.ceramicTileset.image.texture == null) there = false;
+            }
+            check('image loaded after: levels complete with their images', there);
+        });
+        own.load();
 
     }
 
