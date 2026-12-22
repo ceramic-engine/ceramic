@@ -145,7 +145,7 @@ class LorelinePlugin {
         if (nameStr.startsWith('loreline:')) nameStr = nameStr.substr(9);
         if (variant != null) nameStr += ':' + variant;
 
-        if (!assets.assetsByKindAndName.exists('loreline')) return assets.parent != null ? lorelineAsset(assets.parent, nameStr, variant) : null;
+        if (!assets.assetsByKindAndName.exists('loreline')) return assets.parent != null ? lorelineAsset(assets.parent, name, variant) : null;
         var asset:LorelineAsset = cast assets.assetsByKindAndName.get('loreline').get(nameStr);
         if (asset == null) return assets.parent != null ? lorelineAsset(assets.parent, name, variant) : null;
         return asset;

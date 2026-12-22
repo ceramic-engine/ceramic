@@ -1,0 +1,5 @@
+import parts/ending
+
+beat Start
+  Hello traveller. #hello
+  -> Ending

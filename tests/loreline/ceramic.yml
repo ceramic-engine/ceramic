@@ -1,0 +1,9 @@
+app:
+    package: ceramic.tests.loreline
+    name: loreline
+    displayName: loreline
+    author: Ceramic
+    version: '1.0'
+
+    plugins:
+        - loreline
