@@ -6,8 +6,9 @@ import ceramic.InitSettings;
 
 /**
  * Checks of what is updated each frame (see `check.sh`): something destroyed
- * by another one earlier in the same frame is left alone, and arcade physics
- * collides with a tilemap layer that has no tileset.
+ * by another one earlier in the same frame is left alone, arcade physics
+ * collides with a tilemap layer that has no tileset, and a preloader tells that
+ * it succeeded before it goes to the scene it loaded.
  */
 class Project extends Entity {
 
@@ -50,10 +51,77 @@ class Project extends Entity {
             catch (e:Dynamic) {
                 check('collision without tileset: $e', false);
             }
-            App.app.logger.info('updates: $checks checks, $failures failed');
-            #if (headless && nodejs)
-            js.Node.process.exit(failures == 0 ? 0 : 1);
-            #end
+            preloadScene(false, () -> preloadScene(true, () -> preloadThenGoElsewhere(() -> preloadData(finish))));
+        });
+
+    }
+
+    function finish():Void {
+
+        App.app.logger.info('updates: $checks checks, $failures failed');
+        #if (headless && nodejs)
+        js.Node.process.exit(failures == 0 ? 0 : 1);
+        #end
+
+    }
+
+    /**
+     * The listeners of a preloader are called before the transition, once.
+     */
+    function preloadScene(slowFadeOut:Bool, next:()->Void):Void {
+
+        final name = slowFadeOut ? 'preloader with a fade out' : 'preloader';
+        final scene = new Loading.LoadedScene();
+        final preloader = new Loading(() -> scene);
+        preloader.slowFadeOut = slowFadeOut;
+        var on = 0;
+        var once = 0;
+        var before = false;
+        preloader.onSuccess(this, () -> on++);
+        preloader.onceSuccess(this, () -> {
+            once++;
+            before = App.app.scenes.main == preloader && !preloader.destroyed;
+        });
+        App.app.scenes.main = preloader;
+        App.app.onceXUpdates(this, 20, () -> {
+            check('$name: listeners called once ($on, $once)', on == 1 && once == 1);
+            check('$name: listeners called before the transition', before);
+            check('$name: goes to the scene', App.app.scenes.main == scene && !scene.destroyed && scene.created == 1);
+            check('$name: destroyed', preloader.destroyed);
+            next();
+        });
+
+    }
+
+    /**
+     * A listener can choose the main scene itself.
+     */
+    function preloadThenGoElsewhere(next:()->Void):Void {
+
+        final scene = new Loading.LoadedScene();
+        final preloader = new Loading(() -> scene);
+        preloader.onceSuccess(this, () -> App.app.scenes.main = scene);
+        App.app.scenes.main = preloader;
+        App.app.onceXUpdates(this, 20, () -> {
+            check('preloader: transition made by a listener', App.app.scenes.main == scene && !scene.destroyed && preloader.destroyed);
+            next();
+        });
+
+    }
+
+    /**
+     * What is loaded may not be a scene: there is no transition.
+     */
+    function preloadData(next:()->Void):Void {
+
+        final preloader = new Loading(() -> new Loading.LoadedData());
+        var called = 0;
+        preloader.onSuccess(this, () -> called++);
+        App.app.scenes.main = preloader;
+        App.app.onceXUpdates(this, 20, () -> {
+            check('preloader without scene: listener called once', called == 1);
+            check('preloader without scene: stays', App.app.scenes.main == preloader && !preloader.destroyed);
+            next();
         });
 
     }

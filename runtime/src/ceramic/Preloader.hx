@@ -324,13 +324,14 @@ class Preloader extends Scene {
     }
 
     /**
-     * Called before the success event is emitted.
+     * Called after the success event is emitted.
      * If the preloadable is a Scene, this triggers a scene transition to replace
-     * the preloader with the loaded scene.
+     * the preloader with the loaded scene. The transition can destroy the preloader,
+     * so the listeners of the event need to be called first.
      */
-    function willEmitSuccess() {
+    function didEmitSuccess() {
 
-        if (preloadable != null && preloadable is Scene) {
+        if (!destroyed && preloadable != null && preloadable is Scene) {
             final preloadableScene:Scene = cast preloadable;
             emitReplace(preloadableScene);
         }
