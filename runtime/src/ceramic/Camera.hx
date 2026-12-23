@@ -11,6 +11,7 @@ package ceramic;
  *
  * Features:
  * - Smooth target following with configurable speed and curves
+ * - Or target following with a damped spring (`followTime`)
  * - Dead zones to reduce camera movement for small target changes
  * - Content boundary clamping to keep camera within level bounds
  * - Zoom support
@@ -133,6 +134,33 @@ class Camera extends Entity {
     public var trackCurve:Float = 0.8;
 
     /**
+     * Time in seconds the camera takes to reach its target, with a critically damped spring:
+     * it starts gently, keeps its inertia when the target stops, and settles without overshooting.
+     *
+     * `0` (default): the spring is not used, the camera follows its target
+     * with `trackSpeedX`, `trackSpeedY` and `trackCurve`.
+     *
+     * When the spring is used, the dead zone and the content bounds apply as usual.
+     * `trackSpeedX`, `trackSpeedY`, `trackCurve`, `frictionX`, `frictionY`, `brakeNearBoundsX`
+     * and `brakeNearBoundsY` are ignored: the spring stops by itself.
+     */
+    public var followTime:Float = 0;
+
+    /**
+     * Only used with `followTime`: when the camera is closer than this to where it goes,
+     * and moves less than this in one update, it is placed exactly there.
+     * Choose a value below what can be seen.
+     */
+    public var followSnap:Float = 0.01;
+
+    /**
+     * Speed of the spring on each axis (see `followTime`), in units per second.
+     */
+    var followVelocityX:Float = 0;
+
+    var followVelocityY:Float = 0;
+
+    /**
      * Camera zoom level.
      * 1.0 = normal size
      * 2.0 = zoomed in 2x (objects appear larger)
@@ -248,7 +276,13 @@ class Camera extends Entity {
         var dy:Float = 0;
 
         // Follow target (if any)
-        if (followTarget) {
+        if (followTarget && followTime > 0) {
+            x = followAxis(x, targetX, deadZoneX * viewportWidth * invertedZoom, followVelocityX, delta);
+            followVelocityX = smoothDampVelocity;
+            y = followAxis(y, targetY, deadZoneY * viewportHeight * invertedZoom, followVelocityY, delta);
+            followVelocityY = smoothDampVelocity;
+        }
+        else if (followTarget) {
             var angle = angleTo(x, y, targetX, targetY);
             var distanceX = Math.abs(targetX - x);
             if (distanceX >= deadZoneX * viewportWidth * invertedZoom) {
@@ -317,6 +351,10 @@ class Camera extends Entity {
         dx = 0;
         dy = 0;
 
+        // Where the content bounds stop the camera, the spring stops too
+        final beforeClampX = x;
+        final beforeClampY = y;
+
         if (clampToContentBounds) {
 
             if (contentWidth < viewportWidth * invertedZoom) {
@@ -339,6 +377,84 @@ class Camera extends Entity {
                 y = contentHeight - viewportHeight * invertedZoom * 0.5;
             }
         }
+
+        if (x != beforeClampX) followVelocityX = 0;
+        if (y != beforeClampY) followVelocityY = 0;
+
+    }
+
+    /**
+     * One update of the spring on one axis: the camera goes to the edge of the dead zone
+     * that is on its side of the target. Inside the dead zone it only loses its speed.
+     * The new speed is in `smoothDampVelocity`.
+     */
+    function followAxis(current:Float, target:Float, deadZone:Float, velocity:Float, delta:Float):Float {
+
+        final distance = target - current;
+        if (distance >= deadZone) {
+            return smoothDamp(current, target - deadZone, velocity, followTime, delta, followSnap);
+        }
+        else if (distance <= -deadZone) {
+            return smoothDamp(current, target + deadZone, velocity, followTime, delta, followSnap);
+        }
+        else if (velocity > 0) {
+            return current + smoothDamp(0, 0, velocity, followTime, delta, followSnap);
+        }
+        else if (velocity < 0) {
+            // Same computation, mirrored: `smoothDamp()` only goes forward from its target
+            final moved = smoothDamp(0, 0, -velocity, followTime, delta, followSnap);
+            smoothDampVelocity = -smoothDampVelocity;
+            return current - moved;
+        }
+        smoothDampVelocity = 0;
+        return current;
+
+    }
+
+    /**
+     * Speed computed by the last call to `smoothDamp()`.
+     */
+    public static var smoothDampVelocity:Float = 0;
+
+    /**
+     * Critically damped spring from `current` toward `target`, reaching it in about
+     * `smoothTime` seconds: the motion keeps its inertia when the target stops, and settles
+     * without overshooting.
+     *
+     * ```haxe
+     * x = Camera.smoothDamp(x, goalX, velocityX, 0.14, delta, 0.01);
+     * velocityX = Camera.smoothDampVelocity;
+     * ```
+     *
+     * @param current Value now
+     * @param target Value to reach
+     * @param velocity Speed now, as given by `smoothDampVelocity` after the previous call (0 at first)
+     * @param smoothTime Time in seconds to reach the target, more than 0
+     * @param delta Time in seconds since the previous call
+     * @param snap When less than this is left and the motion is slower than this per call,
+     *             the result is the target itself
+     * @return The new value. The new speed is in `smoothDampVelocity`
+     */
+    public static function smoothDamp(current:Float, target:Float, velocity:Float, smoothTime:Float, delta:Float, snap:Float):Float {
+
+        final omega = 2 / smoothTime;
+        final x = omega * delta;
+        final decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+        final change = current - target;
+        final temp = (velocity + omega * change) * delta;
+        var newVelocity = (velocity - omega * temp) * decay;
+        var next = target + (change + temp) * decay;
+        if ((target - current > 0) == (next > target)) {
+            // Would overshoot
+            next = target;
+            newVelocity = 0;
+        }
+        if (Math.abs(next - target) < snap && Math.abs(newVelocity) * delta < snap) {
+            next = target;
+            newVelocity = 0;
+        }
+        smoothDampVelocity = newVelocity;
+        return next;
 
     }
 
@@ -363,6 +479,9 @@ class Camera extends Entity {
                 break;
             }
         }
+
+        followVelocityX = 0;
+        followVelocityY = 0;
 
         updateContentTransform();
 
