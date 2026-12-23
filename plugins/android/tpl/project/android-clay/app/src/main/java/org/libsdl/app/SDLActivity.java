@@ -18,7 +18,6 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
-import android.hardware.Sensor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -67,7 +66,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     private static final String TAG = "SDL";
     private static final int SDL_MAJOR_VERSION = 3;
     private static final int SDL_MINOR_VERSION = 5;
-    private static final int SDL_MICRO_VERSION = 0;
+    private static final int SDL_MICRO_VERSION = 3;
 /*
     // Display InputType.SOURCE/CLASS of events and devices
     //
@@ -231,6 +230,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     /** If shared libraries (e.g. SDL or the native application) could not be loaded. */
     public static boolean mBrokenLibraries = true;
 
+    /** The orientation declared in the manifest, used when SDL_HINT_ORIENTATIONS isn't set. */
+    protected int mManifestOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+
     // Main components
     protected static SDLActivity mSingleton;
     protected static SDLSurface mSurface;
@@ -373,6 +375,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         mSDLThread = null;
         mIsResumedCalled = false;
         mHasFocus = true;
+        mBackKeyTrapEnabled = false;
         mNextNativeState = NativeState.INIT;
         mCurrentNativeState = NativeState.INIT;
     }
@@ -389,6 +392,12 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         Log.v(TAG, "Model: " + Build.MODEL);
         Log.v(TAG, "onCreate()");
         super.onCreate(savedInstanceState);
+
+        try {
+            mManifestOrientation = getPackageManager().getActivityInfo(getComponentName(), 0).screenOrientation;
+        } catch (Exception e) {
+            mManifestOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        }
 
         if (Build.VERSION.SDK_INT >= 30 /* Android 11 (R) */) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -982,13 +991,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             if (readyToRun) {
                 if (mSDLThread == null) {
                     // This is the entry point to the C app.
-                    // Start up the C app thread and enable sensor input for the first time
-                    // FIXME: Why aren't we enabling sensor input at start?
-
                     mSDLThread = new Thread(new SDLMain(), "SDLThread");
-                    if (mSurface != null) {
-                        mSurface.enableSensor(Sensor.TYPE_ACCELEROMETER, true);
-                    }
                     mSDLThread.start();
 
                     // No nativeResume(), don't signal Android_ResumeSem
@@ -1345,7 +1348,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         /* No valid hint, nothing is explicitly allowed */
         if (!is_portrait_allowed && !is_landscape_allowed) {
-            if (resizable) {
+            if (mManifestOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                /* Use the orientation the application declared in its manifest */
+                req = mManifestOrientation;
+            } else if (resizable) {
                 /* All orientations are allowed, respecting user orientation lock setting */
                 req = ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
             } else {
@@ -1729,15 +1735,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         // SOURCE_JOYSTICK, while its key events arrive from the keyboard source
         // So, retrieve the device itself and check all of its sources
         if (SDL.isControllerManagerReady() && SDLControllerManager.isDeviceSDLJoystick(device)) {
-            // Note that we process events with specific key codes here
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (SDLControllerManager.onNativePadDown(deviceId, keyCode, event.getScanCode())) {
-                    return true;
-                }
-            } else if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (SDLControllerManager.onNativePadUp(deviceId, keyCode, event.getScanCode())) {
-                    return true;
-                }
+            if (SDLControllerManager.handleJoystickKeyEvent(event)) {
+                return true;
             }
         }
 

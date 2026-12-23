@@ -7,6 +7,7 @@ import java.util.List;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.hardware.BatteryState;
 import android.hardware.input.InputManager;
 import android.hardware.input.InputManager.InputDeviceListener;
 import android.hardware.lights.Light;
@@ -36,6 +37,12 @@ import android.view.View;
 
 public class SDLControllerManager
 {
+    // These match SDL_PowerState
+    static final int SDL_POWERSTATE_UNKNOWN = 0;
+    static final int SDL_POWERSTATE_ON_BATTERY = 1;
+    static final int SDL_POWERSTATE_NO_BATTERY = 2;
+    static final int SDL_POWERSTATE_CHARGING = 3;
+    static final int SDL_POWERSTATE_CHARGED = 4;
 
     static native void nativeSetupJNI();
 
@@ -48,13 +55,11 @@ public class SDLControllerManager
     static native void nativeRemoveJoystick(int device_id);
     static native void nativeAddHaptic(int device_id, String name);
     static native void nativeRemoveHaptic(int device_id);
-    static public native boolean onNativePadDown(int device_id, int keycode, int scancode);
-    static public native boolean onNativePadUp(int device_id, int keycode, int scancode);
-    static native void onNativeJoy(int device_id, int axis,
-                                          float value);
-    static native void onNativeHat(int device_id, int hat_id,
-                                          int x, int y);
-    static native void onNativeJoySensor(int device_id, int sensor_type, long sensor_timestamp, float x, float y, float z);
+    static native boolean onNativeButton(int device_id, int keycode, int scancode, boolean down);
+    static native void onNativeAxis(int device_id, int axis, float value);
+    static native void onNativeHat(int device_id, int hat_id, int x, int y);
+    static native void onNativeSensor(int device_id, int sensor_type, long sensor_timestamp, float x, float y, float z);
+    static native void onNativePowerInfo(int device_id, int state, int percent);
 
     protected static SDLJoystickHandler mJoystickHandler;
     protected static SDLHapticHandler mHapticHandler;
@@ -96,6 +101,10 @@ public class SDLControllerManager
     }
 
     // Joystick glue code, just a series of stubs that redirect to the SDLJoystickHandler instance
+    static public boolean handleJoystickKeyEvent(KeyEvent event) {
+        return mJoystickHandler != null && mJoystickHandler.handleKeyEvent(event);
+    }
+
     static public boolean handleJoystickMotionEvent(MotionEvent event) {
         return mJoystickHandler != null && mJoystickHandler.handleMotionEvent(event);
     }
@@ -119,6 +128,13 @@ public class SDLControllerManager
      */
     static void joystickSetSensorsEnabled(int device_id, boolean enabled) {
         mJoystickHandler.setSensorsEnabled(device_id, enabled);
+    }
+
+    /**
+     * This method is called by SDL using JNI.
+     */
+    static void joystickSendPowerInfo(int device_id) {
+        mJoystickHandler.sendPowerInfo(device_id);
     }
 
     /**
@@ -229,6 +245,7 @@ class SDLJoystickHandler {
         Sensor gyroscopeSensor;
         volatile boolean sensorsRequested;
         boolean sensorsEnabled;
+        boolean gyroscopeRegistered;
     }
     static class RangeComparator implements Comparator<InputDevice.MotionRange> {
         @Override
@@ -432,6 +449,9 @@ class SDLJoystickHandler {
                 getVendorId(joystickDevice), getProductId(joystickDevice),
                 getButtonMask(joystickDevice), joystick.axes.size(), getAxisMask(joystick.axes), joystick.hats.size()/2, can_rumble, has_rgb_led,
                 has_accelerometer, has_gyroscope, isUSBDevice(joystickDevice));
+
+        // The device has settled, so let SDL know whether it has a battery
+        sendPowerInfo(joystick.device_id);
     }
 
     void deviceRemoved(int device_id) {
@@ -467,6 +487,25 @@ class SDLJoystickHandler {
     }
 
     /**
+     * Handles given KeyEvent.
+     * @param event the event to be handled.
+     * @return if given event was processed.
+     */
+    boolean handleKeyEvent(KeyEvent event) {
+        // Note that we process events with specific key codes here
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (SDLControllerManager.onNativeButton(event.getDeviceId(), event.getKeyCode(), event.getScanCode(), true)) {
+                return true;
+            }
+        } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (SDLControllerManager.onNativeButton(event.getDeviceId(), event.getKeyCode(), event.getScanCode(), false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Handles given MotionEvent.
      * @param event the event to be handled.
      * @return if given event was processed.
@@ -481,7 +520,7 @@ class SDLJoystickHandler {
                     InputDevice.MotionRange range = joystick.axes.get(i);
                     /* Normalize the value to -1...1 */
                     float value = (event.getAxisValue(range.getAxis(), actionPointerIndex) - range.getMin()) / range.getRange() * 2.0f - 1.0f;
-                    SDLControllerManager.onNativeJoy(joystick.device_id, i, value);
+                    SDLControllerManager.onNativeAxis(joystick.device_id, i, value);
                 }
                 for (int i = 0; i < joystick.hats.size() / 2; i++) {
                     int hatX = Math.round(event.getAxisValue(joystick.hats.get(2 * i).getAxis(), actionPointerIndex));
@@ -501,6 +540,7 @@ class SDLJoystickHandler {
         " System Control",
         " Keyboard",
         " Mouse",
+        " Touchpad",
     };
 
     String getJoystickName(InputDevice joystickDevice) {
@@ -590,6 +630,45 @@ class SDLJoystickHandler {
             }
         }
         return true;
+    }
+
+    void sendPowerInfo(int device_id) {
+        if (Build.VERSION.SDK_INT < 31 /* Android 12.0 (S) */) {
+            return;
+        }
+
+        InputDevice joystickDevice = InputDevice.getDevice(device_id);
+        if (joystickDevice == null) {
+            return;
+        }
+
+        BatteryState batteryState = joystickDevice.getBatteryState();
+        int state = SDLControllerManager.SDL_POWERSTATE_NO_BATTERY;
+        int percent = -1;
+        if (batteryState.isPresent()) {
+            switch (batteryState.getStatus()) {
+                case BatteryState.STATUS_CHARGING:
+                    state = SDLControllerManager.SDL_POWERSTATE_CHARGING;
+                    break;
+                case BatteryState.STATUS_DISCHARGING:
+                    state = SDLControllerManager.SDL_POWERSTATE_ON_BATTERY;
+                    break;
+                case BatteryState.STATUS_NOT_CHARGING:
+                    // Plugged in but not charging, same as the Linux power_supply "Not charging" case
+                case BatteryState.STATUS_FULL:
+                    state = SDLControllerManager.SDL_POWERSTATE_CHARGED;
+                    break;
+                default:
+                    state = SDLControllerManager.SDL_POWERSTATE_UNKNOWN;
+                    break;
+            }
+
+            float capacity = batteryState.getCapacity();
+            if (!Float.isNaN(capacity)) {
+                percent = Math.round(capacity * 100.0f);
+            }
+        }
+        SDLControllerManager.onNativePowerInfo(device_id, state, percent);
     }
 
     int getAxisMask(List<InputDevice.MotionRange> ranges) {
@@ -767,18 +846,47 @@ class SDLJoystickHandler {
                         SDLSensorManager.registerListener(joystick.sensorManager, joystick.sensorListener, joystick.accelerometerSensor, SensorManager.SENSOR_DELAY_GAME);
                     }
                     if (joystick.gyroscopeSensor != null) {
-                        SDLSensorManager.registerListener(joystick.sensorManager, joystick.sensorListener, joystick.gyroscopeSensor, SensorManager.SENSOR_DELAY_GAME);
+                        if (joystick.accelerometerSensor != null) {
+                            // Enabling a sensor can change the input device on some devices, and if that change
+                            // is delivered while we're registering another sensor, InputDeviceSensorManager
+                            // deadlocks (its sensor lock and the InputManagerGlobal device lock are taken in
+                            // opposite orders). Register the gyroscope separately, once input devices settle.
+                            mHandler.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    postWhenInputDevicesSettle(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            registerGyroscope(device_id);
+                                        }
+                                    });
+                                }
+                            }, INPUT_DEVICE_SETTLE_TIME_MS);
+                        } else {
+                            registerGyroscope(device_id);
+                        }
                     }
                 } else {
                     if (joystick.accelerometerSensor != null) {
                         SDLSensorManager.unregisterListener(joystick.sensorManager, joystick.sensorListener, joystick.accelerometerSensor);
                     }
-                    if (joystick.gyroscopeSensor != null) {
+                    if (joystick.gyroscopeSensor != null && joystick.gyroscopeRegistered) {
                         SDLSensorManager.unregisterListener(joystick.sensorManager, joystick.sensorListener, joystick.gyroscopeSensor);
+                        joystick.gyroscopeRegistered = false;
                     }
                 }
             }
         });
+    }
+
+    private void registerGyroscope(int device_id) {
+        SDLJoystick joystick = getJoystick(device_id);
+        if (joystick == null || !joystick.sensorsEnabled || joystick.gyroscopeRegistered) {
+            // The sensors were disabled or the joystick was removed in the meantime
+            return;
+        }
+        SDLSensorManager.registerListener(joystick.sensorManager, joystick.sensorListener, joystick.gyroscopeSensor, SensorManager.SENSOR_DELAY_GAME);
+        joystick.gyroscopeRegistered = true;
     }
 }
 
@@ -1261,6 +1369,6 @@ class SDLJoySensorListener implements SensorEventListener {
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        SDLControllerManager.onNativeJoySensor(device_id, event.sensor.getType(), event.timestamp, event.values[0], event.values[1], event.values[2]);
+        SDLControllerManager.onNativeSensor(device_id, event.sensor.getType(), event.timestamp, event.values[0], event.values[1], event.values[2]);
     }
 }
