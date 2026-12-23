@@ -30,6 +30,11 @@ import ceramic.Shortcuts.*;
  * instance), the tiles moved by `raiseTiles()`, then `actors`. They are at the place of
  * the first layer of entities of the level, or over every layer if there is none.
  * `placeActors()` moves them.
+ *
+ * The layers have the depths a `Tilemap` gives them: the first one at 1, the next one at 2,
+ * each with a depth range of 1. Only the layer the actors are placed over is different: its
+ * depth range is 0.5, and `ground`, the raised tiles and `actors` take the other half.
+ * The viewport sets the depth range of the layers itself.
  */
 class LevelViewport extends PixelViewport {
 
@@ -101,7 +106,10 @@ class LevelViewport extends PixelViewport {
     var actorsLayer:String = null;
 
     /** Depth of `ground`. The raised tiles and `actors` come right after. */
-    var slotDepth:Float = 0.5;
+    var slotDepth:Float = 1;
+
+    /** Name of the layer that leaves half of its depth range to `ground` and `actors`, if any. */
+    var slotLayer:String = null;
 
     final raises:Array<LevelViewportRaise> = [];
 
@@ -149,10 +157,7 @@ class LevelViewport extends PixelViewport {
     function handleCreateLayer(_, layer:TilemapLayer):Void {
 
         layer.renderType = MESH;
-        final name = layer.layerData != null ? layer.layerData.name : null;
-        // A layer takes the first half of its depth, the other half is free for what
-        // is placed over it. A raised layer is thin: there is one between `ground` and `actors`
-        layer.depthRange = name != null && StringTools.endsWith(name, RAISED) ? 0.005 : 0.5;
+        updateDepthRange(layer);
         emitCreateLayer(layer);
 
     }
@@ -254,6 +259,10 @@ class LevelViewport extends PixelViewport {
 
     /**
      * Places `ground`, the raised tiles and `actors` right over a layer.
+     *
+     * The tiles of this layer are then drawn in the first half of its depth range, and the
+     * second half is taken: a visual added by hand to the tilemap at such a depth is
+     * mixed with the actors.
      * @param layer Name of the layer, or null for the default place: where the first layer
      *              of entities of the level is, or over every layer if there is none
      */
@@ -261,31 +270,64 @@ class LevelViewport extends PixelViewport {
 
         actorsLayer = layer;
         updateDepths();
+        if (viewData != null) {
+            tilemap.computeContent();
+            for (layer in tilemap.layers) updateDepthRange(layer);
+        }
 
     }
 
+    /** Part of a depth range of 1 where the raised layers are, right before `actors`. */
+    static inline final RAISED_FROM:Float = 0.06;
+
+    static inline final RAISED_RANGE:Float = 0.04;
+
     function updateDepths():Void {
 
-        // Over every layer
-        var index = viewData != null ? viewData.layers.length - splits.length - 1 : -1;
-        if (viewData != null) {
-            for (i in 0...viewData.layers.length - splits.length) {
-                final data = viewData.layers[i];
-                if (actorsLayer != null ? data.name == actorsLayer
-                    : (data.levelLayer != null && data.levelLayer.def != null && data.levelLayer.def.type == Entities)) {
-                    index = i;
-                    break;
-                }
+        // The layer the actors are placed over, if any
+        var index = -1;
+        final count = viewData != null ? viewData.layers.length - splits.length : 0;
+        for (i in 0...count) {
+            final data = viewData.layers[i];
+            if (actorsLayer != null ? data.name == actorsLayer
+                : (data.levelLayer != null && data.levelLayer.def != null && data.levelLayer.def.type == Entities)) {
+                index = i;
+                break;
             }
         }
-        final data = index >= 0 ? viewData.layers[index] : null;
-        slotDepth = (data != null && data.explicitDepth != null ? data.explicitDepth : index + 1) + 0.5;
+
+        if (index >= 0) {
+            // In the second half of the depth range of this layer
+            final data = viewData.layers[index];
+            slotLayer = data.name;
+            slotDepth = (data.explicitDepth != null ? data.explicitDepth : index + 1) + 0.5;
+        }
+        else {
+            // Over every layer, where nothing is
+            slotLayer = null;
+            final last = count > 0 ? viewData.layers[count - 1] : null;
+            slotDepth = (last != null && last.explicitDepth != null ? last.explicitDepth : count) + 1;
+        }
+
         ground.depth = slotDepth;
         actors.depth = slotDepth + 0.1;
+        // The raised layers share what is between the two, however many they are
         for (i in 0...splits.length) {
-            splits[i].raised.explicitDepth = slotDepth + 0.06 + i * 0.005;
+            splits[i].raised.explicitDepth = slotDepth + RAISED_FROM + i * RAISED_RANGE / splits.length;
         }
         if (viewData != null) tilemap.contentDirty = true;
+
+    }
+
+    function updateDepthRange(layer:TilemapLayer):Void {
+
+        final name = layer.layerData != null ? layer.layerData.name : null;
+        if (name != null && StringTools.endsWith(name, RAISED)) {
+            layer.depthRange = RAISED_RANGE / (splits.length > 0 ? splits.length : 1);
+        }
+        else {
+            layer.depthRange = name != null && name == slotLayer ? 0.5 : 1;
+        }
 
     }
 
@@ -384,7 +426,10 @@ class LevelViewport extends PixelViewport {
 
         updateDepths();
         tilemap.computeContent();
-        for (layer in tilemap.layers) layer.contentDirty = true;
+        for (layer in tilemap.layers) {
+            updateDepthRange(layer);
+            layer.contentDirty = true;
+        }
         #if plugin_arcade
         updateCollidableLayers();
         #end

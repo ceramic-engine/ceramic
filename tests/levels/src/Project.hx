@@ -549,6 +549,10 @@ class Project extends Entity {
         check('viewport: ground then actors, where the entities are (${viewport.ground.depth}, ${viewport.actors.depth})',
             viewport.ground.depth == things.depth + 0.5 && viewport.actors.depth > viewport.ground.depth && viewport.actors.depth < things.depth + 1);
 
+        var ranges = '';
+        for (layer in tilemap.layers) ranges += layer.depthRange + ' ';
+        check('viewport: only the layer under the actors leaves half of its depth ($ranges)', ranges == '1 1 1 1 0.5 ');
+
         // Tiles of a plain layer, where there is a mark
         var raised = viewport.raiseTiles(['Props', 'Nope'], ['Marks', 'Nope']);
         check('raise: one layer created (${names()})', raised.length == 1 && raised[0] != null && raised[0].layerData.name == 'Props.raised'
@@ -575,6 +579,8 @@ class Project extends Entity {
         check('raise: two calls add up', shared(propsTiles, tilemap.layer('Props').layerData.tiles, propsRaised.layerData.tiles, cells, cell -> marked(cell) || walled(cell)));
         check('raise: tiles of rules shared', shared(skyTiles, tilemap.layer('Sky').layerData.computedTiles, skyRaised.layerData.tiles, cells, walled));
         check('raise: the grid of the rules stays whole', tilemap.layer('Sky').layerData.tiles == sky.tiles);
+        check('raise: the raised layers share the place (${skyRaised.depthRange})', skyRaised.depthRange == 0.02 && propsRaised.depthRange == 0.02
+            && propsRaised.depth == skyRaised.depth + 0.02);
         check('raise: raised layers in the order of the level', skyRaised.depth < propsRaised.depth && propsRaised.depth + propsRaised.depthRange <= viewport.actors.depth);
 
         // Collisions follow the tiles
@@ -594,6 +600,11 @@ class Project extends Entity {
         viewport.placeActors('Sky');
         check('place: over a layer', viewport.ground.depth == tilemap.layer('Sky').depth + 0.5 && tilemap.layer('Sky.raised').depth > viewport.ground.depth
             && tilemap.layer('Sky.raised').depth < viewport.actors.depth && viewport.actors.depth < tilemap.layer('IntGrid_layer').depth);
+        check('place: the layer under the actors changed', tilemap.layer('Sky').depthRange == 0.5 && tilemap.layer('Things').depthRange == 1
+            && tilemap.layer('Props').depthRange == 1);
+        viewport.placeActors('Nope');
+        check('place: over every layer when there is no such layer (${viewport.ground.depth})', viewport.ground.depth == tilemap.layer('Things').depth + 1
+            && tilemap.layer('Sky').depthRange == 1 && tilemap.layer('Things').depthRange == 1 && tilemap.layer('Sky.raised').depth > viewport.ground.depth);
         viewport.placeActors();
         check('place: the default place again', viewport.ground.depth == tilemap.layer('Things').depth + 0.5);
 
