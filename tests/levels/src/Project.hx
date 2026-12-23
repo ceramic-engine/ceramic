@@ -624,6 +624,24 @@ class Project extends Entity {
         for (_ in 0...200) viewport.update(1 / 60);
         check('camera: follows and stops at the limit (${viewport.visibleX})', viewport.visibleX == level.pxWid - 160 && viewport.visibleWidth == 160);
 
+        // Another level, that does not have the same layers: each layer is created for its own
+        // data, and is not the one of another layer that was at the same place
+        final other = levels.worlds[0].levels[1];
+        check('levels: the other level is loaded', other.ceramicTilemap != null && other.ceramicTilemap.layers.length == 3);
+        final hidden = new ceramic.LevelViewport();
+        hidden.onCreateLayer(this, layer -> if (layer.layerData.name == 'Props') layer.renderType = NONE);
+        hidden.raiseTiles(['Props'], ['Marks']);
+        final renderTypes = () -> [for (layer in hidden.tilemap.layers) layer.layerData.name + ' ' + layer.renderType].join(', ');
+        hidden.level = level;
+        check('levels: layers set up by name (${renderTypes()})', renderTypes() == 'Sky MESH, IntGrid_layer MESH, Props NONE, Marks MESH, Things MESH, Props.raised MESH');
+        hidden.level = other;
+        check('levels: layers of another level set up by name (${renderTypes()})', renderTypes() == 'Sky MESH, IntGrid_layer MESH, Things MESH');
+        hidden.level = null;
+        check('levels: no layer without a level', hidden.tilemap.layers.length == 0);
+        hidden.level = level;
+        check('levels: and back (${renderTypes()})', renderTypes() == 'Sky MESH, IntGrid_layer MESH, Props NONE, Marks MESH, Things MESH, Props.raised MESH');
+        hidden.destroy();
+
         viewport.raiseTiles(['Props'], ['Marks']);
         viewport.destroy();
         check('destroy: the level is not changed', levelUnchanged() && data.tilesets.length > 0 && !data.destroyed);

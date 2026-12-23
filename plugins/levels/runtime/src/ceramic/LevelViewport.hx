@@ -24,7 +24,7 @@ import ceramic.Shortcuts.*;
  *
  * The layers keep the order of the level. Each one is drawn as a mesh by default, which can
  * be changed in `onCreateLayer`. The viewport creates the layers when `level` is set, so
- * listen to `createLayer` before.
+ * listen to `createLayer` before. The layers are created again for each level.
  *
  * Between two layers are, from back to front: `ground` (what lies flat, shadows for
  * instance), the tiles moved by `raiseTiles()`, then `actors`. They are at the place of
@@ -251,6 +251,13 @@ class LevelViewport extends PixelViewport {
             contentSize(0, 0);
         }
 
+        // The layers of another level are created again: each one is set up for its own
+        // data (see `createLayer`), and two levels do not always have the same layers
+        if (previous != null) {
+            previous.layers = [];
+            tilemap.computeContent();
+        }
+
         tilemap.tilemapData = viewData;
         releaseData(previous);
         splitLayers();
@@ -425,6 +432,7 @@ class LevelViewport extends PixelViewport {
         }
 
         updateDepths();
+        dropReusedLayers();
         tilemap.computeContent();
         for (layer in tilemap.layers) {
             updateDepthRange(layer);
@@ -433,6 +441,29 @@ class LevelViewport extends PixelViewport {
         #if plugin_arcade
         updateCollidableLayers();
         #end
+
+    }
+
+    /**
+     * A layer of the tilemap is set up for the data it was created with (see `createLayer`),
+     * and a `Tilemap` gives each of its layers to the data at the same place in the list.
+     * Destroys the layers that would be given the data of a layer of another name: they are
+     * created again, for their own data.
+     */
+    function dropReusedLayers():Void {
+
+        final layers = viewData.layers;
+        final shown = tilemap.layers;
+        var same = 0;
+        while (same < shown.length && same < layers.length && shown[same].layerData != null
+            && shown[same].layerData.name == layers[same].name) {
+            same++;
+        }
+        if (same < shown.length) {
+            viewData.layers = layers.slice(0, same);
+            tilemap.computeContent();
+            viewData.layers = layers;
+        }
 
     }
 
