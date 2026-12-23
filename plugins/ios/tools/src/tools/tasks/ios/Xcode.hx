@@ -36,11 +36,18 @@ class Xcode extends tools.Task {
 
         // Copy frameworks if needed
         var iosPojectSdlFramework = Path.join([iosProjectPath, 'Frameworks', 'SDL3.xcframework']);
-        var ceramicSdlFramework = Path.join([context.ceramicRootPath, 'bin/sdl/sdl3-ios-universal/SDL3.xcframework']);
+        var ceramicSdlFramework = Path.join([context.ceramicRootPath, 'bin/sdl', IosProject.sdlBuildName(), 'SDL3.xcframework']);
         var iosPojectSdlLib = Path.join([iosPojectSdlFramework, 'ios-arm64/SDL3.framework/SDL3']);
         var ceramicSdlLib = Path.join([ceramicSdlFramework, 'ios-arm64/SDL3.framework/SDL3']);
-        if (FileSystem.exists(ceramicSdlFramework) && !Files.haveSameLastModified(ceramicSdlLib, iosPojectSdlLib)) {
-            Files.copyDirectory(ceramicSdlFramework, iosPojectSdlFramework, true);
+        if (FileSystem.exists(ceramicSdlFramework)) {
+            // Compare contents, not dates: SDL builds that only differ by
+            // their options can have been compiled at the same time
+            if (!IosProject.haveSameContent(ceramicSdlLib, iosPojectSdlLib)) {
+                Files.copyDirectory(ceramicSdlFramework, iosPojectSdlFramework, true);
+            }
+        }
+        else if (IosProject.sdlBuildName() != 'sdl3-ios-universal' || !FileSystem.exists(iosPojectSdlLib)) {
+            fail('Missing SDL build: ' + ceramicSdlFramework + ' (run `ceramic sdl update` to get the latest builds)');
         }
 
         var iosProjectEGLFramework = Path.join([iosProjectPath, 'Frameworks', 'libEGL.xcframework']);
@@ -80,6 +87,8 @@ class Xcode extends tools.Task {
                 Files.deleteRecursive(iosProjectGLESv2Framework);
             }
         }
+
+        IosProject.checkSdlUsageDescriptions(iosProjectPath);
 
         // App Store validation needs a few keys and symbols that prebuilt frameworks may lack
         IosProject.completeFrameworkInfoPlists(iosPojectSdlFramework);

@@ -255,6 +255,53 @@ class IosProject {
     }
 
     /**
+     * Name of the SDL build to use. Camera and HIDAPI (Bluetooth) support are
+     * only included when the project asks for it with `ceramic_sdl_camera` and
+     * `ceramic_sdl_hidapi`, because Apple requires every app that includes this
+     * code to declare why it uses the camera or Bluetooth.
+     */
+    public static function sdlBuildName():String {
+
+        var name = 'sdl3-ios-universal';
+        if (context.defines.exists('ceramic_sdl_camera')) name += '-camera';
+        if (context.defines.exists('ceramic_sdl_hidapi')) name += '-hidapi';
+        return name;
+
+    }
+
+    public static function haveSameContent(filePath1:String, filePath2:String):Bool {
+
+        if (!FileSystem.exists(filePath1) || !FileSystem.exists(filePath2)) return false;
+        if (FileSystem.stat(filePath1).size != FileSystem.stat(filePath2).size) return false;
+
+        return File.getBytes(filePath1).compare(File.getBytes(filePath2)) == 0;
+
+    }
+
+    /**
+     * Warns when the app Info.plist lacks a usage description required by the
+     * optional SDL features enabled in the project.
+     */
+    public static function checkSdlUsageDescriptions(iosProjectPath:String):Void {
+
+        var plistPath = Path.join([iosProjectPath, 'project', 'project-Info.plist']);
+        if (!FileSystem.exists(plistPath)) return;
+
+        var requiredKeys = [
+            { define: 'ceramic_sdl_camera', key: 'NSCameraUsageDescription' },
+            { define: 'ceramic_sdl_hidapi', key: 'NSBluetoothAlwaysUsageDescription' }
+        ];
+
+        for (item in requiredKeys) {
+            if (!context.defines.exists(item.define)) continue;
+            if (command('plutil', ['-extract', item.key, 'raw', '-o', '-', plistPath], { mute: true }).status != 0) {
+                warning(item.define + ' is enabled but ' + item.key + ' is missing in ' + plistPath + ': the App Store will reject the app');
+            }
+        }
+
+    }
+
+    /**
      * Adds the Info.plist keys required by App Store validation to every
      * framework of the given xcframework, when they are missing.
      * Existing values are left untouched.
