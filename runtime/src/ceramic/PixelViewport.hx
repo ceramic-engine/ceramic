@@ -3,6 +3,7 @@ package ceramic;
 import ceramic.Shortcuts.*;
 
 using ceramic.Extensions;
+using ceramic.QuadAsMesh;
 
 /**
  * A frame on a pixel art world bigger than itself, that scrolls smoothly.
@@ -41,7 +42,7 @@ using ceramic.Extensions;
  * or it stays visibly between two big pixels for a long time.
  *
  * An image that is resized or rotated shows the finer pixels of the texture: see
- * `pixelate()` to keep its big pixels.
+ * `snapToPixelGrid()` to keep its big pixels.
  *
  * @see PixelArt
  */
@@ -380,69 +381,63 @@ class PixelViewport extends Visual {
 
 /// Big pixels
 
-    static var wholePixelGrid:Shader = null;
-
-    static var framePixelGrids:Map<String, Shader> = null;
+    /** The quads that keep their big pixels, with the mesh that draws each of them. */
+    final snapped:Array<PixelViewportSnap> = [];
 
     /**
-     * Keeps the big pixels of an image that is resized, skewed or rotated: without
-     * it, such an image shows the finer steps of the texture. Sets the shader of the
-     * quad (see `shaders.PixelGrid`). The shaders are shared, so that quads drawn one
-     * after the other stay in a single batch.
+     * Keeps the big pixels of a quad that is resized, skewed or rotated: without
+     * it, such an image shows the finer steps of the texture of the viewport.
      *
-     * The shader is loaded on first use: the quad gets it a few frames later, or at
-     * once if `shaders.PixelGrid` was loaded before (with the assets of a scene moved
-     * to `app.assets`, for instance).
+     * The quad is drawn through a mesh from then on (see `QuadAsMesh`), with the
+     * shader `shaders.PixelGrid`: all the quads given to any viewport share it,
+     * and stay in the same batch. Keep using the quad as before.
      *
-     * @param quad A quad with its texture and its frame
-     * @param worldGrid `false` (default): the quad shows a whole texture, and its big
-     *     pixels move with it. `true`: the quad shows an image among others in a
-     *     texture, and its big pixels are those of the world
+     * The shader is loaded in `app.assets` on first use. Until it is there, a few
+     * frames later at most, the quad is drawn as usual.
+     *
+     * @param quad A quad inside `content`
+     * @param origin Where the big pixels start: from the corner of the image
+     *     (`VISUAL`, default) or from the world (`WORLD`)
+     * @param snap `false` to draw the quad as it was before
      */
-    public static function pixelate(quad:Quad, worldGrid:Bool = false):Void {
+    public function snapToPixelGrid(quad:Quad, origin:PixelGridOrigin = VISUAL, snap:Bool = true):Void {
+
+        var found:PixelViewportSnap = null;
+        var i = snapped.length;
+        while (i-- > 0) {
+            final one = snapped[i];
+            if (one.quad.destroyed) snapped.splice(i, 1);
+            else if (one.quad == quad) found = one;
+        }
+
+        if (!snap) {
+            if (found != null) {
+                snapped.remove(found);
+                found.release();
+            }
+            return;
+        }
+        if (quad == null || quad.destroyed) return;
+
+        if (found == null) {
+            found = new PixelViewportSnap(quad);
+            snapped.push(found);
+        }
+        found.origin = origin;
 
         final assets = app.assets;
         final loaded = assets.shader(shaders.PixelGrid);
         if (loaded != null) {
-            applyPixelGrid(quad, worldGrid, loaded);
+            found.drawWith(loaded);
             return;
         }
         if (assets.shaderAsset(shaders.PixelGrid) == null) assets.add(shaders.PixelGrid);
         assets.ensureShader(shaders.PixelGrid, null, asset -> {
-            if (asset == null || quad.destroyed) return;
-            final base = assets.shader(shaders.PixelGrid);
-            if (base != null) applyPixelGrid(quad, worldGrid, base);
+            if (asset == null || destroyed) return;
+            final shader = assets.shader(shaders.PixelGrid);
+            if (shader == null) return;
+            for (one in snapped) if (!one.quad.destroyed) one.drawWith(shader);
         });
-
-    }
-
-    static function applyPixelGrid(quad:Quad, worldGrid:Bool, base:Shader):Void {
-
-        if (!worldGrid) {
-            if (wholePixelGrid == null || wholePixelGrid.destroyed) {
-                wholePixelGrid = base.clone();
-                wholePixelGrid.setVec4('frame', 0, 0, 0, 0);
-                wholePixelGrid.setFloat('worldGrid', 0);
-            }
-            quad.shader = wholePixelGrid;
-            return;
-        }
-
-        final texture = quad.texture;
-        if (texture == null) return;
-        if (framePixelGrids == null) framePixelGrids = new Map();
-        final key = '${texture.index} ${quad.frameX} ${quad.frameY} ${quad.frameWidth} ${quad.frameHeight}';
-        var shader = framePixelGrids.get(key);
-        if (shader == null || shader.destroyed) {
-            shader = base.clone();
-            shader.setVec4('frame',
-                quad.frameX / texture.width, quad.frameY / texture.height,
-                (quad.frameX + quad.frameWidth) / texture.width, (quad.frameY + quad.frameHeight) / texture.height
-            );
-            shader.setFloat('worldGrid', 1);
-            framePixelGrids.set(key, shader);
-        }
-        quad.shader = shader;
 
     }
 
@@ -450,9 +445,80 @@ class PixelViewport extends Visual {
 
         for (motion in smoothMotions) motion.restore();
         smoothMotions.setArrayLength(0);
+        for (one in snapped) one.release();
+        snapped.setArrayLength(0);
         releaseFilter();
 
         super.destroy();
+
+    }
+
+}
+
+/**
+ * A quad that keeps its big pixels in a `PixelViewport`.
+ */
+private class PixelViewportSnap {
+
+    public final quad:Quad;
+
+    public var origin:PixelGridOrigin = VISUAL;
+
+    var mesh:QuadMesh = null;
+
+    /** Left, top, right and bottom of the image in its texture, then the grid. */
+    final attributes:Array<Float> = [0, 0, 0, 0, 0];
+
+    public function new(quad:Quad) {
+
+        this.quad = quad;
+
+    }
+
+    public function drawWith(shader:Shader):Void {
+
+        if (mesh == null || mesh.destroyed) {
+            mesh = quad.drawAsMesh(shader);
+            mesh.floatAttributes = attributes;
+            mesh.onBeginSync(null, updateAttributes);
+            mesh.sync();
+        }
+
+    }
+
+    /** The image of the quad can change at any time (an animation): read when it is copied. */
+    function updateAttributes(mesh:QuadMesh):Void {
+
+        final texture = quad.texture;
+        if (texture != null) {
+            final frameX = quad.frameX;
+            final frameY = quad.frameY;
+            attributes[0] = frameX / texture.width;
+            attributes[1] = frameY / texture.height;
+            if (quad.rotateFrame) {
+                attributes[2] = (frameX + quad.frameHeight) / texture.width;
+                attributes[3] = (frameY + quad.frameWidth) / texture.height;
+            }
+            else {
+                attributes[2] = (frameX + quad.frameWidth) / texture.width;
+                attributes[3] = (frameY + quad.frameHeight) / texture.height;
+            }
+        }
+        else {
+            attributes[0] = 0;
+            attributes[1] = 0;
+            attributes[2] = 0;
+            attributes[3] = 0;
+        }
+        attributes[4] = origin == WORLD ? 1.0 : 0.0;
+
+    }
+
+    /** The quad is drawn as it was before. */
+    public function release():Void {
+
+        if (mesh != null && !mesh.destroyed) mesh.destroy();
+        mesh = null;
 
     }
 
