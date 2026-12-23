@@ -287,6 +287,49 @@ class IosProject {
     }
 
     /**
+     * Generates a dSYM for the device slice of a prebuilt framework and
+     * declares it in the xcframework, so that Xcode adds it to archives.
+     * Prebuilt frameworks have no debug info: the dSYM only provides function
+     * names, but its UUID matches and App Store Connect accepts it.
+     * Does nothing if the slice already declares debug symbols.
+     */
+    public static function ensureFrameworkDebugSymbols(xcframeworkPath:String):Void {
+
+        if (!FileSystem.exists(xcframeworkPath)) return;
+
+        var name = Path.withoutExtension(Path.withoutDirectory(xcframeworkPath));
+        var plistPath = Path.join([xcframeworkPath, 'Info.plist']);
+
+        var i = 0;
+        while (true) {
+            var entry = 'AvailableLibraries.' + (i++);
+
+            var identifier = command('plutil', ['-extract', entry + '.LibraryIdentifier', 'raw', '-o', '-', plistPath], { mute: true });
+            if (identifier.status != 0) break;
+
+            // Only device builds are archived
+            if (command('plutil', ['-extract', entry + '.SupportedPlatformVariant', 'raw', '-o', '-', plistPath], { mute: true }).status == 0) continue;
+            if (command('plutil', ['-extract', entry + '.DebugSymbolsPath', 'raw', '-o', '-', plistPath], { mute: true }).status == 0) continue;
+
+            var slicePath = Path.join([xcframeworkPath, identifier.stdout.trim()]);
+            var binaryPath = Path.join([slicePath, name + '.framework', name]);
+            if (!FileSystem.exists(binaryPath)) continue;
+
+            var dsymsPath = Path.join([slicePath, 'dSYMs']);
+            if (!FileSystem.exists(dsymsPath)) {
+                FileSystem.createDirectory(dsymsPath);
+            }
+
+            // Missing symbols don't prevent from building or uploading an app
+            if (command('xcrun', ['dsymutil', binaryPath, '-o', Path.join([dsymsPath, name + '.framework.dSYM'])], { mute: true }).status != 0
+                || command('plutil', ['-insert', entry + '.DebugSymbolsPath', '-string', 'dSYMs', plistPath]).status != 0) {
+                warning('Failed to generate debug symbols of ' + binaryPath);
+            }
+        }
+
+    }
+
+    /**
      * Makes sure the app xcframework exists with both a device and a
      * simulator slice, creating placeholder slices when no compiled
      * library is available yet for a platform.

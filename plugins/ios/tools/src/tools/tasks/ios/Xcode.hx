@@ -81,11 +81,14 @@ class Xcode extends tools.Task {
             }
         }
 
-        // App Store validation needs a few keys that prebuilt frameworks may lack
+        // App Store validation needs a few keys and symbols that prebuilt frameworks may lack
         IosProject.completeFrameworkInfoPlists(iosPojectSdlFramework);
+        IosProject.ensureFrameworkDebugSymbols(iosPojectSdlFramework);
         if (usesAngle) {
             IosProject.completeFrameworkInfoPlists(iosProjectEGLFramework);
+            IosProject.ensureFrameworkDebugSymbols(iosProjectEGLFramework);
             IosProject.completeFrameworkInfoPlists(iosProjectGLESv2Framework);
+            IosProject.ensureFrameworkDebugSymbols(iosProjectGLESv2Framework);
         }
 
         // Make sure the app xcframework referenced by the Xcode project
