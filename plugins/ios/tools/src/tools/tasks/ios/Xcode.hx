@@ -81,6 +81,13 @@ class Xcode extends tools.Task {
             }
         }
 
+        // App Store validation needs a few keys that prebuilt frameworks may lack
+        IosProject.completeFrameworkInfoPlists(iosPojectSdlFramework);
+        if (usesAngle) {
+            IosProject.completeFrameworkInfoPlists(iosProjectEGLFramework);
+            IosProject.completeFrameworkInfoPlists(iosProjectGLESv2Framework);
+        }
+
         // Make sure the app xcframework referenced by the Xcode project
         // exists with both platform slices: xcodebuild validates it at
         // build planning time, before the build phase that compiles the

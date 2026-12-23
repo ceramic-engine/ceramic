@@ -255,6 +255,38 @@ class IosProject {
     }
 
     /**
+     * Adds the Info.plist keys required by App Store validation to every
+     * framework of the given xcframework, when they are missing.
+     * Existing values are left untouched.
+     */
+    public static function completeFrameworkInfoPlists(xcframeworkPath:String):Void {
+
+        if (!FileSystem.exists(xcframeworkPath)) return;
+
+        // The minimum version must match the one the frameworks are built with
+        var requiredKeys = [
+            { key: 'CFBundleShortVersionString', value: '1.0' },
+            { key: 'MinimumOSVersion', value: '16.0' }
+        ];
+
+        var frameworkName = Path.withoutExtension(Path.withoutDirectory(xcframeworkPath)) + '.framework';
+
+        for (slice in FileSystem.readDirectory(xcframeworkPath)) {
+            var plistPath = Path.join([xcframeworkPath, slice, frameworkName, 'Info.plist']);
+            if (!FileSystem.exists(plistPath)) continue;
+
+            for (item in requiredKeys) {
+                if (command('plutil', ['-extract', item.key, 'raw', '-o', '-', plistPath], { mute: true }).status == 0) continue;
+
+                if (command('plutil', ['-insert', item.key, '-string', item.value, plistPath]).status != 0) {
+                    fail('Failed to add ' + item.key + ' to ' + plistPath);
+                }
+            }
+        }
+
+    }
+
+    /**
      * Makes sure the app xcframework exists with both a device and a
      * simulator slice, creating placeholder slices when no compiled
      * library is available yet for a platform.
