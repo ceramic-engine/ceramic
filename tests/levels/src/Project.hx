@@ -14,7 +14,8 @@ using ceramic.TilemapPlugin;
 /**
  * Checks of the levels plugin (see `check.sh`): a `.levels` file is loaded
  * and gives what the same file gives through the ldtk plugin, which the
- * levels plugin started as a renamed copy of.
+ * levels plugin started as a renamed copy of. A `LevelViewport` shows a level without
+ * changing it, and shares its tiles between the ground and what stands.
  */
 class Project extends Entity {
 
@@ -48,6 +49,7 @@ class Project extends Entity {
                 spawnOfALevel();
                 typeOfTheProject();
                 spawnFromASave();
+                levelViewport();
                 spawnOfAWorld();
             }
             catch (e:Dynamic) {
@@ -484,6 +486,161 @@ class Project extends Entity {
         final tilemap = ceramic.Schema.type('ceramic.Tilemap');
         check('schema: a class of a plugin is a type of the schema', tilemap != null && tilemap.typeClass == ceramic.Tilemap && tilemap.field('tileScale') != null
             && tilemap.field('x') != null && tilemap.field('x').owner == 'ceramic.Visual');
+
+    }
+
+    /**
+     * A `LevelViewport` shows a copy of the layers of a level: tiles are moved to raised
+     * layers and back, and the level keeps its own.
+     */
+    function levelViewport():Void {
+
+        final levels:Levels = assets.levels('things');
+        check('viewport: data', levels != null);
+        if (levels == null) return;
+        final level = levels.worlds[0].levels[0];
+        final data = level.ceramicTilemap;
+        check('viewport: the level is loaded', data != null && data.layers.length == 3);
+        if (data == null) return;
+
+        // Two layers made here, under the entities: tiles (two in each cell), and marks
+        final sky = data.layer('Sky');
+        final grid = data.layer('IntGrid_layer');
+        final cells = sky.columns * sky.rows;
+        final props = new ceramic.TilemapLayerData();
+        final marks = new ceramic.TilemapLayerData();
+        for (made in [props, marks]) {
+            made.grid(sky.columns, sky.rows);
+            made.tileSize(sky.tileWidth, sky.tileHeight);
+        }
+        props.name = 'Props';
+        props.tiles = [for (i in 0...cells * 2) (i % 3 == 0 ? 0 : i + 1 : ceramic.TilemapTile)];
+        props.tilesAlpha = [for (i in 0...cells * 2) 0.5];
+        marks.name = 'Marks';
+        marks.shouldRenderTiles = false;
+        marks.tiles = [for (i in 0...cells) (i % 5 < 2 ? 1 : 0 : ceramic.TilemapTile)];
+        data.layers.insert(2, props);
+        data.layers.insert(3, marks);
+        final levelLayers = data.layers.copy();
+        final propsTiles = props.tiles;
+        final skyTiles = sky.computedTiles;
+        final marked = (cell:Int) -> (marks.tiles[cell] : Int) != 0;
+        final walled = (cell:Int) -> (grid.tiles[cell] : Int) != 0;
+
+        final viewport = new ceramic.LevelViewport();
+        viewport.size(160, 120);
+        var created = 0;
+        viewport.onCreateLayer(this, layer -> created++);
+        viewport.level = level;
+        final tilemap = viewport.tilemap;
+        final names = () -> [for (layer in tilemap.layers) layer.layerData.name].join(',');
+        final levelUnchanged = () -> {
+            var same = data.layers.length == levelLayers.length && props.tiles == propsTiles && sky.computedTiles == skyTiles;
+            for (i in 0...levelLayers.length) if (data.layers[i] != levelLayers[i] || levelLayers[i].destroyed) same = false;
+            same;
+        };
+
+        check('viewport: layers of the level, in order (${names()})', names() == 'Sky,IntGrid_layer,Props,Marks,Things' && created == 5);
+        var meshes = true;
+        for (layer in tilemap.layers) if (layer.renderType != MESH) meshes = false;
+        check('viewport: layers drawn as meshes', meshes);
+        check('viewport: limits of the level', viewport.contentWidth == level.pxWid && viewport.contentHeight == level.pxHei);
+        final things = tilemap.layer('Things');
+        check('viewport: ground then actors, where the entities are (${viewport.ground.depth}, ${viewport.actors.depth})',
+            viewport.ground.depth == things.depth + 0.5 && viewport.actors.depth > viewport.ground.depth && viewport.actors.depth < things.depth + 1);
+
+        // Tiles of a plain layer, where there is a mark
+        var raised = viewport.raiseTiles(['Props', 'Nope'], ['Marks', 'Nope']);
+        check('raise: one layer created (${names()})', raised.length == 1 && raised[0] != null && raised[0].layerData.name == 'Props.raised'
+            && names() == 'Sky,IntGrid_layer,Props,Marks,Things,Props.raised' && created == 6);
+        check('raise: tiles shared by the marks', shared(propsTiles, tilemap.layer('Props').layerData.tiles, raised[0].layerData.tiles, cells, marked));
+        check('raise: between ground and actors', raised[0].depth > viewport.ground.depth && raised[0].depth + raised[0].depthRange <= viewport.actors.depth);
+        check('raise: alphas kept', raised[0].layerData.tilesAlpha == props.tilesAlpha);
+        check('raise: the level is not changed', levelUnchanged() && tilemap.layer('Props').layerData != props);
+
+        // A tile can be left on the ground
+        viewport.lowerTiles();
+        check('lower: the layers of the level again (${names()})', names() == 'Sky,IntGrid_layer,Props,Marks,Things' && tilemap.layer('Props').layerData == props);
+        raised = viewport.raiseTiles(['Props'], ['Marks'], (layer, column, row) -> layer == props && column != 0);
+        check('raise: tiles left on the ground', shared(propsTiles, tilemap.layer('Props').layerData.tiles, raised[0].layerData.tiles, cells,
+            cell -> marked(cell) && cell % props.columns != 0));
+
+        // Two calls add up, and a layer drawn by rules is shared too
+        viewport.lowerTiles();
+        viewport.raiseTiles(['Props'], ['Marks']);
+        raised = viewport.raiseTiles(['Props', 'Sky'], ['IntGrid_layer']);
+        check('raise: two calls (${names()})', raised.length == 2 && names() == 'Sky,IntGrid_layer,Props,Marks,Things,Sky.raised,Props.raised');
+        final skyRaised = tilemap.layer('Sky.raised');
+        final propsRaised = tilemap.layer('Props.raised');
+        check('raise: two calls add up', shared(propsTiles, tilemap.layer('Props').layerData.tiles, propsRaised.layerData.tiles, cells, cell -> marked(cell) || walled(cell)));
+        check('raise: tiles of rules shared', shared(skyTiles, tilemap.layer('Sky').layerData.computedTiles, skyRaised.layerData.tiles, cells, walled));
+        check('raise: the grid of the rules stays whole', tilemap.layer('Sky').layerData.tiles == sky.tiles);
+        check('raise: raised layers in the order of the level', skyRaised.depth < propsRaised.depth && propsRaised.depth + propsRaised.depthRange <= viewport.actors.depth);
+
+        // Collisions follow the tiles (checked only in a project with the arcade plugin, which this one is not)
+        #if plugin_arcade
+        tilemap.collidableLayers = ['Props', 'Sky'];
+        viewport.update(0);
+        check('raise: collisions kept (${tilemap.collidableLayers})', tilemap.collidableLayers.original.join(',') == 'Props,Props.raised,Sky');
+        #end
+
+        // Rules computed again
+        final changedTiles:Array<ceramic.TilemapTile> = [for (i in 0...skyTiles.length) (i < cells ? 7 : skyTiles[i] : ceramic.TilemapTile)];
+        sky.computedTiles = changedTiles;
+        viewport.update(0);
+        check('raise: shared again when rules are computed again', shared(changedTiles, tilemap.layer('Sky').layerData.computedTiles, tilemap.layer('Sky.raised').layerData.tiles, cells, walled));
+        sky.computedTiles = skyTiles;
+        viewport.update(0);
+
+        // Another place for the actors
+        viewport.placeActors('Sky');
+        check('place: over a layer', viewport.ground.depth == tilemap.layer('Sky').depth + 0.5 && tilemap.layer('Sky.raised').depth > viewport.ground.depth
+            && tilemap.layer('Sky.raised').depth < viewport.actors.depth && viewport.actors.depth < tilemap.layer('IntGrid_layer').depth);
+        viewport.placeActors();
+        check('place: the default place again', viewport.ground.depth == tilemap.layer('Things').depth + 0.5);
+
+        viewport.lowerTiles();
+        viewport.update(0);
+        #if plugin_arcade
+        check('lower: collisions as they were (${tilemap.collidableLayers})', tilemap.collidableLayers.original.join(',') == 'Props,Sky');
+        #end
+
+        // The camera
+        final hero = new ceramic.Visual();
+        viewport.actors.add(hero);
+        hero.pos(120, 150);
+        viewport.target = hero;
+        viewport.targetOffset(0, -10);
+        viewport.jump();
+        check('camera: jump on the target (${viewport.visibleX}, ${viewport.visibleY})', viewport.visibleX == 40 && viewport.visibleY == 80);
+        hero.pos(1000, 150);
+        for (_ in 0...200) viewport.update(1 / 60);
+        check('camera: follows and stops at the limit (${viewport.visibleX})', viewport.visibleX == level.pxWid - 160 && viewport.visibleWidth == 160);
+
+        viewport.raiseTiles(['Props'], ['Marks']);
+        viewport.destroy();
+        check('destroy: the level is not changed', levelUnchanged() && data.tilesets.length > 0 && !data.destroyed);
+        data.layers.remove(props);
+        data.layers.remove(marks);
+
+    }
+
+    /**
+     * Whether each tile of `all` is in `raised` when `stands` says so for its cell, in
+     * `lowered` otherwise, and nowhere else.
+     */
+    function shared(all:ceramic.ReadOnlyArray<ceramic.TilemapTile>, lowered:ceramic.ReadOnlyArray<ceramic.TilemapTile>,
+        raised:ceramic.ReadOnlyArray<ceramic.TilemapTile>, cells:Int, stands:(cell:Int)->Bool):Bool {
+
+        if (all == null || lowered == null || raised == null || lowered.length != all.length || raised.length != all.length) return false;
+        var moved = 0;
+        for (i in 0...all.length) {
+            final up = stands(i % cells);
+            if ((raised[i] : Int) != (up ? (all[i] : Int) : 0)) return false;
+            if ((lowered[i] : Int) != (up ? 0 : (all[i] : Int))) return false;
+            if (up && (all[i] : Int) != 0) moved++;
+        }
+        return moved > 0;
 
     }
 
