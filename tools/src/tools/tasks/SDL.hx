@@ -163,7 +163,7 @@ class SDL extends tools.Task {
                 #if mac
                 if (args.contains('ios')) {
                     command(
-                        './build-sdl3-mac.sh',
+                        './build-sdl3-ios.sh',
                         [],
                         {
                             cwd: Path.join([context.ceramicGitDepsPath, 'build-sdl3']),
@@ -175,7 +175,7 @@ class SDL extends tools.Task {
                 }
                 else {
                     command(
-                        './build-sdl3-ios.sh',
+                        './build-sdl3-mac.sh',
                         [],
                         {
                             cwd: Path.join([context.ceramicGitDepsPath, 'build-sdl3']),
