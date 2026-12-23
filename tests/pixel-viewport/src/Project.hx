@@ -6,6 +6,7 @@ import ceramic.Entity;
 import ceramic.Filter;
 import ceramic.InitSettings;
 import ceramic.PixelArt;
+import ceramic.PixelGridOrigin;
 import ceramic.PixelViewport;
 import ceramic.Quad;
 import ceramic.RenderTexture;
@@ -14,6 +15,8 @@ import ceramic.Timer;
 import ceramic.Transform;
 import ceramic.UInt8Array;
 import ceramic.Visual;
+
+using ceramic.QuadAsMesh;
 
 /**
  * Checks of `ceramic.PixelViewport` (see `check.sh`).
@@ -68,6 +71,7 @@ class Project extends Entity {
             densities();
             limits();
             givenBack();
+            asMesh();
             for (density in [1, 4, 6]) {
                 for (rate in [60, 120]) for (speed in [10.0, 53.0, 62.0, 88.0, 120.0, 150.0, 200.0]) {
                     follow(density, speed, rate, true, false);
@@ -210,6 +214,50 @@ class Project extends Entity {
         check('filter given back when destroyed', outer.density == 2 && outer.sharpness == 8);
         hero.destroy();
         outer.destroy();
+
+    }
+
+    /**
+     * A quad drawn through a mesh: what the mesh takes from the quad, and what the
+     * quad gets back.
+     */
+    function asMesh():Void {
+
+        final quad = new Quad();
+        quad.size(20, 10);
+        quad.color = Color.RED;
+        quad.blending = ADD;
+        quad.roundTranslation = 4;
+        final child = new Quad();
+        child.depth = -3;
+        quad.add(child);
+
+        final mesh = quad.drawAsMesh();
+        check('as mesh: the quad is not drawn itself', quad.transparent);
+        check('as mesh: the same mesh when asked twice', quad.drawAsMesh() == mesh && quad.drawnAsMesh() == mesh);
+        check('as mesh: a child of the quad', mesh.parent == quad && mesh.quad == quad);
+        check('as mesh: drawn before the other children', mesh.depth < child.depth);
+        check('as mesh: color, blending and rounding of the quad', mesh.color == Color.RED && mesh.blending == ADD && mesh.roundTranslation == 4);
+        check('as mesh: four corners', mesh.vertices.join(',') == '0,0,20,0,20,10,0,10' && mesh.indices.join(',') == '0,1,2,0,2,3');
+
+        var asked = 0;
+        mesh.onBeginSync(this, m -> asked++);
+        quad.size(30, 12);
+        quad.color = Color.BLUE;
+        mesh.sync();
+        check('as mesh: follows the quad', mesh.vertices.join(',') == '0,0,30,0,30,12,0,12' && mesh.color == Color.BLUE && asked == 1);
+
+        quad.drawAsQuad();
+        check('as mesh: the quad draws itself again', !quad.transparent && mesh.destroyed && quad.drawnAsMesh() == null);
+
+        // What it had before is given back
+        quad.transparent = true;
+        final again = quad.drawAsMesh();
+        quad.drawAsQuad();
+        check('as mesh: a quad that was not drawn before stays so', quad.transparent && again != mesh);
+        final last = quad.drawAsMesh();
+        quad.destroy();
+        check('as mesh: destroyed with the quad', last.destroyed);
 
     }
 
@@ -448,7 +496,7 @@ class Project extends Entity {
         var index = 0;
         next = () -> {
             if (index == cases.length) {
-                bigPixels(() -> onScreen(done));
+                quadsAsMeshes(() -> bigPixels(() -> onScreen(done)));
                 return;
             }
             final one = cases[index++];
@@ -535,6 +583,112 @@ class Project extends Entity {
 
     }
 
+    /**
+     * Quads of all sorts, to compare with the same ones drawn through meshes.
+     */
+    function buildQuads(parent:Visual, asMesh:Bool):Void {
+
+        final all:Array<Quad> = [];
+
+        final ground = new Quad();
+        ground.texture = tiles;
+        ground.depth = 1;
+        parent.add(ground);
+
+        // An image in a sheet, resized
+        final framed = new Quad();
+        framed.texture = tiles;
+        framed.frame(16, 32, 32, 16);
+        framed.scale(2, 3);
+        framed.pos(140, 10);
+        framed.depth = 2;
+        all.push(framed);
+
+        // Turned and skewed around its middle, tinted, half transparent
+        final turned = new Quad();
+        turned.texture = face;
+        turned.anchor(0.5, 0.5);
+        turned.scale(4);
+        turned.rotation = 30;
+        turned.skewX = 10;
+        turned.color = 0xFFC080;
+        turned.alpha = 0.6;
+        turned.pos(70, 80);
+        turned.depth = 3;
+        all.push(turned);
+
+        // Added to what is behind, with a child
+        final added = new Quad();
+        added.texture = face;
+        added.blending = ADD;
+        added.scale(3);
+        added.pos(200, 90);
+        added.depth = 4;
+        all.push(added);
+        final child = new Quad();
+        child.color = Color.YELLOW;
+        child.size(6, 3);
+        child.pos(5, -2);
+        added.add(child);
+        all.push(child);
+
+        // Without a texture
+        final plain = new Quad();
+        plain.color = 0x8090FF;
+        plain.blending = MULTIPLY;
+        plain.size(60, 40);
+        plain.pos(20, 120);
+        plain.depth = 5;
+        all.push(plain);
+
+        // An image stored turned in its sheet
+        final stored = new Quad();
+        stored.texture = tiles;
+        stored.frame(48, 16, 24, 12);
+        stored.rotateFrame = true;
+        stored.pos(250, 20.5);
+        stored.depth = 6;
+        all.push(stored);
+
+        for (quad in all) {
+            if (quad.parent == null) parent.add(quad);
+            if (asMesh) quad.drawAsMesh();
+        }
+
+    }
+
+    /**
+     * A quad drawn through a mesh gives the same pixels as the quad.
+     */
+    function quadsAsMeshes(done:()->Void):Void {
+
+        final direct = new Filter();
+        direct.size(WIDTH, HEIGHT);
+        direct.density = 2;
+        direct.textureFilter = NEAREST;
+        App.app.screen.add(direct);
+        buildQuads(direct.content, false);
+
+        final through = new Filter();
+        through.size(WIDTH, HEIGHT);
+        through.density = 2;
+        through.textureFilter = NEAREST;
+        App.app.screen.add(through);
+        buildQuads(through.content, true);
+
+        var frames = 0;
+        App.app.onUpdate(direct, delta -> {
+            frames++;
+            if (frames == 4) {
+                compare('quads drawn as meshes', through.renderTexture.fetchPixels(), direct.renderTexture.fetchPixels(), WIDTH * 2, HEIGHT * 2);
+                direct.destroy();
+                through.destroy();
+                App.app.onceImmediate(done);
+            }
+        });
+
+    }
+
     /** Big pixels that hold more than one color, in a texture `FINE` times finer. */
     function mixedBigPixels(pixels:UInt8Array, width:Int, height:Int):Int {
 
@@ -554,7 +708,7 @@ class Project extends Entity {
 
     /**
      * An image that is resized shows the steps of the texture, and keeps its big
-     * pixels with `pixelate()`.
+     * pixels with `snapToPixelGrid()`.
      */
     function bigPixels(done:()->Void):Void {
 
@@ -593,21 +747,19 @@ class Project extends Entity {
                 final pixels = outer.renderTexture.fetchPixels();
                 before = mixedBigPixels(pixels, WIDTH * FINE, HEIGHT * FINE);
                 turned.visible = false;
-                PixelViewport.pixelate(resized, true);
-                PixelViewport.pixelate(turned);
+                viewport.snapToPixelGrid(resized, PixelGridOrigin.WORLD);
+                viewport.snapToPixelGrid(turned);
             }
             else if (frames == 30) {
-                check('pixelate: shader given', resized.shader != null && turned.shader != null && resized.shader != turned.shader);
-                final other = new Quad();
-                other.texture = face;
-                PixelViewport.pixelate(other);
-                check('pixelate: shader shared', other.shader == turned.shader);
-                other.destroy();
+                final resizedMesh = resized.drawnAsMesh();
+                final turnedMesh = turned.drawnAsMesh();
+                check('big pixels: drawn through meshes', resizedMesh != null && turnedMesh != null);
+                check('big pixels: one shader for all', resizedMesh != null && turnedMesh != null && resizedMesh.shader == turnedMesh.shader && resizedMesh.shader != null);
                 final pixels = outer.renderTexture.fetchPixels();
                 final after = mixedBigPixels(pixels, WIDTH * FINE, HEIGHT * FINE);
                 beforeTurned = before;
-                check('pixelate: an image resized had $before mixed big pixels', before > 100);
-                check('pixelate: $after mixed big pixels left on the grid of the world', after == 0);
+                check('big pixels: an image resized had $before mixed big pixels', before > 100);
+                check('big pixels: $after mixed big pixels left on the grid of the world', after == 0);
                 turned.visible = true;
                 resized.visible = false;
             }
@@ -625,7 +777,11 @@ class Project extends Entity {
                     }
                 }
                 // The 256 pixels of the image and the background, nothing blended
-                check('pixelate: $count colors in an image that is turned', count > 200 && count <= 257);
+                check('big pixels: $count colors in an image that is turned', count > 200 && count <= 257);
+                viewport.snapToPixelGrid(turned, VISUAL, false);
+                check('big pixels: a quad given back draws itself', turned.drawnAsMesh() == null && !turned.transparent);
+                viewport.destroy();
+                check('big pixels: given back when the viewport is destroyed', resized.drawnAsMesh() == null && !resized.transparent);
                 outer.destroy();
                 App.app.onceImmediate(done);
             }
