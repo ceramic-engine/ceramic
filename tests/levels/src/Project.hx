@@ -281,7 +281,7 @@ class Project extends Entity {
             check('spawn: a visual is placed from its entity', marker.x == 12 * 8 + 4 && marker.y == 20 * 8 + 8 && marker.width == 16 && marker.height == 16);
             check('spawn: with the anchor of its definition', marker.anchorX == 0.5 && marker.anchorY == 1);
             check('spawn: in the parent given', marker.parent == parent);
-            check('spawn: its field', marker.speed == 2.0 && marker.spawned);
+            check('spawn: its field', marker.pace == 2.0 && marker.spawned);
             // The fields a visual has from Ceramic: the one its class exposes and one this entity alone gives
             final markerEntity = entityOf(first, MARKER);
             check('spawn: a field of Ceramic the class exposes', marker.alpha == 0.5 && markerEntity.def.fieldDef('alpha') != null);
@@ -318,7 +318,7 @@ class Project extends Entity {
             final someTileset = levels.defs.tilesets.length > 0 ? levels.defs.tilesets[0] : null;
             check('defs: a tileset too', someTileset == null || (someTileset.id != null && levels.findTilesetDef(someTileset.id) == someTileset && levels.findTilesetDef(someTileset.name) == someTileset));
             check('levels: an entity is found by its id in the whole file', levels.entity(KEEPER) == entityOf(second, KEEPER) && levels.entity('nope') == null);
-            check('spawn: it is attached once the fields of the object are there', bob != null && bob.speedWhenAttached == 2.0);
+            check('spawn: it is attached once the fields of the object are there', bob != null && bob.paceWhenAttached == 2.0);
             check('spawn: and before spawn() is called', marker.componentAtSpawn);
             check('levels: the components of an entity are read as they are written', entityOf(first, MARKER).components != null && entityOf(first, MARKER).components.get('bob').type == 'game.Bob');
             check('levels: an entity that attaches nothing has none', entityOf(first, LAMP_A).components == null);
@@ -577,12 +577,10 @@ class Project extends Entity {
         check('raise: the grid of the rules stays whole', tilemap.layer('Sky').layerData.tiles == sky.tiles);
         check('raise: raised layers in the order of the level', skyRaised.depth < propsRaised.depth && propsRaised.depth + propsRaised.depthRange <= viewport.actors.depth);
 
-        // Collisions follow the tiles (checked only in a project with the arcade plugin, which this one is not)
-        #if plugin_arcade
+        // Collisions follow the tiles
         tilemap.collidableLayers = ['Props', 'Sky'];
         viewport.update(0);
         check('raise: collisions kept (${tilemap.collidableLayers})', tilemap.collidableLayers.original.join(',') == 'Props,Props.raised,Sky');
-        #end
 
         // Rules computed again
         final changedTiles:Array<ceramic.TilemapTile> = [for (i in 0...skyTiles.length) (i < cells ? 7 : skyTiles[i] : ceramic.TilemapTile)];
@@ -601,9 +599,7 @@ class Project extends Entity {
 
         viewport.lowerTiles();
         viewport.update(0);
-        #if plugin_arcade
         check('lower: collisions as they were (${tilemap.collidableLayers})', tilemap.collidableLayers.original.join(',') == 'Props,Sky');
-        #end
 
         // The camera
         final hero = new ceramic.Visual();

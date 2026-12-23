@@ -35,7 +35,7 @@ lamp = entity_def('Lamp', 9101, [field_def('power', 'Float'), field_def('range',
                                  field_def('neighbours', 'EntityRef', True), field_def('keeper', 'EntityRef'), field_def('unknownToTheClass', 'Int'),
                                  field_def('spot', 'Point'), field_def('sign', 'Tile', tileset=TILESET_UID)])
 keeper = entity_def('Keeper', 9102, [field_def('name', 'String'), field_def('age', 'Int')])
-marker = entity_def('Marker', 9103, [field_def('speed', 'Float')], pivot=(0.5, 1))
+marker = entity_def('Marker', 9103, [field_def('pace', 'Float')], pivot=(0.5, 1))
 # No class of the game is named after it: it stays data
 ghost = entity_def('Ghost', 9104, [])
 # A model of the game that is saved: what comes back from a save is given back to its entity
@@ -106,7 +106,7 @@ entity_layer(first, L1, [
                                 'neighbours': [ref(LAMP_B, first, L1), ref(LAMP_C, second, L2)], 'keeper': ref(KEEPER, second, L2),
                                 'spot': {'cx': 4, 'cy': 6}, 'sign': {'tilesetUid': TILESET_UID, 'x': 16, 'y': 24, 'w': 8, 'h': 8}}, first, L1),
     entity(lamp, LAMP_B, 10, 6, {'label': 'second', 'neighbours': [ref(LAMP_A, first, L1)]}, first, L1),
-    entity(marker, MARKER, 12, 20, {'speed': 2.0}, first, L1),
+    entity(marker, MARKER, 12, 20, {'pace': 2.0}, first, L1),
     entity(ghost, GHOST, 1, 1, {}, first, L1),
     entity(chest, CHEST, 20, 12, {'gold': 30, 'label': 'treasure', 'price': 5, 'note': 'from the level'}, first, L1),
 ])
@@ -141,9 +141,9 @@ on_grid = '"spot": { "x": 32, "y": 48 }'
 assert text.count(on_grid) == 1, 'the point of the first lamp was not found as LDtk gives it'
 text = text.replace(on_grid, '"spot": { "x": 37, "y": 53 }')
 # An entity can attach components to its object, the way an item of a fragment does: LDtk has no such thing
-plain = '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 } }'
+plain = '"type": "Marker", "x": 100, "y": 168, "fields": { "pace": 2 } }'
 assert text.count(plain) == 1, 'the marker was not found as the conversion writes it'
-text = text.replace(plain, '"type": "Marker", "x": 100, "y": 168, "fields": { "speed": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } }')
+text = text.replace(plain, '"type": "Marker", "x": 100, "y": 168, "fields": { "pace": 2 }, "components": { "bob": { "type": "Bob", "props": { "height": 4 } } } }')
 # An entity of a type the file does not describe: a class of the game, which says by itself how it is placed
 BEACON = '0b000000-0000-11ee-0000-000000000005'
 chest_line = [line for line in text.split('\n') if CHEST in line and '"type": "Chest"' in line]

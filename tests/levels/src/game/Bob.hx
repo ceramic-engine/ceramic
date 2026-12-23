@@ -19,8 +19,8 @@ class Bob extends Entity implements Component {
 
     @field public var lamps:Array<Lamp> = [];
 
-    /** The speed of the object it is on, as it was when the component was attached. */
-    public var speedWhenAttached:Float = -1;
+    /** The pace of the object it is on, as it was when the component was attached. */
+    public var paceWhenAttached:Float = -1;
 
     public function new() {
         super();
@@ -28,7 +28,7 @@ class Bob extends Entity implements Component {
 
     function bindAsComponent():Void {
 
-        speedWhenAttached = marker.speed;
+        paceWhenAttached = marker.pace;
 
     }
 

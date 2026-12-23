@@ -12,7 +12,7 @@ import ceramic.Spawn;
 @schema({ expose: ['alpha'] })
 class Marker extends Quad implements Spawn {
 
-    @field public var speed:Float = 1.0;
+    @field public var pace:Float = 1.0;
 
     /** A table: values by key, written as an object in the level. */
     @field public var scores:Map<String,Int> = null;
