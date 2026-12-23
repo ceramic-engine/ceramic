@@ -1,0 +1,6 @@
+app:
+    package: ceramic.tests.camera
+    name: camera
+    displayName: camera
+    author: Ceramic
+    version: '1.0'
