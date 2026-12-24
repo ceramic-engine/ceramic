@@ -53,6 +53,17 @@ class LevelWorld {
      */
     public var worldLayout:LevelWorldLayout;
 
+    /**
+     * Whether a rule of an auto layer reads the level that is next to its own when its pattern
+     * goes out of the level, so that the tiles match from a level to the next one. Without it,
+     * a rule only gets its `outOfBoundsValue` there, as in LDtk.
+     *
+     * `true` by default in a `.levels` file, `false` in a file that comes from LDtk, which keeps
+     * the tiles LDtk shows. Only for levels that are placed freely or on a grid, and for two
+     * levels whose layers are on the same grid (see `LevelRuleRunner`).
+     */
+    public var rulesReadNeighbours:Bool = true;
+
     public function new(?levelsData:Levels, ?node:LevelsJsonObject, ?reading:LevelsReading) {
 
         this.levelsData = levelsData;
@@ -63,6 +74,7 @@ class LevelWorld {
             worldGridWidth = reading.int(node, 'gridWidth', 256);
             worldGridHeight = reading.int(node, 'gridHeight', 256);
             worldLayout = LevelWorldLayout.fromString(reading.text(node, 'layout', 'Free'));
+            rulesReadNeighbours = reading.bool(node, 'rulesReadNeighbours', true);
             final siblings = LevelsFormat.items(node.get('levels'));
             levels = [for (level in siblings) new Level(levelsData, this, level, siblings, reading)];
         }

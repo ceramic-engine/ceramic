@@ -3,7 +3,10 @@ package ceramic;
 import ldtk.rules.ArrayRuleSource;
 import ldtk.rules.AutoTileSink;
 import ldtk.rules.RuleDef;
+import ldtk.rules.RuleConst;
 import ldtk.rules.RuleEngine;
+import ldtk.rules.RuleOutside;
+import ldtk.rules.RuleSource;
 import ldtk.rules.RuleTarget;
 import ldtk.rules.RuleTileset;
 
@@ -25,6 +28,18 @@ import ldtk.rules.RuleTileset;
  * intGridLayer.setIntGrid(cx, cy, 1);
  * LevelRuleRunner.refreshAutoLayersUsingSource(level, intGridLayer, tilemapVisual);
  * ```
+ *
+ * ## The edge of a level
+ *
+ * A rule whose pattern goes out of the layer gets its `outOfBoundsValue` there, as in the LDtk editor. When the
+ * world of the level has `rulesReadNeighbours` (default for a `.levels` file, not for a file that comes from LDtk),
+ * it gets the real values of the same layer in the level that is there instead, if the two levels are on the same
+ * grid: the tiles then match from a level to the next one. Where there is no level, or one that is not on the
+ * same grid, `outOfBoundsValue` is used.
+ *
+ * A change next to the edge of a level changes the tiles of its neighbours: `refreshAutoLayersUsingSource()`
+ * refreshes them too, and `refreshAutoLayersOfWorld()` does it for a whole world, after a level was moved or
+ * resized for instance.
  */
 class LevelRuleRunner implements RuleTarget {
 
@@ -60,6 +75,8 @@ class LevelRuleRunner implements RuleTarget {
 
     var engine:RuleEngine;
     var source:ArrayRuleSource;
+    var around:LevelRuleAround;
+    var lastAroundSignature:Int = 0;
     var tileset:LevelRuleTileset;
     var rulesEval:Array<RuleDef> = [];
     var rulesDirty:Bool = true;
@@ -159,7 +176,9 @@ class LevelRuleRunner implements RuleTarget {
         source = new ArrayRuleSource(sourceLayer.intGrid, sourceLayer.cWid, sourceLayer.cHei, sourceLayer.def.ruleLayerDef.valueGroupUids);
         lastIntGridVersion = sourceLayer.intGridVersion;
         tileset = new LevelRuleTileset(layer.tileset);
-        engine = new RuleEngine(source, this, tileset);
+        around = new LevelRuleAround(source, sourceLayer);
+        engine = new RuleEngine(around, this, tileset);
+        engine.outside = around;
         store = new CellTileBuffer();
         lastSeed = layer.seed;
 
@@ -215,6 +234,11 @@ class LevelRuleRunner implements RuleTarget {
                 optionalRules.set(layer.optionalRules[i], true);
         }
         layer.def.ruleLayerDef.rulesInEvalOrder(biomeValues(), optionalRules, rulesEval);
+        var reach = 1;
+        for (i in 0...rulesEval.length) {
+            if (rulesEval[i].radius > reach) reach = rulesEval[i].radius;
+        }
+        around.reach = reach;
         rulesDirty = false;
 
     }
@@ -255,23 +279,46 @@ class LevelRuleRunner implements RuleTarget {
         if (rulesDirty)
             updateRules();
 
-        if (!needFull && !versionChanged) {
+        // What is around the layer, in the levels next to it
+        around.update();
+        var aroundChanged = around.signature != lastAroundSignature;
+        lastAroundSignature = around.signature;
+
+        if (!needFull && !versionChanged && !aroundChanged) {
             lastComputeCells = 0;
             lastComputeWasPartial = true;
             return store;
         }
 
         var partial = !needFull
-            && sourceLayer.intGridDirtyLeft >= 0
-            && sourceLayer.intGridDirtySinceVersion <= lastIntGridVersion;
+            && (!versionChanged || (sourceLayer.intGridDirtyLeft >= 0
+            && sourceLayer.intGridDirtySinceVersion <= lastIntGridVersion));
 
         if (partial) {
-            var left = sourceLayer.intGridDirtyLeft;
-            var top = sourceLayer.intGridDirtyTop;
-            var wid = sourceLayer.intGridDirtyRight - left + 1;
-            var hei = sourceLayer.intGridDirtyBottom - top + 1;
-            source.recountRect(left, top, wid, hei);
-            lastComputeCells = engine.computeRect(store, rulesEval, left, top, wid, hei);
+            lastComputeCells = 0;
+            if (versionChanged) {
+                var left = sourceLayer.intGridDirtyLeft;
+                var top = sourceLayer.intGridDirtyTop;
+                var wid = sourceLayer.intGridDirtyRight - left + 1;
+                var hei = sourceLayer.intGridDirtyBottom - top + 1;
+                source.recountRect(left, top, wid, hei);
+                lastComputeCells += engine.computeRect(store, rulesEval, left, top, wid, hei);
+            }
+            if (aroundChanged) {
+                // Only the cells a pattern can reach the outside from
+                var reach = around.reach;
+                var wid = layer.cWid;
+                var hei = layer.cHei;
+                if (reach * 2 >= wid || reach * 2 >= hei) {
+                    lastComputeCells += engine.computeRect(store, rulesEval, 0, 0, wid, hei);
+                }
+                else {
+                    lastComputeCells += engine.computeRect(store, rulesEval, 0, 0, wid, reach);
+                    lastComputeCells += engine.computeRect(store, rulesEval, 0, hei - reach, wid, reach);
+                    lastComputeCells += engine.computeRect(store, rulesEval, 0, reach, reach, hei - reach * 2);
+                    lastComputeCells += engine.computeRect(store, rulesEval, wid - reach, reach, reach, hei - reach * 2);
+                }
+            }
         }
         else {
             if (versionChanged)
@@ -392,6 +439,48 @@ class LevelRuleRunner implements RuleTarget {
                 n++;
         }
         intGridLayer.clearIntGridDirtyRect();
+        // The levels next to this one read it at their edges
+        if (level.world != null && level.world.rulesReadNeighbours)
+            refreshAutoLayersOfWorld(level.world, level);
+        return n;
+
+    }
+
+    /**
+     * Computes again the auto layers of a world whose tiles depend on what changed in the levels next to them:
+     * after the IntGrid of a level changed near its edge, or after a level was moved, resized, added or removed.
+     * A layer that has nothing to compute again is left as it is, which costs little.
+     * @param except A level to leave out: the one that was refreshed already
+     * @param changed If given, receives the layers whose tiles were computed again. A visual that shows one of
+     *                them without listening to its `TilemapLayerData` must be marked dirty
+     * @return The number of layers computed again
+     */
+    public static function refreshAutoLayersOfWorld(world:LevelWorld, ?except:Level, ?changed:Array<LevelLayer>):Int {
+
+        var n = 0;
+        if (world == null || world.levels == null)
+            return n;
+        for (l in 0...world.levels.length) {
+            var level = world.levels[l];
+            if (level == except || level.layerInstances == null)
+                continue;
+            for (i in 0...level.layerInstances.length) {
+                var layer = level.layerInstances[i];
+                // Computed for the first time when its level is loaded
+                if (layer.ruleRunner == null || !canRun(layer))
+                    continue;
+                var runner = layer.ruleRunner;
+                runner.compute();
+                if (runner.lastComputeCells > 0) {
+                    runner.writeAutoLayerTiles();
+                    if (layer.ceramicLayer != null)
+                        LevelsParser.refreshAutoLayerData(layer);
+                    if (changed != null)
+                        changed.push(layer);
+                    n++;
+                }
+            }
+        }
         return n;
 
     }
@@ -438,6 +527,158 @@ class LevelRuleTileset implements RuleTileset {
         if (opaqueTiles != null)
             return tileId >= 0 && tileId < opaqueTiles.length && opaqueTiles.charCodeAt(tileId) == '1'.code;
         return tileset.isTileOpaque(tileId);
+
+    }
+
+}
+
+/**
+ * The IntGrid a layer matches its rules against, with what is around it: the same layer in the levels that are
+ * next to its own, when the world lets the rules read them (`LevelWorld.rulesReadNeighbours`).
+ */
+class LevelRuleAround implements RuleSource implements RuleOutside {
+
+    /** How far out of the layer a pattern can reach, in cells: the biggest radius of the rules. */
+    public var reach:Int = 1;
+
+    /** Changes when what a pattern can read around the layer changes. `0` when there is nothing around. */
+    public var signature(default, null):Int = 0;
+
+    var inner:ArrayRuleSource;
+
+    var layer:LevelLayer;
+
+    /** The layers around, with where each one starts in the cells of this layer. */
+    var layers:Array<LevelLayer> = [];
+
+    var lefts:Array<Int> = [];
+
+    var tops:Array<Int> = [];
+
+    var count:Int = 0;
+
+    /** The values, and the groups of values, a pattern can read around the layer. */
+    var values:Map<Int, Bool> = new Map();
+
+    public function new(inner:ArrayRuleSource, layer:LevelLayer) {
+
+        this.inner = inner;
+        this.layer = layer;
+
+    }
+
+    /** Looks for the layers around, and computes `signature`. */
+    public function update():Void {
+
+        count = 0;
+        var level = layer.level;
+        var world = level != null ? level.world : null;
+        if (world == null || !world.rulesReadNeighbours || world.levels == null
+            || (world.worldLayout != Free && world.worldLayout != GridVania) || layer.def == null) {
+            if (signature != 0) values.clear();
+            signature = 0;
+            return;
+        }
+
+        values.clear();
+        var grid = layer.def.gridSize;
+        var originX = level.worldX + layer.pxTotalOffsetX;
+        var originY = level.worldY + layer.pxTotalOffsetY;
+        var wid = layer.cWid;
+        var hei = layer.cHei;
+        var hash = 0;
+        for (l in 0...world.levels.length) {
+            var other = world.levels[l];
+            if (other == level || other.worldDepth != level.worldDepth || other.layerInstances == null)
+                continue;
+            for (i in 0...other.layerInstances.length) {
+                var li = other.layerInstances[i];
+                if (li.def == null || li.def.uid != layer.def.uid || li.intGrid == null)
+                    continue;
+                var dx = other.worldX + li.pxTotalOffsetX - originX;
+                var dy = other.worldY + li.pxTotalOffsetY - originY;
+                // Not on the same grid: its cells are not the ones of this layer
+                if (dx % grid != 0 || dy % grid != 0)
+                    break;
+                var left = Std.int(dx / grid);
+                var top = Std.int(dy / grid);
+                // The part of it a pattern can reach
+                var fromX = left > -reach ? left : -reach;
+                var toX = left + li.cWid < wid + reach ? left + li.cWid : wid + reach;
+                var fromY = top > -reach ? top : -reach;
+                var toY = top + li.cHei < hei + reach ? top + li.cHei : hei + reach;
+                if (fromX >= toX || fromY >= toY)
+                    break;
+                if (count < layers.length) {
+                    layers[count] = li;
+                    lefts[count] = left;
+                    tops[count] = top;
+                }
+                else {
+                    layers.push(li);
+                    lefts.push(left);
+                    tops.push(top);
+                }
+                count++;
+                hash = (hash * 31 + left) | 0;
+                hash = (hash * 31 + top) | 0;
+                var grid = li.intGrid;
+                for (cy in fromY...toY) {
+                    for (cx in fromX...toX) {
+                        // The cells of this layer are not around it
+                        if (cx >= 0 && cy >= 0 && cx < wid && cy < hei)
+                            continue;
+                        var v = grid[(cx - left) + (cy - top) * li.cWid];
+                        hash = (hash * 31 + v) | 0;
+                        if (v != 0 && !values.exists(v)) {
+                            values.set(v, true);
+                            var groupUid = inner.getGroupUidOfValue(v);
+                            if (groupUid >= 0)
+                                values.set(RuleConst.ruleValueFromGroupUid(groupUid), true);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        // Never the value of a layer with nothing around
+        signature = count > 0 ? (hash == 0 ? 1 : hash) : 0;
+
+    }
+
+    public function getIntGridOutside(cx:Int, cy:Int):Int {
+
+        for (i in 0...count) {
+            var li = layers[i];
+            var x = cx - lefts[i];
+            var y = cy - tops[i];
+            if (x >= 0 && y >= 0 && x < li.cWid && y < li.cHei)
+                return li.intGrid[x + y * li.cWid];
+        }
+        return -1;
+
+    }
+
+    public function getWidth():Int return inner.getWidth();
+
+    public function getHeight():Int return inner.getHeight();
+
+    public function getIntGrid(cx:Int, cy:Int):Int return inner.getIntGrid(cx, cy);
+
+    public function getGroupUidOfValue(v:Int):Int return inner.getGroupUidOfValue(v);
+
+    public function containsIntGridValueOrGroup(v:Int):Bool {
+
+        return inner.containsIntGridValueOrGroup(v) || (count > 0 && values.exists(v));
+
+    }
+
+    public function hasIntGridValueInArea(v:Int, cx:Int, cy:Int):Bool {
+
+        if (inner.hasIntGridValueInArea(v, cx, cy))
+            return true;
+        // Asked out of the layer by a pattern that reaches there
+        return count > 0 && (cx < 0 || cy < 0 || cx >= inner.cWid || cy >= inner.cHei) && values.exists(v);
 
     }
 

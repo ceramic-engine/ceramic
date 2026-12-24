@@ -761,6 +761,8 @@ private class Importer extends Conversion {
         doc.set('id', ldtk.get('iid'));
 
         copyIn(ldtk, Kinds.root, doc);
+        // A setting of the world, even when LDtk keeps a single world at the root
+        doc.remove('rulesReadNeighbours');
         final external = ldtk.get('externalLevels') == true;
         if (external) doc.set('externalLevels', true);
 
@@ -780,7 +782,7 @@ private class Importer extends Conversion {
             // A file with a single world keeps its settings at the root
             final single = new LevelsJsonObject();
             single.set('identifier', 'World');
-            for (key in ['defaultLevelWidth', 'defaultLevelHeight', 'worldGridWidth', 'worldGridHeight', 'worldLayout']) {
+            for (key in ['defaultLevelWidth', 'defaultLevelHeight', 'worldGridWidth', 'worldGridHeight', 'worldLayout', 'rulesReadNeighbours']) {
                 if (ldtk.exists(key)) single.set(key, ldtk.get(key));
             }
             single.set('levels', ldtk.get('levels'));
@@ -914,6 +916,10 @@ private class Importer extends Conversion {
         final out = new LevelsJsonObject();
         out.set('id', id);
         copyIn(item, Kinds.world, out);
+        // The rules of LDtk do not read the level next to their own: a project that comes
+        // from it keeps the tiles it shows there, unless it says otherwise
+        if (item.get('rulesReadNeighbours') == true) out.remove('rulesReadNeighbours');
+        else out.set('rulesReadNeighbours', false);
         out.set('levels', [for (level in LevelsFormat.items(item.get('levels'))) this.level(level, external)]);
         return out;
 
@@ -1272,6 +1278,7 @@ private class Exporter extends Conversion {
         else {
             final single = outWorlds[0];
             for (key in ['worldLayout', 'worldGridWidth', 'worldGridHeight', 'defaultLevelWidth', 'defaultLevelHeight']) values.set(key, single.get(key));
+            if (single.exists('rulesReadNeighbours')) values.set('rulesReadNeighbours', single.get('rulesReadNeighbours'));
             values.set('levels', single.get('levels'));
             values.set('worlds', []);
             values.set('dummyWorldIid', single.get('iid'));
@@ -1519,6 +1526,9 @@ private class Exporter extends Conversion {
             }
         }
         copyUnknown(item, Kinds.world, ['id'], values);
+        // What a `.levels` file does by default is not what LDtk does: said in the LDtk file
+        if (item.get('rulesReadNeighbours') == false) values.remove('rulesReadNeighbours');
+        else values.set('rulesReadNeighbours', true);
         return ordered(values, Kinds.world, new LevelsJsonObject());
 
     }
