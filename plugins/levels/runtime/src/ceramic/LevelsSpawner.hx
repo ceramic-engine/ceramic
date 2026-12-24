@@ -102,7 +102,7 @@ class LevelsSpawner {
      * to. Entities that already have an object keep it.
      * @return The objects of the given entities, those that existed before included
      */
-    static function spawn(levels:Levels, entities:Array<LevelEntity>, ?parent:Visual):Array<Dynamic> {
+    static function spawn(levels:Levels, entities:Array<LevelEntity>, ?parent:Visual, offsetX:Float = 0, offsetY:Float = 0):Array<Dynamic> {
 
         var result:Array<Dynamic> = [];
         if (levels == null) return result;
@@ -192,8 +192,8 @@ class LevelsSpawner {
                 var from = new SpawnContext();
                 from.id = entity.id;
                 from.name = entity.name;
-                from.x = entity.pxX;
-                from.y = entity.pxY;
+                from.x = entity.pxX + offsetX;
+                from.y = entity.pxY + offsetY;
                 from.width = entity.width;
                 from.height = entity.height;
                 from.col = entity.gridX;
@@ -207,7 +207,7 @@ class LevelsSpawner {
                 var visual:Visual = object;
                 visual.anchor(entity.def.anchorX, entity.def.anchorY);
                 visual.size(entity.width, entity.height);
-                visual.pos(entity.pxX, entity.pxY);
+                visual.pos(entity.pxX + offsetX, entity.pxY + offsetY);
             }
         }
 

@@ -450,14 +450,14 @@ class Level {
         return _spawnEntities(null, parent);
     }
 
-    function _spawnEntities(filter:(entity:LevelEntity)->Bool, parent:Visual):Array<Dynamic> {
+    function _spawnEntities(filter:(entity:LevelEntity)->Bool, parent:Visual, offsetX:Float = 0, offsetY:Float = 0):Array<Dynamic> {
 
         var batch:Array<LevelEntity> = [];
         for (entity in entities()) {
             if (!LevelsSpawner.canSpawn(entity)) continue;
             if (filter == null || filter(entity)) batch.push(entity);
         }
-        return LevelsSpawner.spawn(world != null ? world.levelsData : null, batch, parent);
+        return LevelsSpawner.spawn(world != null ? world.levelsData : null, batch, parent, offsetX, offsetY);
 
     }
 
@@ -478,11 +478,14 @@ class Level {
     /**
      * Creates the objects of the entities that are visuals.
      * @param parent Where they go: the layers of a tilemap, or any other visual
+     * @param offsetX Added to the position of each entity: where the level is in `parent`,
+     *                when it does not start at zero (see `LevelViewport.levelX()`)
+     * @param offsetY Same, from top to bottom
      */
-    public function spawnVisuals(?parent:Visual):Array<Dynamic> {
+    public function spawnVisuals(?parent:Visual, offsetX:Float = 0, offsetY:Float = 0):Array<Dynamic> {
 
         #if plugin_schema
-        return _spawnEntities(entity -> LevelsSpawner.isVisualType(entity), parent);
+        return _spawnEntities(entity -> LevelsSpawner.isVisualType(entity), parent, offsetX, offsetY);
         #else
         return [];
         #end
