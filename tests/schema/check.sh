@@ -21,6 +21,19 @@ if ! grep -q "checks, 0 failed" "$LOG"; then
     exit 1
 fi
 
+# A `@schema` in a comment, a string or a regular expression is not a mark:
+# src/Project.hx and src/game/NotMarked.hx only have those, src/game/Tricky.hx
+# has a real one after literals that are hard to read
+echo "==> modules marked @schema"
+MODULES="$(grep '@:schemaModules' gen/schema/SchemaTypes.hx)"
+EXPECTED='@:schemaModules("Hover", "game.Glow", "game.Lamp", "game.Tricky")'
+if [ "$MODULES" != "$EXPECTED" ]; then
+    echo "modules: FAILED"
+    echo "  expected: $EXPECTED"
+    echo "  found:    $MODULES"
+    exit 1
+fi
+
 echo "==> clay web"
 ceramic clay build web --setup --assets "$@"
 

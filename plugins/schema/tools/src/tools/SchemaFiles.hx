@@ -96,6 +96,9 @@ class SchemaFiles {
      * (`game.model.DoorState`), sorted. Only the text of each file is looked
      * at: a file that does not contain `@schema` is not a candidate, and the
      * compiler tells which types of a candidate really are marked.
+     *
+     * A `@schema` written in a comment, a string or a regular expression does
+     * not count (see `codeOnly()`).
      */
     public static function modules(projectPath:String, ?project:Project):Array<String> {
 
@@ -106,13 +109,136 @@ class SchemaFiles {
             for (name in Files.getFlatDirectory(dir)) {
                 if (!name.endsWith('.hx') || name.endsWith('import.hx')) continue;
                 var content = File.getContent(Path.join([dir, name]));
-                if (content.indexOf('@schema') == -1 || !marked.match(content)) continue;
+                if (content.indexOf('@schema') == -1 || !marked.match(codeOnly(content))) continue;
                 var module = name.substr(0, name.length - 3).replace('/', '.').replace('\\', '.');
                 if (found.indexOf(module) == -1) found.push(module);
             }
         }
         found.sort(Reflect.compare);
         return found;
+
+    }
+
+    /**
+     * The code of a Haxe file with its comments, the content of its strings
+     * and its regular expressions replaced by spaces. Line breaks are kept,
+     * so every character left is where it was.
+     *
+     * It reads the text like the Haxe lexer does, without parsing it: the
+     * code written in the `${...}` of a single quoted string is followed to
+     * find where the string ends, and is blanked with it.
+     */
+    public static function codeOnly(code:String):String {
+
+        var out = new StringBuf();
+        blankCode(code, 0, out, false);
+        return out.toString();
+
+    }
+
+    /**
+     * Copies code from `i`, blanking what is not code. With `inString`, the code
+     * is the one of a `${...}` of a string: nothing of it is kept, and the
+     * closing brace ends it.
+     * @return The position after what was read
+     */
+    static function blankCode(code:String, i:Int, out:StringBuf, inString:Bool):Int {
+
+        var len = code.length;
+        var braces = 0;
+
+        while (i < len) {
+            var c = code.fastCodeAt(i);
+            var next = i + 1 < len ? code.fastCodeAt(i + 1) : -1;
+
+            if (c == '/'.code && next == '/'.code) {
+                // Line comment: up to the end of the line
+                while (i < len && code.fastCodeAt(i) != '\n'.code) {
+                    out.addChar(code.fastCodeAt(i) == '\r'.code ? '\r'.code : ' '.code);
+                    i++;
+                }
+            }
+            else if (c == '/'.code && next == '*'.code) {
+                // Block comment: up to the next `*/`, or to the end when it is not closed
+                var end = code.indexOf('*/', i + 2);
+                end = end == -1 ? len : end + 2;
+                i = blankUntil(code, i, end, out);
+            }
+            else if (c == '~'.code && next == '/'.code) {
+                // Regular expression: up to the next `/` that is not escaped, then its flags
+                var end = i + 2;
+                while (end < len && code.fastCodeAt(end) != '/'.code && code.fastCodeAt(end) != '\n'.code) {
+                    end += code.fastCodeAt(end) == '\\'.code ? 2 : 1;
+                }
+                i = blankUntil(code, i, end < len ? end + 1 : len, out);
+            }
+            else if (c == '"'.code) {
+                i = blankString(code, i, out, false);
+            }
+            else if (c == "'".code) {
+                i = blankString(code, i, out, true);
+            }
+            else {
+                if (inString) {
+                    if (c == '{'.code) braces++;
+                    else if (c == '}'.code) {
+                        if (braces == 0) return i;
+                        braces--;
+                    }
+                }
+                out.addChar(inString && c != '\n'.code && c != '\r'.code ? ' '.code : c);
+                i++;
+            }
+        }
+        return i;
+
+    }
+
+    /**
+     * Blanks a string that starts at `i` with its quote.
+     * @param interpolated Whether `${...}` holds code, as in a single quoted string
+     * @return The position after the closing quote
+     */
+    static function blankString(code:String, i:Int, out:StringBuf, interpolated:Bool):Int {
+
+        var len = code.length;
+        var quote = code.fastCodeAt(i);
+        out.addChar(' '.code);
+        i++;
+
+        while (i < len) {
+            var c = code.fastCodeAt(i);
+            if (c == '\\'.code) {
+                // An escaped character, which can be the quote itself
+                i = blankUntil(code, i, i + 2 < len ? i + 2 : len, out);
+            }
+            else if (interpolated && c == "$".code && i + 1 < len && code.fastCodeAt(i + 1) == '{'.code) {
+                // Code inside the string: read as code, to find the brace that really closes it
+                i = blankUntil(code, i, i + 2, out);
+                i = blankCode(code, i, out, true);
+            }
+            else if (c == quote) {
+                out.addChar(' '.code);
+                return i + 1;
+            }
+            else {
+                out.addChar(c == '\n'.code || c == '\r'.code ? c : ' '.code);
+                i++;
+            }
+        }
+        return i;
+
+    }
+
+    /** Blanks from `i` to `end` (excluded), keeping the line breaks. Returns `end`. */
+    static function blankUntil(code:String, i:Int, end:Int, out:StringBuf):Int {
+
+        while (i < end) {
+            var c = code.fastCodeAt(i);
+            out.addChar(c == '\n'.code || c == '\r'.code ? c : ' '.code);
+            i++;
+        }
+        return end;
 
     }
 
