@@ -50,6 +50,7 @@ class Project extends Entity {
                 typeOfTheProject();
                 spawnFromASave();
                 levelViewport();
+                levelViewportWorld();
                 spawnOfAWorld();
             }
             catch (e:Dynamic) {
@@ -647,6 +648,321 @@ class Project extends Entity {
         check('destroy: the level is not changed', levelUnchanged() && data.tilesets.length > 0 && !data.destroyed);
         data.layers.remove(props);
         data.layers.remove(marks);
+
+    }
+
+    /**
+     * A level made here, with one layer of tiles: a wall all around, with openings.
+     * @param open Cells without a wall, as `column,row`
+     */
+    function madeLevel(world:ceramic.LevelWorld, like:Level, name:String, x:Int, y:Int, columns:Int, rows:Int, open:Array<String>):Level {
+
+        final level = new Level(world.levelsData, world);
+        level.name = name;
+        level.id = name;
+        level.worldX = x;
+        level.worldY = y;
+        level.worldDepth = like.worldDepth;
+        level.pxWid = columns * 8;
+        level.pxHei = rows * 8;
+        level.layerInstances = [];
+        level.fieldInstances = [];
+        level.neighbours = [];
+
+        final walls = new ceramic.TilemapLayerData();
+        walls.name = 'Walls';
+        walls.grid(columns, rows);
+        walls.tileSize(8, 8);
+        walls.tiles = [for (i in 0...columns * rows) {
+            final column = i % columns;
+            final row = Std.int(i / columns);
+            final edge = column == 0 || row == 0 || column == columns - 1 || row == rows - 1;
+            (edge && !open.contains('$column,$row') ? 1 : 0 : ceramic.TilemapTile);
+        }];
+        final data = new ceramic.TilemapData();
+        data.name = name;
+        data.size(level.pxWid, level.pxHei);
+        data.tilesets = like.ceramicTilemap.tilesets;
+        data.layers = [walls];
+        level.ceramicTilemap = data;
+        world.levels.push(level);
+        return level;
+
+    }
+
+    /**
+     * A `LevelViewport` shows the levels of a world where they are in it, on one scale of
+     * depths, changes of level with its target, and keeps its view inside what is allowed.
+     */
+    function levelViewportWorld():Void {
+
+        final levels:Levels = assets.levels('things');
+        if (levels == null) return;
+        final world = levels.worlds[0];
+        final a = world.levels[0];
+        final b = world.levels[1];
+        final kept = [a.worldX, a.worldY, b.worldX, b.worldY];
+        final count = world.levels.length;
+        a.worldX = -400;
+        a.worldY = 64;
+        b.worldX = a.worldX + a.pxWid;
+        b.worldY = a.worldY;
+        // A small level above the first one, and one below that is not on the same grid
+        final c = madeLevel(world, a, 'Small', a.worldX + 16, a.worldY - 48, 8, 6, ['3,5', '4,5']);
+        final d = madeLevel(world, a, 'Shifted', a.worldX + 5, a.worldY + a.pxHei, 30, 20, ['10,0', '11,0', '12,0']);
+        final far = madeLevel(world, a, 'Far', 5000, 5000, 10, 10, []);
+        check('world: size of the levels (${a.pxWid} x ${a.pxHei})', a.pxWid >= 200 && a.pxHei >= 150 && b.pxWid == a.pxWid);
+
+        final viewport = new ceramic.LevelViewport();
+        viewport.size(160, 120);
+        viewport.fixedDensity = 1;
+        final events:Array<String> = [];
+        viewport.onShowLevel(this, level -> {
+            events.push('show ' + level.name);
+            if (viewport.tilemapOf(level) == null) events.push('no tilemap');
+            viewport.tilemapOf(level).collidableLayers = ['Walls'];
+        });
+        viewport.onHideLevel(this, level -> {
+            events.push('hide ' + level.name);
+            if (viewport.tilemapOf(level) == null) events.push('no tilemap');
+        });
+        viewport.onLevelChange(this, (level, previous) -> events.push('change ' + previous.name + ' ' + level.name));
+        final seen = () -> { final text = events.join(', '); events.resize(0); text; };
+        final names = () -> [for (level in viewport.shownLevels) level.name].join(',');
+
+        viewport.world = world;
+        viewport.level = a;
+        check('world: one level without the neighbours (${names()})', names() == a.name && seen() == 'show ' + a.name);
+        check('world: the level is where it is in the world', viewport.levelX(a) == -400 && viewport.levelY(a) == 64
+            && viewport.tilemap.layer('Sky').layerData.offsetX == -400 && viewport.tilemap.layer('Sky').layerData.offsetY == 64);
+        check('world: the level is not changed', a.ceramicTilemap.layer('Sky').offsetX == 0 && a.ceramicTilemap.layer('Sky').explicitDepth == null
+            && viewport.tilemap.layer('Sky').layerData != a.ceramicTilemap.layer('Sky')
+            && viewport.tilemap.layer('Sky').layerData.computedTiles == a.ceramicTilemap.layer('Sky').computedTiles);
+        check('world: no limit left to the viewport', viewport.contentWidth == 0 && viewport.contentHeight == 0);
+
+        viewport.neighbours = true;
+        var text = seen();
+        check('world: the neighbours are shown ($text) (${names()})', text == 'show Second, show Small, show Shifted' && names() == a.name + ',Second,Small,Shifted'
+            && viewport.tilemaps.length == 4 && viewport.tilemaps[0] == viewport.tilemap && viewport.tilemapOf(far) == null);
+        check('world: each neighbour where it is', viewport.tilemapOf(b).layer('Sky').layerData.offsetX == b.worldX
+            && viewport.tilemapOf(d).layer('Walls').layerData.offsetX == a.worldX + 5 && viewport.tilemapOf(d).layer('Walls').layerData.offsetY == a.worldY + a.pxHei);
+
+        // One scale of depths: the layer under the actors is at the same depth in every level
+        final under = (level:Level, name:String) -> viewport.tilemapOf(level).layer(name);
+        check('world: depths from the place of the actors (${under(a, 'Things').depth}, ${under(c, 'Walls').depth}, ${viewport.ground.depth})',
+            under(a, 'Things').depth == 100 && under(b, 'Things').depth == 100 && under(a, 'IntGrid_layer').depth == 99 && under(a, 'Sky').depth == 98
+            && under(c, 'Walls').depth == 99.5 && under(d, 'Walls').depth == 99.5
+            && viewport.ground.depth == 100.5 && viewport.actors.depth == 100.6);
+        viewport.placeActors('Sky');
+        check('world: another place for the actors in every level', under(a, 'Sky').depth == 100 && under(b, 'Sky').depth == 100 && under(a, 'Things').depth == 102
+            && under(a, 'Sky').depthRange == 0.5 && under(c, 'Walls').depth == 99.5 && viewport.ground.depth == 100.5);
+        viewport.placeActors();
+        final raised = viewport.raiseTiles(['Sky'], ['IntGrid_layer']);
+        check('world: tiles raised in every level', raised.length == 1 && under(b, 'Sky.raised') != null && under(a, 'Sky.raised').depth > 100.5
+            && under(b, 'Sky.raised').depth < 100.6 && under(b, 'Sky.raised').layerData.offsetX == b.worldX && under(c, 'Walls').depth == 99.5);
+        viewport.lowerTiles();
+        seen();
+
+        // The current level follows the target
+        final hero = new ceramic.Visual();
+        viewport.actors.add(hero);
+        viewport.target = hero;
+        viewport.followLevels = true;
+        viewport.levelChangeTime = 0.5;
+        // A camera that is exactly on its target, to check the view alone
+        viewport.camera.followTarget = false;
+        final step = () -> {
+            viewport.camera.pos(hero.x, hero.y);
+            viewport.update(1 / 60);
+        };
+        hero.pos(a.worldX + a.pxWid - 40, a.worldY + 100);
+        viewport.jump();
+        check('world: jump (${viewport.visibleX}, ${viewport.visibleY})', viewport.visibleX == a.worldX + a.pxWid - 160 && viewport.visibleY == a.worldY + 40
+            && seen() == '');
+        check('world: the level a point is in', viewport.levelAt(hero.x, hero.y) == a && viewport.levelAt(b.worldX, b.worldY) == b
+            && viewport.levelAt(5005, 5005) == far && viewport.levelAt(a.worldX - 1, a.worldY) == null);
+
+        // Walks to the right, into the second level: the view travels to it, as the easing says
+        var biggest = 0.0;
+        var backwards = 0;
+        var changedAt = -1;
+        var lastX = viewport.visibleX;
+        final travel:Array<Float> = [];
+        for (i in 0...120) {
+            hero.x += 1;
+            step();
+            if (changedAt < 0 && viewport.level == b) changedAt = i;
+            final moved = viewport.visibleX - lastX;
+            if (moved > biggest) biggest = moved;
+            if (moved < 0) backwards++;
+            if (changedAt >= 0) travel.push(viewport.visibleX);
+            lastX = viewport.visibleX;
+        }
+        text = seen();
+        check('world: the level changes when the target enters another one ($text)', viewport.level == b && changedAt == 39
+            && text == 'hide Shifted, hide Small, change ' + a.name + ' Second' && names() == 'Second,' + a.name && viewport.tilemap == viewport.tilemapOf(b));
+        check('world: the view travels without a jump (at most $biggest a frame, $backwards backwards)', biggest < 13 && biggest > 1 && backwards == 0);
+        check('world: the travel ends in the new level (${viewport.visibleX})', viewport.visibleX == b.worldX);
+        // Half of the way at half of the time, slower at both ends
+        final whole = b.worldX - (a.worldX + a.pxWid - 160);
+        final at = (frame:Int) -> (travel[frame] - (a.worldX + a.pxWid - 160)) / whole;
+        check('world: the travel follows the easing (${at(7)}, ${at(14)}, ${at(22)})', travel.length > 30 && at(7) < 0.2 && Math.abs(at(14) - 0.5) < 0.1 && at(22) > 0.8
+            && Math.abs(at(29) - 1) < 0.01);
+
+        // Back and forth across the edge: never a jump, and the view ends where it should
+        biggest = 0;
+        lastX = viewport.visibleX;
+        for (i in 0...200) {
+            hero.x += (i % 40 < 20) ? -3 : 3;
+            if (i == 199) hero.x = a.worldX + a.pxWid - 3;
+            step();
+            final moved = Math.abs(viewport.visibleX - lastX);
+            if (moved > biggest) biggest = moved;
+            lastX = viewport.visibleX;
+        }
+        for (_ in 0...60) step();
+        check('world: back and forth across the edge (at most $biggest a frame, ${viewport.visibleX})', biggest < 12 && viewport.level == a
+            && viewport.visibleX == a.worldX + a.pxWid - 160);
+        seen();
+
+        // The margin is followed at once, by as much as it changes
+        biggest = 0;
+        lastX = viewport.visibleX;
+        for (i in 0...40) {
+            viewport.outsideMargin += 2;
+            step();
+            final moved = Math.abs(viewport.visibleX - lastX);
+            if (moved > biggest) biggest = moved;
+            lastX = viewport.visibleX;
+        }
+        check('world: the margin is followed as it changes (at most $biggest a frame, ${viewport.visibleX})', biggest == 2
+            && viewport.visibleX == hero.x - 80);
+        viewport.outsideMargin = 0;
+        viewport.jump();
+
+        // A level smaller than the view is in its middle
+        hero.pos(c.worldX + 30, c.worldY + 20);
+        viewport.jump();
+        check('world: a small level is in the middle of the view (${viewport.visibleX}, ${viewport.visibleY})', viewport.level == c
+            && viewport.visibleX == c.worldX + 32 - 80 && viewport.visibleY == c.worldY + 24 - 60);
+        seen();
+
+        // The view stays on its target from a level to the next one
+        viewport.bounds = SHOWN;
+        hero.pos(a.worldX + a.pxWid - 120, a.worldY + 100);
+        viewport.jump();
+        final outside = (margin:Float) -> {
+            // How far from every level shown the worst point of the view is
+            var worst = 0.0;
+            var x = viewport.visibleX;
+            while (x <= viewport.visibleX + 160) {
+                var y = viewport.visibleY;
+                while (y <= viewport.visibleY + 120) {
+                    var nearest = 99999.0;
+                    for (level in viewport.shownLevels) {
+                        final dx = Math.max(Math.max(level.worldX - x, x - (level.worldX + level.pxWid)), 0);
+                        final dy = Math.max(Math.max(level.worldY - y, y - (level.worldY + level.pxHei)), 0);
+                        nearest = Math.min(nearest, Math.max(dx, dy));
+                    }
+                    worst = Math.max(worst, nearest);
+                    y += 8;
+                }
+                x += 8;
+            }
+            worst;
+        };
+        var worst = 0.0;
+        var slowest = 99.0;
+        var fastest = 0.0;
+        lastX = viewport.visibleX;
+        for (i in 0...240) {
+            hero.x += 1;
+            step();
+            worst = Math.max(worst, outside(0));
+            final moved = viewport.visibleX - lastX;
+            if (i > 0) { slowest = Math.min(slowest, moved); fastest = Math.max(fastest, moved); }
+            lastX = viewport.visibleX;
+        }
+        check('shown: the view goes over the edge with its target ($slowest to $fastest a frame)', viewport.level == b && slowest == 1 && fastest == 1);
+        check('shown: nothing outside of the levels is shown ($worst)', worst == 0);
+
+        // Along the top of the two levels, where the small one is: the view does not go up
+        // more than the margin allows
+        for (margin in [0.0, 24.0]) {
+            viewport.outsideMargin = margin;
+            hero.pos(a.worldX + 100, a.worldY + 30);
+            viewport.jump();
+            worst = 0;
+            biggest = 0;
+            lastX = viewport.visibleX;
+            var lastY = viewport.visibleY;
+            for (i in 0...400) {
+                // Into the second level and back, then up to the top, under the small level
+                if (i < 150) hero.x += 2;
+                else if (i < 250) hero.x -= 3;
+                else if (hero.y > a.worldY + 4) hero.y -= 1;
+                step();
+                worst = Math.max(worst, outside(margin));
+                final moved = Math.max(Math.abs(viewport.visibleX - lastX), Math.abs(viewport.visibleY - lastY));
+                if (moved > biggest) biggest = moved;
+                lastX = viewport.visibleX;
+                lastY = viewport.visibleY;
+            }
+            for (_ in 0...60) {
+                step();
+                worst = Math.max(worst, outside(margin));
+            }
+            check('shown: with a margin of $margin, never more than it outside of the levels ($worst), and no jump ($biggest a frame)',
+                worst <= margin && biggest < 12 && viewport.level == a);
+        }
+        viewport.outsideMargin = 0;
+        viewport.bounds = LEVEL;
+        seen();
+
+        #if plugin_arcade
+        // A body walks down from the first level into the one below, which is 5 pixels aside
+        // of its grid: through the opening, and not through the wall
+        hero.pos(a.worldX + 100, a.worldY + 100);
+        viewport.jump();
+        final physics = App.app.arcade.world;
+        final body = new arcade.Body(0, 0, 6, 6);
+        final walk = (fromX:Float) -> {
+            body.reset(fromX, a.worldY + a.pxHei - 30, 6, 6);
+            for (_ in 0...60) {
+                body.prevX = body.x;
+                body.prevY = body.y;
+                body.y += 1.5;
+                physics.collideBodyVsTilemaps(body, viewport.tilemaps, 'Walls');
+            }
+            body.y;
+        };
+        // The opening of the level below: columns 10 to 12 of a grid that starts 5 pixels aside
+        final openX = d.worldX + 10 * 8 + 9;
+        final through = walk(openX);
+        final stopped = walk(d.worldX + 20 * 8 + 1);
+        check('collisions: through the opening of a level that is not on the same grid ($through)', through == a.worldY + a.pxHei - 30 + 90);
+        check('collisions: stopped by its wall ($stopped)', stopped == d.worldY - 6);
+        body.destroy();
+        #end
+
+        // Without a world again: the level starts at zero, as before
+        viewport.world = null;
+        text = seen();
+        check('world: without a world again ($text) (${names()})', names() == viewport.level.name && viewport.levelX(a) == 0
+            && viewport.contentWidth == viewport.level.pxWid);
+        viewport.destroy();
+        check('world: nothing told when the viewport is destroyed (${seen()})', events.length == 0);
+
+        for (made in [c, d, far]) {
+            world.levels.remove(made);
+            made.ceramicTilemap.tilesets = [];
+            made.ceramicTilemap.destroy();
+        }
+        a.worldX = kept[0];
+        a.worldY = kept[1];
+        b.worldX = kept[2];
+        b.worldY = kept[3];
+        check('world: the world as it was', world.levels.length == count);
 
     }
 
