@@ -423,9 +423,11 @@ class LevelRuleRunner implements RuleTarget {
     /**
      * Refresh every auto layer of `level` that reads the IntGrid of `intGridLayer` (including itself if it is an auto layer),
      * then forget the pending IntGrid changes of `intGridLayer` (every reader has seen them).
-     * Returns the number of refreshed layers.
+     * The levels next to this one are refreshed too where their rules read it (see `refreshAutoLayersOfWorld()`).
+     * @param around If given, receives the layers of the other levels whose tiles were computed again
+     * @return The number of refreshed layers of `level`
      */
-    public static function refreshAutoLayersUsingSource(level:Level, intGridLayer:LevelLayer, ?tilemap:Tilemap):Int {
+    public static function refreshAutoLayersUsingSource(level:Level, intGridLayer:LevelLayer, ?tilemap:Tilemap, ?around:Array<LevelLayer>):Int {
 
         if (level == null || level.layerInstances == null)
             return 0;
@@ -441,7 +443,7 @@ class LevelRuleRunner implements RuleTarget {
         intGridLayer.clearIntGridDirtyRect();
         // The levels next to this one read it at their edges
         if (level.world != null && level.world.rulesReadNeighbours)
-            refreshAutoLayersOfWorld(level.world, level);
+            refreshAutoLayersOfWorld(level.world, level, around);
         return n;
 
     }
@@ -587,9 +589,14 @@ class LevelRuleAround implements RuleSource implements RuleOutside {
         var wid = layer.cWid;
         var hei = layer.cHei;
         var hash = 0;
+        var far = (reach + 1) * grid + Math.abs(layer.pxTotalOffsetX) + Math.abs(layer.pxTotalOffsetY);
         for (l in 0...world.levels.length) {
             var other = world.levels[l];
             if (other == level || other.worldDepth != level.worldDepth || other.layerInstances == null)
+                continue;
+            // Too far for a pattern to reach it: most levels of a big world
+            if (other.worldX > level.worldX + level.pxWid + far || other.worldX + other.pxWid < level.worldX - far
+                || other.worldY > level.worldY + level.pxHei + far || other.worldY + other.pxHei < level.worldY - far)
                 continue;
             for (i in 0...other.layerInstances.length) {
                 var li = other.layerInstances[i];
