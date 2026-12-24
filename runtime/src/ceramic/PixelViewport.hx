@@ -100,6 +100,12 @@ class PixelViewport extends Visual {
      */
     public var target:Visual = null;
 
+    /** Left of the world, when it does not start at zero (see `contentBounds()`). */
+    public var contentX:Float = 0;
+
+    /** Top of the world. */
+    public var contentY:Float = 0;
+
     /** Size of the world: the view does not go out of it. `0`: no limit on this axis. */
     public var contentWidth:Float = 0;
 
@@ -183,9 +189,21 @@ class PixelViewport extends Visual {
 
     }
 
-    /** Sets the size of the world: the view does not go out of it. */
+    /** Sets the size of a world that starts at zero: the view does not go out of it. */
     public function contentSize(contentWidth:Float, contentHeight:Float):Void {
 
+        contentBounds(0, 0, contentWidth, contentHeight);
+
+    }
+
+    /**
+     * Sets the rectangle of the world, that can start anywhere: the view does not go
+     * out of it. A width or a height of `0` removes the limit on this axis.
+     */
+    public function contentBounds(contentX:Float, contentY:Float, contentWidth:Float, contentHeight:Float):Void {
+
+        this.contentX = contentX;
+        this.contentY = contentY;
         this.contentWidth = contentWidth;
         this.contentHeight = contentHeight;
 
@@ -234,7 +252,7 @@ class PixelViewport extends Visual {
      * every frame, once everything has moved: it also updates the visuals given to
      * `smoothMotion()`.
      *
-     * The position is kept inside the world (`contentSize()`) and placed on the steps
+     * The position is kept inside the world (`contentBounds()`) and placed on the steps
      * of `target`. `scrollOffset` is added after that.
      *
      * @param x Left of the view in the world, in big pixels
@@ -263,8 +281,8 @@ class PixelViewport extends Visual {
         final follows = target != null && !target.destroyed;
         final targetX = follows ? shownPosition(target, true) : 0;
         final targetY = follows ? shownPosition(target, false) : 0;
-        scrollX = axisX.follow(x * density, targetX * density, contentWidth, width, density, follows) / density + roundToStep(scrollOffsetX);
-        scrollY = axisY.follow(y * density, targetY * density, contentHeight, height, density, follows) / density + roundToStep(scrollOffsetY);
+        scrollX = axisX.follow(x * density, targetX * density, contentX, contentWidth, width, density, follows) / density + roundToStep(scrollOffsetX);
+        scrollY = axisY.follow(y * density, targetY * density, contentY, contentHeight, height, density, follows) / density + roundToStep(scrollOffsetY);
 
         final wholeX = Math.floor(scrollX + 0.0001);
         final wholeY = Math.floor(scrollY + 0.0001);
@@ -730,22 +748,24 @@ private class PixelViewportAxis {
     /**
      * @param edge Exact position of the edge of the view, in steps
      * @param target Exact position of the visual to follow, in steps
+     * @param start Where the world starts
      * @param content Size of the world, or 0
      * @param size Size of the view
      * @param follows Whether there is a visual to follow
      */
-    public function follow(edge:Float, target:Float, content:Float, size:Float, density:Int, follows:Bool):Float {
+    public function follow(edge:Float, target:Float, start:Float, content:Float, size:Float, density:Int, follows:Bool):Float {
 
-        final last = (content - size) * density;
+        final first = Math.round(start) * density;
+        final last = first + (content - size) * density;
         if (density != this.density) exact = null;
         this.density = density;
 
-        if (content > 0 && last <= 0) {
+        if (content > 0 && last <= first) {
             // A world smaller than the view stays in the middle
-            position = Math.round(last * 0.5 / density) * density;
+            position = first + Math.round((last - first) * 0.5 / density) * density;
         }
-        else if (content > 0 && edge <= 0) {
-            position = 0;
+        else if (content > 0 && edge <= first) {
+            position = first;
         }
         else if (content > 0 && edge >= last) {
             position = last;
@@ -759,7 +779,7 @@ private class PixelViewportAxis {
             if (change > drift) gap += Math.ceil(change - drift);
             else if (change < -drift) gap -= Math.ceil(-change - drift);
             var next = Math.round(target) - gap;
-            if (content > 0) next = Math.max(0, Math.min(last, next));
+            if (content > 0) next = Math.max(first, Math.min(last, next));
             // Never a step against the movement of the view
             position = edge > exact ? Math.max(position, next) : Math.min(position, next);
         }

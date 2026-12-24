@@ -80,6 +80,17 @@ class Project extends Entity {
                 follow(density, 88, 60, true, true);
                 stayStill(density);
             }
+            // The same with a world that does not start at zero
+            originX = -3000;
+            originY = 5008;
+            for (density in [1, 4]) {
+                for (speed in [53.0, 88.0, 150.0]) {
+                    follow(density, speed, 60, true, false);
+                    follow(density, speed, 60, false, false);
+                }
+            }
+            originX = 0;
+            originY = 0;
         }
         catch (e:Dynamic) {
             check('uncaught: $e', false);
@@ -132,12 +143,17 @@ class Project extends Entity {
 
     }
 
+    /** Where the world of the next viewports starts. */
+    var originX:Float = 0;
+
+    var originY:Float = 0;
+
     function newViewport(density:Int):PixelViewport {
 
         final viewport = new PixelViewport();
         viewport.size(WIDTH, HEIGHT);
         viewport.fixedDensity = density;
-        viewport.contentSize(WORLD, WORLD);
+        viewport.contentBounds(originX, originY, WORLD, WORLD);
         return viewport;
 
     }
@@ -155,6 +171,15 @@ class Project extends Entity {
         viewport.contentSize(200, 100);
         @:privateAccess viewport.scrollAfter(40, 40, 1 / 60);
         check('a small world is in the middle: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -60 && viewport.scrollY == -40);
+
+        viewport.contentBounds(-700, 300, WORLD, WORLD);
+        @:privateAccess viewport.scrollAfter(-5000, 5000, 1 / 60);
+        check('kept in a world that starts elsewhere: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -700 && viewport.scrollY == 300 + WORLD - HEIGHT);
+        @:privateAccess viewport.scrollAfter(-650.5, 320.25, 1 / 60);
+        check('free inside it: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -650.5 && viewport.scrollY == 320.25);
+        viewport.contentBounds(-700, 300, 200, 100);
+        @:privateAccess viewport.scrollAfter(40, 40, 1 / 60);
+        check('a small world that starts elsewhere is in the middle: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -760 && viewport.scrollY == 260);
 
         viewport.contentSize(0, 0);
         @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
@@ -286,7 +311,7 @@ class Project extends Entity {
             final hero = new Quad();
             hero.size(16, 16);
             hero.anchor(0.5, 0.5);
-            hero.pos(WORLD * 0.5 - directionX * WALK * 0.5 + 0.3, WORLD * 0.5 - directionY * WALK * 0.5 + 0.7);
+            hero.pos(originX + WORLD * 0.5 - directionX * WALK * 0.5 + 0.3, originY + WORLD * 0.5 - directionY * WALK * 0.5 + 0.7);
             viewport.content.add(hero);
             viewport.target = hero;
             viewport.smoothMotion(hero);
@@ -342,7 +367,7 @@ class Project extends Entity {
 
             viewport.destroy();
         }
-        final name = 'density $density, $speed px/s, $rate frames/s, ${locked ? 'locked' : 'late'}${uneven ? ', uneven' : ''}';
+        final name = 'density $density, $speed px/s, $rate frames/s, ${locked ? 'locked' : 'late'}${uneven ? ', uneven' : ''}${originX != 0 ? ', world from $originX, $originY' : ''}';
         check('$name: $trembles trembles', trembles == 0);
         check('$name: $backwards steps backwards', backwards == 0);
         if (density > 1) {
