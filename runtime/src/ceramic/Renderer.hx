@@ -1345,6 +1345,11 @@ class Renderer extends Entity {
             }
             #end
         }
+        // What was batched so far is drawn with its own shader and vertex layout:
+        // the renderable sets its own state on the backend, which would apply to it otherwise
+        #if !ceramic_debug_no_batch
+        flush(draw);
+        #end
         renderable.render(draw);
         #if !ceramic_debug_no_batch
         flush(draw);
