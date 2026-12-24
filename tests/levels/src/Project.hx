@@ -51,6 +51,7 @@ class Project extends Entity {
                 spawnFromASave();
                 levelViewport();
                 levelViewportWorld();
+                rulesAtTheEdge();
                 spawnOfAWorld();
             }
             catch (e:Dynamic) {
@@ -963,6 +964,128 @@ class Project extends Entity {
         b.worldX = kept[2];
         b.worldY = kept[3];
         check('world: the world as it was', world.levels.length == count);
+
+    }
+
+    /**
+     * At the edge of a level, the rules read the level that is next to it, when the world
+     * says so and the two levels are on the same grid.
+     */
+    function rulesAtTheEdge():Void {
+
+        final levels:Levels = assets.levels('things');
+        if (levels == null) return;
+        final world = levels.worlds[0];
+        final a = world.levels[0];
+        final b = world.levels[1];
+        final kept = [a.worldX, a.worldY, b.worldX, b.worldY];
+        final keptLayout = world.worldLayout;
+        final keptOption = world.rulesReadNeighbours;
+        world.worldLayout = Free;
+        a.worldX = 0;
+        a.worldY = 0;
+        b.worldX = a.pxWid;
+        b.worldY = 0;
+
+        final gridA = a.layerInstance('IntGrid_layer');
+        final gridB = b.layerInstance('IntGrid_layer');
+        check('rules: the layers are there', gridA != null && gridB != null && gridA.intGrid != null && ceramic.LevelRuleRunner.canRun(gridA));
+        if (gridA == null || gridB == null) return;
+        final width = gridA.cWid;
+        final height = gridA.cHei;
+        final runner = ceramic.LevelRuleRunner.get(gridA);
+        final tiles = () -> {
+            runner.compute();
+            runner.writeAutoLayerTiles().copy();
+        };
+        // The cells whose tiles are not the same in two results, as the smallest column found
+        final firstColumn = (one:Array<Int>, other:Array<Int>) -> {
+            final cells = (list:Array<Int>) -> {
+                final by:Map<Int, String> = new Map();
+                var i = 0;
+                while (i + 6 < list.length) {
+                    final cell = Std.int(list[i + 2] / 8) + Std.int(list[i + 3] / 8) * 1000;
+                    by.set(cell, (by.exists(cell) ? by.get(cell) : '') + list[i] + ':' + list[i + 1] + ' ');
+                    i += 7;
+                }
+                by;
+            };
+            final x = cells(one);
+            final y = cells(other);
+            var first = 9999;
+            for (cell => text in x) if (y.get(cell) != text && cell % 1000 < first) first = cell % 1000;
+            for (cell => text in y) if (x.get(cell) != text && cell % 1000 < first) first = cell % 1000;
+            first;
+        };
+        final same = (one:Array<Int>, other:Array<Int>) -> firstColumn(one, other) == 9999;
+
+        // What LDtk gives: nothing is read out of the level
+        world.rulesReadNeighbours = false;
+        final alone = tiles();
+        check('rules: without the option, nothing is around (${@:privateAccess runner.around.signature})', @:privateAccess runner.around.signature == 0
+            && @:privateAccess runner.around.getIntGridOutside(width, 3) == -1);
+
+        // Walls and holes along the left edge of the second level
+        final keptB = gridB.intGrid.copy();
+        for (row in 0...gridB.cHei) gridB.setIntGrid(0, row, row % 4 < 2 ? 1 : 0);
+        final stillAlone = tiles();
+        check('rules: without the option, the level next to it changes nothing', same(alone, stillAlone));
+
+        world.rulesReadNeighbours = true;
+        final withNeighbour = tiles();
+        final reach = @:privateAccess runner.around.reach;
+        final first = firstColumn(alone, withNeighbour);
+        check('rules: the values of the level next to it are read', @:privateAccess runner.around.getIntGridOutside(width, 0) == 1
+            && @:privateAccess runner.around.getIntGridOutside(width, 2) == 0 && @:privateAccess runner.around.getIntGridOutside(width + 1, 5) == gridB.intGrid[1 + 5 * gridB.cWid]
+            && @:privateAccess runner.around.getIntGridOutside(-1, 0) == -1 && @:privateAccess runner.around.getIntGridOutside(0, height) == -1);
+        check('rules: the tiles change along that edge, and only there (from column $first of $width, reach $reach)', first < 9999 && first >= width - reach);
+        check('rules: only these cells were computed again (${runner.lastComputeCells})', runner.lastComputeWasPartial
+            && runner.lastComputeCells > 0 && runner.lastComputeCells < width * height);
+
+        // The same tiles when everything is computed at once
+        runner.incremental = false;
+        final whole = tiles();
+        runner.incremental = true;
+        check('rules: the same tiles when the whole layer is computed', same(withNeighbour, whole) && !runner.lastComputeWasPartial);
+
+        // A change in the level next to it refreshes this one
+        tiles();
+        for (row in 0...gridB.cHei) gridB.setIntGrid(0, row, row % 4 < 2 ? 0 : 1);
+        final before = gridA.autoLayerTiles.copy();
+        ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(b, gridB);
+        check('rules: a change next to the edge refreshes the neighbour', !same(before, gridA.autoLayerTiles));
+        final changed:Array<ceramic.LevelLayer> = [];
+        final again = ceramic.LevelRuleRunner.refreshAutoLayersOfWorld(world, null, changed);
+        check('rules: nothing computed again when nothing changed ($again)', again == 0 && changed.length == 0);
+        gridB.setIntGrid(Std.int(gridB.cWid / 2), 3, 1);
+        ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(b, gridB);
+        tiles();
+        check('rules: a change far from the edge computes nothing in the neighbour (${runner.lastComputeCells})', runner.lastComputeCells == 0);
+
+        // A level that is not on the same grid is not read
+        b.worldY = 3;
+        final shifted = tiles();
+        check('rules: a level that is not on the same grid is not read', same(alone, shifted) && @:privateAccess runner.around.signature == 0);
+        // A level moved along the edge is read where it is now
+        b.worldY = 16;
+        tiles();
+        check('rules: a level that was moved is read where it is', @:privateAccess runner.around.getIntGridOutside(width, 2) == gridB.intGrid[0]
+            && @:privateAccess runner.around.getIntGridOutside(width, 1) == -1 && runner.lastComputeCells > 0);
+        // Far away: nothing around
+        b.worldX = a.pxWid + 800;
+        final far = tiles();
+        check('rules: a level that is far is not read', same(alone, far));
+
+        for (i in 0...keptB.length) gridB.setIntGrid(i % gridB.cWid, Std.int(i / gridB.cWid), keptB[i]);
+        world.worldLayout = keptLayout;
+        world.rulesReadNeighbours = keptOption;
+        a.worldX = kept[0];
+        a.worldY = kept[1];
+        b.worldX = kept[2];
+        b.worldY = kept[3];
+        ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(b, gridB);
+        ceramic.LevelRuleRunner.refreshAutoLayersOfWorld(world);
+        check('rules: the levels as they were', same(alone, tiles()));
 
     }
 
