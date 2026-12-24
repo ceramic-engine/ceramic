@@ -3,7 +3,7 @@ package game;
 /**
  * A class really marked, after everything that could hide the mark: a quote
  * in a regular expression, a string that looks like the start of a comment,
- * code inside a string. The build must list this module (see `check.sh`).
+ * code inside a string. The build must list this module.
  */
 class TrickyBefore {
 

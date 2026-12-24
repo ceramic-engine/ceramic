@@ -109,7 +109,11 @@ class SchemaFiles {
             for (name in Files.getFlatDirectory(dir)) {
                 if (!name.endsWith('.hx') || name.endsWith('import.hx')) continue;
                 var content = File.getContent(Path.join([dir, name]));
-                if (content.indexOf('@schema') == -1 || !marked.match(codeOnly(content))) continue;
+                // Most files never mention `@schema`: those are skipped at once. The
+                // few that do are cleaned and looked at again, as the mention can
+                // be in a comment or in a string
+                if (content.indexOf('@schema') == -1 || !marked.match(content)) continue;
+                if (!marked.match(codeOnly(content))) continue;
                 var module = name.substr(0, name.length - 3).replace('/', '.').replace('\\', '.');
                 if (found.indexOf(module) == -1) found.push(module);
             }

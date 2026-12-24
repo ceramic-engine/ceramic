@@ -3,7 +3,7 @@ package game;
 /**
  * Nothing here is part of the schema: every `@schema` of this file is in a
  * comment, a string or a regular expression. The build must not list this
- * module with the ones that hold a class marked @schema (see `check.sh`).
+ * module with the ones that hold a class marked @schema.
  */
 class NotMarked {
 
