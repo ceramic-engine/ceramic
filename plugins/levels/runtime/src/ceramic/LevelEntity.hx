@@ -175,6 +175,17 @@ class LevelEntity {
 
     }
 
+    /**
+     * Destroys the object created from this entity, if any. The entity can then be
+     * given a new one (`spawn()`, or the next time the entities of its level are created).
+     */
+    public function destroySpawned():Void {
+
+        if (levelsData == null) return;
+        LevelsSpawner.destroySpawned(levelsData, [this]);
+
+    }
+
     public function fieldInstance(name:String):Null<LevelField> {
 
         if (this.fieldInstances != null) {
