@@ -80,6 +80,10 @@ class Project extends Entity {
                 follow(density, 88, 60, true, true);
                 stayStill(density);
             }
+            for (density in [4, 6]) {
+                for (speed in [0.2, 3.0, 11.0]) alone(density, speed);
+                catchUp(density);
+            }
             // The same with a world that does not start at zero
             originX = -3000;
             originY = 5008;
@@ -183,7 +187,9 @@ class Project extends Entity {
 
         viewport.contentSize(0, 0);
         @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
-        check('no limit: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.25 && viewport.scrollY == 5000.25);
+        check('no limit, and between two steps while it moves: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.3 && viewport.scrollY == 5000.3);
+        for (i in 0...10) @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
+        check('on a step once it rests: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.25 && viewport.scrollY == 5000.25);
 
         @:privateAccess viewport.scrollAfter(12.5, 7.75, 1 / 60);
         check('whole part on the content: ${viewport.content.x}, ${viewport.content.y}', viewport.content.x == -12 && viewport.content.y == -7);
@@ -305,6 +311,7 @@ class Project extends Entity {
         var backwards = 0;
         var apart = 0;
         var offGrid = 0;
+        var between = 0;
         for (directionX in -1...2) for (directionY in -1...2) {
             if (directionX == 0 && directionY == 0) continue;
             final viewport = newViewport(density);
@@ -352,6 +359,12 @@ class Project extends Entity {
                 final drawnY = Math.round(shown(hero, false) * density);
                 watchX.add(Math.round(-viewport.scrollX * density), drawnX, watched);
                 watchY.add(Math.round(-viewport.scrollY * density), drawnY, watched);
+                // A view that keeps its distance to the hero is on a step: the texture is copied as it is
+                if (locked && settled > 0.2) {
+                    final stepsX = viewport.scrollX * density;
+                    final stepsY = viewport.scrollY * density;
+                    if (Math.abs(stepsX - Math.round(stepsX)) > 0.0001 || Math.abs(stepsY - Math.round(stepsY)) > 0.0001) between++;
+                }
                 // In a diagonal, at full speed: the same steps on the two axes
                 if (atSpeed && velocity == speed && !uneven && directionX != 0 && directionY != 0 && lastDrawnX != null) {
                     if (Math.abs(drawnX - lastDrawnX) != Math.abs(drawnY - lastDrawnY)) apart++;
@@ -373,6 +386,7 @@ class Project extends Entity {
         if (density > 1) {
             check('$name: $apart frames with one axis alone in a diagonal', apart == 0);
             check('$name: $offGrid walks that end off the grid', offGrid == 0);
+            if (locked) check('$name: $between frames between two steps at full speed', between == 0);
         }
 
     }
@@ -402,6 +416,82 @@ class Project extends Entity {
         }
         viewport.destroy();
         check('density $density: a view that stays moved on $moves frames', moves == 0);
+
+    }
+
+    /**
+     * A view that follows nothing scrolls exactly as asked, however slowly: no step is
+     * waited for. Once it stops, it goes to the closest step and stays there.
+     */
+    function alone(density:Int, speed:Float):Void {
+
+        final viewport = newViewport(density);
+        var x = 100.13;
+        var y = 60.41;
+        @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+        var late = 0;
+        for (i in 0...240) {
+            x += speed / 60;
+            y += speed * 0.5 / 60;
+            @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+            if (Math.abs(viewport.scrollX - x) + Math.abs(viewport.scrollY - y) > 0.000001) late++;
+        }
+        var jumps = 0;
+        var lastX = viewport.scrollX;
+        var lastY = viewport.scrollY;
+        for (i in 0...30) {
+            @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+            // Never faster than `settleSpeed`
+            if (Math.abs(viewport.scrollX - lastX) > 0.1001 || Math.abs(viewport.scrollY - lastY) > 0.1001) jumps++;
+            lastX = viewport.scrollX;
+            lastY = viewport.scrollY;
+        }
+        final restX = viewport.scrollX * density;
+        final restY = viewport.scrollY * density;
+        final onStep = Math.abs(restX - Math.round(restX)) < 0.0001 && Math.abs(restY - Math.round(restY)) < 0.0001;
+        final near = Math.abs(viewport.scrollX - x) <= 0.5 / density + 0.0001 && Math.abs(viewport.scrollY - y) <= 0.5 / density + 0.0001;
+        viewport.destroy();
+        final name = 'density $density, alone at $speed px/s';
+        check('$name: $late frames away from where it was asked', late == 0);
+        check('$name: rests on the closest step, $jumps jumps to get there', onStep && near && jumps == 0);
+
+    }
+
+    /**
+     * A view that slowly catches up with a hero that stands still moves exactly as asked,
+     * and the hero stays on the big pixels of the world.
+     */
+    function catchUp(density:Int):Void {
+
+        final viewport = newViewport(density);
+        final hero = new Quad();
+        hero.pos(WORLD * 0.5 + 0.3, WORLD * 0.5 + 0.7);
+        viewport.content.add(hero);
+        viewport.target = hero;
+        viewport.smoothMotion(hero);
+        var x = WORLD * 0.5 - WIDTH * 0.5 - 20.37;
+        var y = WORLD * 0.5 - HEIGHT * 0.5 - 9.21;
+        // The hero first glides to the grid
+        for (i in 0...30) @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+        var uneven = 0;
+        var offGrid = 0;
+        var lastX = viewport.scrollX;
+        var lastY = viewport.scrollY;
+        for (i in 0...300) {
+            x += 2.0 / 60;
+            y += 0.7 / 60;
+            @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+            // The first frames leave the step it rested on, without a move backwards
+            if (i >= 10 && (Math.abs(viewport.scrollX - lastX - 2.0 / 60) > 0.000001 || Math.abs(viewport.scrollY - lastY - 0.7 / 60) > 0.000001)) uneven++;
+            lastX = viewport.scrollX;
+            lastY = viewport.scrollY;
+            final heroX = shown(hero, true);
+            final heroY = shown(hero, false);
+            if (Math.abs(heroX - Math.round(heroX)) > 0.0001 || Math.abs(heroY - Math.round(heroY)) > 0.0001) offGrid++;
+        }
+        viewport.destroy();
+        check('density $density, catching up: $uneven frames that did not move as asked', uneven == 0);
+        check('density $density, catching up: $offGrid frames with the hero off the grid', offGrid == 0);
 
     }
 
@@ -521,7 +611,7 @@ class Project extends Entity {
         var index = 0;
         next = () -> {
             if (index == cases.length) {
-                quadsAsMeshes(() -> bigPixels(() -> onScreen(done)));
+                betweenSteps(() -> quadsAsMeshes(() -> bigPixels(() -> onScreen(done))));
                 return;
             }
             final one = cases[index++];
@@ -581,6 +671,63 @@ class Project extends Entity {
                 outer.destroy();
                 reference.destroy();
                 App.app.onceImmediate(done);
+            }
+        });
+
+    }
+
+    /**
+     * A view that moves on its own can be between two steps: what is drawn then is half
+     * of the image of each step, so that a slow scroll shows no step at all.
+     */
+    function betweenSteps(done:()->Void):Void {
+
+        final step = 1.0 / FINE;
+        drawnAt(20, 20, before -> drawnAt(20 + step, 20 + step, after -> drawnAt(20, 20 + step * 0.5, half -> {
+            var wrong = 0;
+            var changing = 0;
+            for (i in 0...WIDTH * FINE * HEIGHT * FINE) {
+                final at = i * 4;
+                for (channel in 0...3) {
+                    final low = before[at + channel];
+                    final high = after[at + channel];
+                    if (low != high) changing++;
+                    if (Math.abs(half[at + channel] - (low + high) * 0.5) > 2) wrong++;
+                }
+            }
+            check('between two steps: the two steps differ ($changing values)', changing > 1000);
+            check('between two steps: $wrong values are not half of each step', wrong == 0);
+            done();
+        })));
+
+    }
+
+    /**
+     * What a fine viewport in a filter draws once it scrolled from a position to another
+     * in four frames, with nothing to follow.
+     */
+    function drawnAt(from:Float, to:Float, done:UInt8Array->Void):Void {
+
+        final outer = new Filter();
+        outer.size(WIDTH, HEIGHT);
+        outer.textureFilter = NEAREST;
+        App.app.screen.add(outer);
+        final viewport = new PixelViewport();
+        viewport.size(WIDTH, HEIGHT);
+        viewport.fixedDensity = FINE;
+        outer.content.add(viewport);
+        buildWorld(viewport.content).pos(180, 110);
+
+        var frames = 0;
+        App.app.onUpdate(outer, delta -> {
+            frames++;
+            if (frames <= 4) {
+                viewport.scroll(from + (to - from) * frames / 4, 30);
+            }
+            else if (frames == 6) {
+                final pixels = outer.renderTexture.fetchPixels();
+                outer.destroy();
+                App.app.onceImmediate(() -> done(pixels));
             }
         });
 
