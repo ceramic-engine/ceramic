@@ -15,6 +15,11 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * its number, as `seed`: its random draws start from it, so an exported
  * rule gets it back as its uid and every other uid is numbered around.
  *
+ * A layer draws with one tileset, as in LDtk, and more when it needs to:
+ * a tile put down by hand may name its own (`tileset` beside `x`, `y` and
+ * `t`), and so may a group of rules (`tileset` beside its `name`). LDtk has
+ * no such thing: an export leaves these out (see `withoutOwnTilesets`).
+ *
  * It keeps of LDtk what the runtime reads or what the Ceramic editor has
  * a use for, under shorter names (see `Kinds`). The settings of the LDtk
  * app are not kept: an export gives them the default of LDtk. The cells
@@ -62,10 +67,169 @@ class LevelsFormat {
     /**
      * Converts a `.levels` document to the JSON of an LDtk project, with
      * its derived values computed again and its auto tiles left empty.
+     *
+     * A layer of LDtk draws with one tileset: the tiles and the groups of
+     * rules that name another one are left out (see `withoutOwnTilesets`).
      */
     public static function toLdtk(doc:LevelsJsonObject):LevelsJsonObject {
 
         return new Exporter().run(doc);
+
+    }
+
+    /**
+     * The same document where every layer draws with one tileset, which
+     * is all LDtk knows: what an export to LDtk is made from.
+     *
+     * A tile put down by hand, or a group of rules, that names a tileset
+     * other than the one of its layer is left out: LDtk has no place for
+     * it, and drawing it with the tileset of the layer would show another
+     * picture. One that names the tileset of its layer is kept, without
+     * the key. For a group, the tileset of its layer is the one of the
+     * layer definition, whatever a level says for its own layer.
+     *
+     * The document given is not changed. It is returned as it is when it
+     * has nothing to leave out. `leftOut` receives a line for each thing
+     * that was left out, to tell the person who exports.
+     */
+    public static function withoutOwnTilesets(doc:LevelsJsonObject, ?leftOut:Array<String>):LevelsJsonObject {
+
+        var out = doc;
+        final layerTilesets = new Map<String,String>();
+        final layerNames = new Map<String,String>();
+        final droppedGroups = new Map<String,Bool>();
+
+        final defs = anyList(doc.get('layers'));
+        var newDefs:Array<Any> = null;
+        for (d in 0...defs.length) {
+            if (!(defs[d] is LevelsJsonObject)) continue;
+            final def:LevelsJsonObject = defs[d];
+            final defId:String = def.get('id');
+            final defTileset:String = def.get('tileset');
+            if (defId != null) {
+                if (defTileset != null) layerTilesets.set(defId, defTileset);
+                layerNames.set(defId, def.get('name'));
+            }
+            final groups = anyList(def.get('ruleGroups'));
+            var kept:Array<Any> = null;
+            for (g in 0...groups.length) {
+                final group:LevelsJsonObject = (groups[g] is LevelsJsonObject) ? groups[g] : null;
+                if (group == null || !group.exists('tileset')) {
+                    if (kept != null) kept.push(groups[g]);
+                    continue;
+                }
+                if (kept == null) kept = groups.slice(0, g);
+                final own:String = group.get('tileset');
+                if (own == null || own == defTileset) kept.push(without(group, 'tileset'));
+                else {
+                    droppedGroups.set(group.get('id'), true);
+                    if (leftOut != null) leftOut.push('the group of rules ${group.get('name')} of layer ${def.get('name')} (tileset $own)');
+                }
+            }
+            if (kept != null) {
+                if (newDefs == null) newDefs = defs.copy();
+                newDefs[d] = shallow(def).set('ruleGroups', kept);
+            }
+        }
+        if (newDefs != null) out = shallow(out).set('layers', newDefs);
+
+        final worlds = anyList(doc.get('worlds'));
+        var newWorlds:Array<Any> = null;
+        for (w in 0...worlds.length) {
+            if (!(worlds[w] is LevelsJsonObject)) continue;
+            final world:LevelsJsonObject = worlds[w];
+            final levels = anyList(world.get('levels'));
+            var newLevels:Array<Any> = null;
+            for (l in 0...levels.length) {
+                if (!(levels[l] is LevelsJsonObject)) continue;
+                final level:LevelsJsonObject = levels[l];
+                final layers = anyList(level.get('layers'));
+                var newLayers:Array<Any> = null;
+                for (i in 0...layers.length) {
+                    if (!(layers[i] is LevelsJsonObject)) continue;
+                    final layer = withoutOwnTilesetsOfLayer(layers[i], layerTilesets, droppedGroups);
+                    if (layer == layers[i]) continue;
+                    if (leftOut != null) {
+                        final before = anyList((layers[i] : LevelsJsonObject).get('tiles')).length;
+                        final after = anyList(layer.get('tiles')).length;
+                        if (after < before) leftOut.push('${before - after} tiles of layer ${layerNames.get(layer.get('layer'))} of level ${level.get('name')}');
+                    }
+                    if (newLayers == null) newLayers = layers.copy();
+                    newLayers[i] = layer;
+                }
+                if (newLayers != null) {
+                    if (newLevels == null) newLevels = levels.copy();
+                    newLevels[l] = shallow(level).set('layers', newLayers);
+                }
+            }
+            if (newLevels != null) {
+                if (newWorlds == null) newWorlds = worlds.copy();
+                newWorlds[w] = shallow(world).set('levels', newLevels);
+            }
+        }
+        if (newWorlds != null) out = (out == doc ? shallow(out) : out).set('worlds', newWorlds);
+        return out;
+
+    }
+
+    /** The layer of a level with one tileset, or the layer given when it has nothing to leave out. */
+    static function withoutOwnTilesetsOfLayer(layer:LevelsJsonObject, layerTilesets:Map<String,String>, droppedGroups:Map<String,Bool>):LevelsJsonObject {
+
+        var out = layer;
+        final own:String = layer.get('tileset');
+        final layerTileset:String = own != null ? own : layerTilesets.get(layer.get('layer'));
+
+        final tiles = anyList(layer.get('tiles'));
+        var kept:Array<Any> = null;
+        for (t in 0...tiles.length) {
+            final tile:LevelsJsonObject = (tiles[t] is LevelsJsonObject) ? tiles[t] : null;
+            if (tile == null || !tile.exists('tileset')) {
+                if (kept != null) kept.push(tiles[t]);
+                continue;
+            }
+            if (kept == null) kept = tiles.slice(0, t);
+            final named:String = tile.get('tileset');
+            if (named == null || named == layerTileset) kept.push(without(tile, 'tileset'));
+        }
+        if (kept != null) out = shallow(out).set('tiles', kept);
+
+        // A level cannot turn on a group that is not there anymore
+        final optional = anyList(layer.get('optionalRules'));
+        var dropped = false;
+        for (id in optional) {
+            if ((id is String) && droppedGroups.exists(id)) dropped = true;
+        }
+        if (dropped) {
+            final left:Array<Any> = [for (id in optional) if (!(id is String) || !droppedGroups.exists(id)) id];
+            out = (out == layer ? shallow(out) : out).set('optionalRules', left);
+        }
+        return out;
+
+    }
+
+    /** The items of a list, or nothing when it is not a list. */
+    static function anyList(list:Any):Array<Any> {
+
+        return (list is Array) ? (cast list : Array<Any>) : [];
+
+    }
+
+    /** An object with the same keys and the same values (not copied). */
+    static function shallow(object:LevelsJsonObject):LevelsJsonObject {
+
+        final copy = new LevelsJsonObject();
+        copy.inlined = object.inlined;
+        for (key in object.keys) copy.set(key, object.get(key));
+        return copy;
+
+    }
+
+    /** The same object without one of its keys. The object given is not changed. */
+    static function without(object:LevelsJsonObject, key:String):LevelsJsonObject {
+
+        final copy = shallow(object);
+        copy.remove(key);
+        return copy;
 
     }
 
@@ -1195,6 +1359,8 @@ private class Exporter extends Conversion {
 
         if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
         LevelsFormat.upgrade(doc);
+        // LDtk has one tileset per layer: what names another one is left out
+        doc = LevelsFormat.withoutOwnTilesets(doc);
         doc = new SchemaShape().toDefs(doc);
         this.doc = doc;
         final version:Int = doc.get('levels');

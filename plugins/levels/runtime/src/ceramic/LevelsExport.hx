@@ -19,6 +19,8 @@ class LevelsExport {
      */
     public static function toLdtk(doc:LevelsJsonObject, ?source:Levels):LevelsJsonObject {
 
+        // What LDtk has no place for is left out here too: the rules run on what is exported
+        doc = LevelsFormat.withoutOwnTilesets(doc);
         final json = LevelsFormat.toLdtk(doc);
         // The levels of the same document, to run its rules: they are in the order the project is written in
         final levels = new Levels(doc);
