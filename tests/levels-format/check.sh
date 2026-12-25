@@ -3,7 +3,8 @@
 # Checks the `.levels` format: an LDtk project converted to a `.levels`
 # file then exported again is the same project (see compare.py for what is
 # left out), and a `.levels` file read back and written again is the same
-# text.
+# text. Then what a file gives when its tiles and its groups of rules name
+# a tileset of their own (see src/OwnTilesets.hx).
 #
 # Usage: tests/levels-format/check.sh [file.ldtk ...]
 #
@@ -29,6 +30,13 @@ if command -v node > /dev/null; then
     haxe -cp src -cp ../../plugins/levels/lib/src -lib hxnodejs -main Floats --js out/floats.js && node out/floats.js out/floats-node.txt || failed=$((failed + 1))
     cmp out/floats-interp.txt out/floats-node.txt || { echo "levels-format: floats: the interpreter and node do not write the same"; failed=$((failed + 1)); }
 fi
+
+result="$(haxe build.hxml --run OwnTilesets ../levels/assets/mixed.levels ../levels/assets/caves.levels 2>&1)"
+echo "$result" | tail -3
+case "$result" in
+    *"checks, 0 failed"*) ;;
+    *) failed=$((failed + 1)) ;;
+esac
 
 for file in "${FILES[@]}"; do
     name="$(basename "$file" .ldtk)"

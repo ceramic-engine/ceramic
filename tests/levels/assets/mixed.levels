@@ -1,0 +1,154 @@
+{
+  "levels": 1,
+  "id": "5d1c0000-0000-11ee-0000-000000000001",
+  "tilesets": [
+    {
+      "id": "ground",
+      "name": "ground",
+      "image": "mixed/ground.png",
+      "pxWid": 64,
+      "pxHei": 32,
+      "tileSize": 16
+    },
+    {
+      "id": "furniture",
+      "name": "furniture",
+      "image": "mixed/furniture.png",
+      "pxWid": 48,
+      "pxHei": 32,
+      "tileSize": 16
+    }
+  ],
+  "layers": [
+    {
+      "id": "decor",
+      "name": "Decor",
+      "type": "Tiles",
+      "gridSize": 16,
+      "tileset": "ground"
+    },
+    {
+      "id": "walls",
+      "name": "Walls",
+      "type": "IntGrid",
+      "gridSize": 16,
+      "hiddenBy": "decor",
+      "intGridValues": [
+        { "value": 1, "name": "one", "color": "#28C828", "groupUid": 0 },
+        { "value": 2, "name": "two", "color": "#5A3214", "groupUid": 0 },
+        { "value": 3, "name": "three", "color": "#C8C828", "groupUid": 0 },
+        { "value": 4, "name": "four", "color": "#145A32", "groupUid": 0 },
+        { "value": 5, "name": "five", "color": "#FAFAFA", "groupUid": 0 }
+      ],
+      "tileset": "ground",
+      "ruleGroups": [
+        {
+          "id": "g-plain",
+          "name": "Plain",
+          "rules": [
+            { "seed": 101, "size": 1, "tiles": [[1]], "breakOnMatch": false, "pattern": [1] }
+          ]
+        },
+        {
+          "id": "g-own",
+          "name": "Own",
+          "tileset": "furniture",
+          "rules": [
+            { "seed": 102, "size": 1, "tiles": [[4]], "pattern": [2] },
+            { "seed": 103, "size": 1, "tiles": [[0]], "breakOnMatch": false, "pattern": [1] },
+            { "seed": 106, "size": 1, "tiles": [[2,3]], "breakOnMatch": false, "pattern": [5], "tileMode": "Stamp" }
+          ]
+        },
+        {
+          "id": "g-same",
+          "name": "Same",
+          "tileset": "ground",
+          "rules": [
+            { "seed": 104, "size": 1, "tiles": [[3]], "pattern": [3] }
+          ]
+        },
+        {
+          "id": "g-extra",
+          "name": "Extra",
+          "tileset": "furniture",
+          "optional": true,
+          "rules": [
+            { "seed": 105, "size": 1, "tiles": [[5]], "pattern": [4] }
+          ]
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "id": "5d1c0000-0000-11ee-0000-000000000002",
+      "name": "World",
+      "layout": "Free",
+      "levels": [
+        {
+          "id": "5d1c0000-0000-11ee-0000-0000000000a0",
+          "name": "A",
+          "x": 0,
+          "y": 0,
+          "width": 64,
+          "height": 32,
+          "layers": [
+            {
+              "layer": "decor",
+              "id": "5d1c0000-0000-11ee-0000-0000000000a1",
+              "seed": 1,
+              "tiles": [
+                { "x": 0, "y": 1, "t": 0 },
+                { "x": 1, "y": 1, "t": 4, "tileset": "furniture" },
+                { "x": 2, "y": 1, "t": 2, "f": 1, "tileset": "ground" },
+                { "x": 3, "y": 1, "t": 5 },
+                { "x": 3, "y": 1, "t": 2, "tileset": "furniture" }
+              ]
+            },
+            {
+              "layer": "walls",
+              "id": "5d1c0000-0000-11ee-0000-0000000000a2",
+              "seed": 1,
+              "cells": [
+                [1,2,4,3],
+                [0,1,0,3]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "5d1c0000-0000-11ee-0000-0000000000b0",
+          "name": "B",
+          "x": 128,
+          "y": 0,
+          "width": 64,
+          "height": 48,
+          "layers": [
+            {
+              "layer": "decor",
+              "id": "5d1c0000-0000-11ee-0000-0000000000b1",
+              "tileset": "furniture",
+              "seed": 2,
+              "tiles": [
+                { "x": 0, "y": 0, "t": 1 },
+                { "x": 1, "y": 0, "t": 6, "tileset": "ground" },
+                { "x": 3, "y": 0, "t": 3, "tileset": "furniture" }
+              ]
+            },
+            {
+              "layer": "walls",
+              "id": "5d1c0000-0000-11ee-0000-0000000000b2",
+              "optionalRules": ["g-extra"],
+              "seed": 2,
+              "cells": [
+                [0,0,4,0],
+                [5,0,0,0],
+                [0,0,0,0]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
