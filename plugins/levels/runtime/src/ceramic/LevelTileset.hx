@@ -126,6 +126,10 @@ class LevelTileset {
      */
     public var opaqueTilesFromPixels:haxe.ds.Vector<Bool> = null;
 
+    /** This tileset as the rules that name it read it (see `LevelRuleTileset.of()`). */
+    @:allow(ceramic)
+    var ruleTileset:LevelRuleRunner.LevelRuleTileset = null;
+
     /**
      * Set when the texture of this tileset was deliberately not loaded (`skip` option,
      * or no texture loader), so that its absence is not reported as a load failure.

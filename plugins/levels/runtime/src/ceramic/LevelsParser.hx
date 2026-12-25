@@ -412,11 +412,10 @@ class LevelsParser {
             tilemapLayerData.columns = layerInstance.cWid;
             tilemapLayerData.rows = layerInstance.cHei;
 
-            tilemapLayerData.shouldRenderTiles = (layerInstance.tileset != null);
+            tilemapLayerData.shouldRenderTiles = (layerInstance.tileset != null || layerInstance.gridTilesets != null);
 
-            if (layerInstance.tileset != null && layerInstance.tileset.ceramicTileset != null && usedTilesets.indexOf(layerInstance.tileset.ceramicTileset) == -1) {
-                usedTilesets.push(layerInstance.tileset.ceramicTileset);
-            }
+            useTileset(usedTilesets, layerInstance.tileset);
+            useTilesetsOfTiles(usedTilesets, layerInstance);
 
             switch layerInstance.def.type {
                 case Tiles:
@@ -451,6 +450,50 @@ class LevelsParser {
 
     }
 
+    /** Adds the Ceramic tileset of a tileset to a list, at its place by first gid, when it is not there yet. */
+    static function useTileset(usedTilesets:Array<Tileset>, tileset:LevelTileset):Void {
+
+        if (tileset == null || tileset.ceramicTileset == null)
+            return;
+        var used = tileset.ceramicTileset;
+        var at = usedTilesets.length;
+        for (i in 0...usedTilesets.length) {
+            var other = usedTilesets[i];
+            if (other == used)
+                return;
+            if (other.firstGid > used.firstGid && i < at)
+                at = i;
+        }
+        usedTilesets.insert(at, used);
+
+    }
+
+    /**
+     * Adds the tilesets the tiles of a layer name themselves: those of the tiles put down
+     * by hand, and those of its groups of rules, applied or not.
+     */
+    static function useTilesetsOfTiles(usedTilesets:Array<Tileset>, layerInstance:LevelLayer):Void {
+
+        var tilesets = layerInstance.gridTilesets;
+        if (tilesets != null) {
+            var last:LevelTileset = null;
+            for (i in 0...tilesets.length) {
+                var tileset = tilesets[i];
+                if (tileset != last) {
+                    useTileset(usedTilesets, tileset);
+                    last = tileset;
+                }
+            }
+        }
+        var groups = layerInstance.def != null ? layerInstance.def.autoRuleGroups : null;
+        if (groups != null) {
+            for (i in 0...groups.length) {
+                useTileset(usedTilesets, groups[i].tileset);
+            }
+        }
+
+    }
+
     static function resolveAutoSourceLayer(level:Level, layerInstance:LevelLayer):LevelLayer {
 
         if (layerInstance.def.autoSourceLayerDefUid == -1)
@@ -473,7 +516,7 @@ class LevelsParser {
         var tilesAlpha:Array<Float> = [];
         var tilesOffsetX:Array<Int> = [];
         var tilesOffsetY:Array<Int> = [];
-        tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
+        tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.gridTilesets, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
         tilemapLayerData.tilesAlpha = !allEqual(tilesAlpha, 1.0) ? tilesAlpha : null;
         tilemapLayerData.tilesOffsetX = !allEqual(tilesOffsetX, 0) ? tilesOffsetX : null;
         tilemapLayerData.tilesOffsetY = !allEqual(tilesOffsetY, 0) ? tilesOffsetY : null;
@@ -488,6 +531,9 @@ class LevelsParser {
 
         if (layerInstance.ceramicLayer == null)
             return;
+        // A tile may name a tileset the tilemap of the level did not use yet
+        if (layerInstance.gridTilesets != null && layerInstance.level != null && layerInstance.level.ceramicTilemap != null)
+            useTilesetsOfTiles(layerInstance.level.ceramicTilemap.tilesets, layerInstance);
         fillTileLayerData(layerInstance, layerInstance.ceramicLayer, skipEmptyTiles);
 
     }
@@ -504,7 +550,7 @@ class LevelsParser {
         var tilesAlpha:Array<Float> = [];
         var tilesOffsetX:Array<Int> = [];
         var tilesOffsetY:Array<Int> = [];
-        tilemapLayerData.computedTiles = convertLevelTiles(layerInstance.autoLayerTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
+        tilemapLayerData.computedTiles = convertLevelTiles(layerInstance.autoLayerTiles, layerInstance.tileset, layerInstance.autoLayerTilesets, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
         tilemapLayerData.shouldRenderTiles = (tilemapLayerData.computedTiles != null);
         tilemapLayerData.computedTilesAlpha = !allEqual(tilesAlpha, 1.0) ? tilesAlpha : null;
         tilemapLayerData.computedTilesOffsetX = !allEqual(tilesOffsetX, 0) ? tilesOffsetX : null;
@@ -520,6 +566,9 @@ class LevelsParser {
 
         if (layerInstance.ceramicLayer == null || layerInstance.level == null)
             return;
+        // A rule may draw with a tileset the tilemap of the level did not use yet
+        if (layerInstance.autoLayerTilesets != null && layerInstance.level.ceramicTilemap != null)
+            useTilesetsOfTiles(layerInstance.level.ceramicTilemap.tilesets, layerInstance);
         fillAutoLayerData(layerInstance.level, layerInstance, layerInstance.ceramicLayer, skipEmptyTiles);
 
     }
@@ -537,6 +586,8 @@ class LevelsParser {
      *
      * @param levelTiles Raw tile data from LDtk (7 integers per tile)
      * @param tileset The tileset definition for GID mapping
+     * @param tilesets The tileset of each tile when some have one of their own (one entry
+     *                 per tile, `null` for the tileset of the layer), or `null` when none has
      * @param cols Number of columns in the layer
      * @param rows Number of rows in the layer
      * @param gridSize The grid cell size in pixels
@@ -545,13 +596,16 @@ class LevelsParser {
      * @param tilesOffsetY Output array for tile Y offsets
      * @return Array of TilemapTile objects, or null if no tiles
      */
-    static function convertLevelTiles(levelTiles:Array<Int>, tileset:LevelTileset, cols:Int, rows:Int, gridSize:Int, tilesAlpha:Array<Float>, tilesOffsetX:Array<Int>, tilesOffsetY:Array<Int>, skipEmptyTiles:Bool):Array<TilemapTile> {
+    static function convertLevelTiles(levelTiles:Array<Int>, tileset:LevelTileset, tilesets:Array<LevelTileset>, cols:Int, rows:Int, gridSize:Int, tilesAlpha:Array<Float>, tilesOffsetX:Array<Int>, tilesOffsetY:Array<Int>, skipEmptyTiles:Bool):Array<TilemapTile> {
 
         if (levelTiles == null || levelTiles.length == 0)
             return null;
 
         var result:Array<TilemapTile> = [];
-        var firstGid:Int = tileset != null && tileset.ceramicTileset != null ? tileset.ceramicTileset.firstGid : 0;
+        var layerTileset = tileset;
+        var layerFirstGid:Int = tileset != null && tileset.ceramicTileset != null ? tileset.ceramicTileset.firstGid : 0;
+        var firstGid:Int = layerFirstGid;
+        var tileIndex:Int = 0;
         var i:Int = 0;
         var end:Int = levelTiles.length - 5;
         var numTiles:Int = cols * rows;
@@ -574,6 +628,20 @@ class LevelsParser {
             var offsetY:Int = levelTiles[i + 3] - row * gridSize;
             var alpha:Float = levelTiles[i + 6] * 1.0 / 4096.0;
 
+            if (tilesets != null) {
+                // The tileset this tile names, or the one of the layer
+                var own = tileIndex < tilesets.length ? tilesets[tileIndex] : null;
+                if (own != null) {
+                    tileset = own;
+                    firstGid = own.ceramicTileset != null ? own.ceramicTileset.firstGid : 0;
+                }
+                else {
+                    tileset = layerTileset;
+                    firstGid = layerFirstGid;
+                }
+                tileIndex++;
+            }
+
             if (col >= 0 && col < cols && row >= 0 && row < rows) {
                 // Some tiles generated by LDtk could be out of bounds,
                 // that is why we check that the computed col & row
@@ -586,7 +654,8 @@ class LevelsParser {
 
                 // A tile with no visible pixel renders nothing: don't store it, so it takes no
                 // stacking slot and doesn't keep an opaque tile placed later from discarding what's behind
-                var isEmpty = skipEmptyTiles && (alpha <= 0 || tileset.isTileEmpty(tileId));
+                // (so does a tile that has no tileset at all, in a layer where others name theirs)
+                var isEmpty = (tilesets != null && tileset == null) || (skipEmptyTiles && (alpha <= 0 || tileset.isTileEmpty(tileId)));
 
                 if (!isEmpty) {
                     var isOpaque = alpha == 1.0 && offsetX == 0 && offsetY == 0 && tileset.isTileOpaque(tileId);

@@ -17,6 +17,25 @@ class LevelAutoLayerRuleGroup {
     public var rules:Array<LevelAutoLayerRule>;
 
     /**
+     * The tileset the rules of this group draw with. `null` (default): the tileset of the
+     * layer. The layer still needs a tileset of its own for its rules to run.
+     *
+     * After changing it, call `invalidateRules()` on the `LevelRuleRunner` of each layer
+     * that uses this group, then compute their tiles again.
+     */
+    public var tileset(default, set):LevelTileset = null;
+    function set_tileset(tileset:LevelTileset):LevelTileset {
+        this.tileset = tileset;
+        if (rules != null) {
+            final ruleTileset = tileset != null ? LevelRuleRunner.LevelRuleTileset.of(tileset) : null;
+            for (i in 0...rules.length) {
+                if (rules[i].rule != null) rules[i].rule.tileset = ruleTileset;
+            }
+        }
+        return tileset;
+    }
+
+    /**
      * The identifier of the definition in its file (`"def-0001"`): what
      * the levels and the other definitions designate it by.
      */
@@ -61,6 +80,7 @@ class LevelAutoLayerRuleGroup {
             ruleGroupDef.requiredBiomeValues = requiredBiomeValues;
             ruleGroupDef.biomeRequirementMode = biomeRequirementMode;
             ruleGroupDef.rules = [for (i in 0...rules.length) rules[i].rule];
+            if (node.get('tileset') != null) tileset = reading.tilesetOf(node.get('tileset'));
         }
 
     }
@@ -73,6 +93,7 @@ class LevelAutoLayerRuleGroup {
                 isOptional: ''+isOptional,
                 name: ''+name,
                 rules: ''+rules,
+                tileset: tileset != null ? tileset.name : 'null',
                 uid: ''+uid,
                 usesWizard: ''+usesWizard,
                 requiredBiomeValues: ''+requiredBiomeValues,
