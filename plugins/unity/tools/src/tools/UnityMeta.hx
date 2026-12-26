@@ -155,6 +155,59 @@ TextureImporter:
 
     }
 
+    /**
+     * The meta of a sound, with "Load In Background" on: Unity then decodes it
+     * away from the main thread, and a long sound that loads does not hold the
+     * app. The other settings are those Unity gives a new sound. They are all
+     * written: with a part of them only, Unity reads the meta as one of an older
+     * version, and the sound is not decompressed on load anymore.
+     */
+    public static function generateAudioMeta(?guid:String):String {
+
+        if (guid == null) {
+            guid = generateGuid();
+        }
+
+        return '
+fileFormatVersion: 2
+guid: ${guid}
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 8
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 44100
+    compressionFormat: 1
+    quality: 1
+    conversionMode: 0
+    preloadAudioData: 0
+  platformSettingOverrides: {}
+  forceToMono: 0
+  normalize: 1
+  loadInBackground: 1
+  ambisonic: 0
+  3D: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+'.ltrim();
+
+    }
+
+    /**
+     * Turns "Load In Background" on in the meta of a sound that exists already.
+     * Returns `null` when there is nothing to change.
+     */
+    public static function audioMetaInBackground(meta:String):Null<String> {
+
+        final off = 'loadInBackground: 0';
+        if (meta.indexOf('AudioImporter:') == -1 || meta.indexOf(off) == -1) return null;
+        return meta.replace(off, 'loadInBackground: 1');
+
+    }
+
     public static function generateGuid():String {
 
         // Fully random and silly way to generate unity GUID

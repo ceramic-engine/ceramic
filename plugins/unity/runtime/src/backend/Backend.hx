@@ -33,6 +33,7 @@ using ceramic.Extensions;
 #end
 @:allow(Main)
 @:allow(backend.Textures)
+@:allow(backend.Audio)
 class Backend implements tracker.Events implements spec.Backend {
 
 /// Public API

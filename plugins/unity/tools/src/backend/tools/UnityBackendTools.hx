@@ -310,6 +310,19 @@ class UnityBackendTools implements tools.spec.BackendTools {
                 tools.Files.setToSameLastModified(srcPath, dstPath);
             }
 
+            if (!listOnly && sounds.exists(srcPath)) {
+                // A sound is decoded by Unity away from the main thread ("Load In
+                // Background"), in a new project and in one that exists already
+                var dstMetaPath = dstPath + '.meta';
+                if (!sys.FileSystem.exists(dstMetaPath)) {
+                    File.saveContent(dstMetaPath, UnityMeta.generateAudioMeta());
+                }
+                else {
+                    var inBackground = UnityMeta.audioMetaInBackground(File.getContent(dstMetaPath));
+                    if (inBackground != null) File.saveContent(dstMetaPath, inBackground);
+                }
+            }
+
             if (rawImageBytes && rawImageExtensions.exists(ext)) {
                 var rawPath = Path.join([dstAssetsPath, asset.name]) + '.bytes';
                 if (!listOnly && !tools.Files.haveSameLastModified(srcPath, rawPath)) {

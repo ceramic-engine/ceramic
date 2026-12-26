@@ -26,6 +26,18 @@ namespace CeramicAudio
             public global::CeramicAudio.Worklets.ceramic.AudioFilterWorklet* worklet;
         }
 
+        struct ClipLoad
+        {
+            public AudioClip clip;
+            public float* data;
+            public int frames;
+            public int channels;
+            public int sampleRate;
+            // Frames copied so far
+            public int read;
+            public bool used;
+        }
+
         struct PendingFree
         {
             // 0: raw memory, 1: arena
@@ -40,6 +52,13 @@ namespace CeramicAudio
 
         static readonly List<SoundData> sounds = new List<SoundData>();
         static readonly Stack<int> freeSounds = new Stack<int>();
+
+        static readonly List<ClipLoad> clipLoads = new List<ClipLoad>();
+        static readonly Stack<int> freeClipLoads = new Stack<int>();
+        // Frames read from a clip in one call: a third of a second at 48 kHz
+        const int ClipChunkFrames = 16384;
+        static float[] clipChunk;
+        static readonly System.Diagnostics.Stopwatch clipTimer = new System.Diagnostics.Stopwatch();
 
         static readonly int[] generations = new int[Engine.VoiceCount];
         static readonly bool[] slotUsed = new bool[Engine.VoiceCount];
@@ -69,6 +88,8 @@ namespace CeramicAudio
             hostObject = null;
             sounds.Clear();
             freeSounds.Clear();
+            clipLoads.Clear();
+            freeClipLoads.Clear();
             freeSlots.Clear();
             filters.Clear();
             pendingFrees.Clear();
@@ -289,6 +310,11 @@ namespace CeramicAudio
             float* data = (float*)HxMem.Alloc((count > 0 ? count : 1) * sizeof(float));
             for (long i = 0; i < count; i++) data[i] = interleaved[i];
 
+            return AddSound(data, frames, channels, sampleRate);
+        }
+
+        static int AddSound(float* data, int frames, int channels, int sampleRate)
+        {
             SoundData sound = new SoundData { data = data, frames = frames, channels = channels, sampleRate = sampleRate, used = true };
             if (freeSounds.Count > 0)
             {
@@ -300,16 +326,123 @@ namespace CeramicAudio
             return sounds.Count - 1;
         }
 
+        /// <summary>What ContinueSoundFromClip returns while there is more to do.</summary>
+        public const int ClipPending = -2;
+
         /// <summary>
-        /// Keeps a copy of the samples of a clip, or -1 if they cannot be
-        /// read (a clip that is streamed or not decompressed on load).
+        /// Starts to make a sound from the samples of a clip. Nothing is
+        /// read yet: ContinueSoundFromClip does it, a part at a time. Returns
+        /// what to give it, or -1.
         /// </summary>
-        public static int CreateSoundFromClip(AudioClip clip)
+        public static int BeginSoundFromClip(AudioClip clip)
         {
             if (clip == null) return -1;
-            float[] samples = new float[clip.samples * clip.channels];
-            if (!clip.GetData(samples, 0)) return -1;
-            return CreateSound(samples, clip.samples, clip.channels, clip.frequency);
+            ClipLoad load = new ClipLoad { clip = clip, used = true };
+            if (freeClipLoads.Count > 0)
+            {
+                int free = freeClipLoads.Pop();
+                clipLoads[free] = load;
+                return free;
+            }
+            clipLoads.Add(load);
+            return clipLoads.Count - 1;
+        }
+
+        /// <summary>
+        /// Goes on with a sound started by BeginSoundFromClip, for about
+        /// the given time (0 or less: to the end). Returns the id of the
+        /// sound once it is whole, ClipPending while it is not, or -1 if
+        /// the samples cannot be read (a clip that is streamed or not
+        /// decompressed on load). After anything but ClipPending, the load
+        /// is over and must not be continued again.
+        ///
+        /// A clip imported with "Load In Background" is decoded by Unity
+        /// away from the main thread, and nothing here waits for it. Any
+        /// other clip is decoded at once by the first call, however long
+        /// that takes.
+        /// </summary>
+        public static int ContinueSoundFromClip(int load, double seconds)
+        {
+            if (load < 0 || load >= clipLoads.Count || !clipLoads[load].used) return -1;
+            ClipLoad state = clipLoads[load];
+            AudioClip clip = state.clip;
+            if (clip == null) return EndClipLoad(load, state, false);
+
+            if (state.data == null)
+            {
+                AudioDataLoadState loaded = clip.loadState;
+                if (loaded == AudioDataLoadState.Unloaded)
+                {
+                    clip.LoadAudioData();
+                    loaded = clip.loadState;
+                }
+                if (loaded == AudioDataLoadState.Loading) return ClipPending;
+                if (loaded != AudioDataLoadState.Loaded) return EndClipLoad(load, state, false);
+
+                state.frames = clip.samples;
+                state.channels = clip.channels;
+                state.sampleRate = clip.frequency;
+                if (state.channels <= 0 || state.frames < 0) return EndClipLoad(load, state, false);
+                long count = (long)state.frames * state.channels;
+                state.data = (float*)HxMem.Alloc((count > 0 ? count : 1) * sizeof(float));
+                clipLoads[load] = state;
+            }
+
+            clipTimer.Restart();
+            while (state.read < state.frames)
+            {
+                int frames = state.frames - state.read;
+                if (frames > ClipChunkFrames) frames = ClipChunkFrames;
+                // GetData fills the whole array it is given, and starts again
+                // from the first sample past the end of the clip: the array
+                // of the last part is no longer than what is left
+                float[] chunk;
+                if (frames == ClipChunkFrames)
+                {
+                    if (clipChunk == null || clipChunk.Length != ClipChunkFrames * state.channels)
+                    {
+                        clipChunk = new float[ClipChunkFrames * state.channels];
+                    }
+                    chunk = clipChunk;
+                }
+                else
+                {
+                    chunk = new float[frames * state.channels];
+                }
+                if (!clip.GetData(chunk, state.read)) return EndClipLoad(load, state, false);
+                long bytes = (long)chunk.Length * sizeof(float);
+                fixed (float* source = chunk)
+                {
+                    System.Buffer.MemoryCopy(source, state.data + (long)state.read * state.channels, bytes, bytes);
+                }
+                state.read += frames;
+                if (seconds > 0 && clipTimer.Elapsed.TotalSeconds >= seconds) break;
+            }
+            clipLoads[load] = state;
+
+            if (state.read < state.frames) return ClipPending;
+            return EndClipLoad(load, state, true);
+        }
+
+        /// <summary>
+        /// Gives up a sound started by BeginSoundFromClip that is still
+        /// pending.
+        /// </summary>
+        public static void CancelSoundFromClip(int load)
+        {
+            if (load < 0 || load >= clipLoads.Count || !clipLoads[load].used) return;
+            EndClipLoad(load, clipLoads[load], false);
+        }
+
+        static int EndClipLoad(int load, ClipLoad state, bool success)
+        {
+            int id = -1;
+            // The audio thread never saw these samples: freed at once
+            if (success) id = AddSound(state.data, state.frames, state.channels, state.sampleRate);
+            else if (state.data != null) HxMem.Free(state.data);
+            clipLoads[load] = new ClipLoad();
+            freeClipLoads.Push(load);
+            return id;
         }
 
         static bool ValidSound(int id) { return id >= 0 && id < sounds.Count && sounds[id].used; }

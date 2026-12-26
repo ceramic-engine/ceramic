@@ -2,6 +2,7 @@ package backend;
 
 import ceramic.Path;
 import unityengine.AudioClip;
+import unityengine.ResourceRequest;
 
 using StringTools;
 
@@ -65,15 +66,20 @@ class Audio implements spec.Audio {
      * 1. Normalizes the path (absolute or relative to assets)
      * 2. Checks if already loaded (returns cached with increased retain count)
      * 3. Checks if currently loading (adds callback to queue)
-     * 4. Loads via Unity's Resources.Load<AudioClip> API
+     * 4. Loads via Unity's Resources API
      * 5. Hands the samples of the clip to the audio engine, and unloads the clip
      * 6. Caches the result and notifies all waiting callbacks
+     *
+     * Unless the load is synchronous, it takes several frames and does not
+     * hold the app: the samples are copied a part at a time, and a clip
+     * imported with "Load In Background" (what the unity build of ceramic
+     * sets) is decoded by Unity away from the main thread.
      *
      * File extensions are automatically stripped for Unity Resources API.
      * HTTP/HTTPS URLs are not currently supported.
      *
      * @param path Path to the audio file (relative to Resources or absolute)
-     * @param options Loading options (currently unused)
+     * @param options Loading options (`loadMethod`)
      * @param _done Callback with loaded AudioResource or null on failure
      */
     #end
@@ -137,29 +143,71 @@ class Audio implements spec.Audio {
         if (extension != null && soundExtensions.indexOf(extension.toLowerCase()) != -1) {
             unityPath = unityPath.substr(0, unityPath.length - extension.length - 1);
         }
-        var unityResource:AudioClip = untyped __cs__('UnityEngine.Resources.Load<UnityEngine.AudioClip>({0})', unityPath);
+        final synchronous = options != null && options.loadMethod == SYNC;
 
-        var resource:AudioResourceImpl = null;
-        if (unityResource != null) {
-            // The engine keeps the samples: the clip is not needed anymore
-            final soundId = CeramicAudioApi.CreateSoundFromClip(unityResource);
-            if (soundId >= 0) {
-                resource = new AudioResourceImpl(path, soundId);
-                loadedAudioResources.set(path, resource);
+        function finish(resource:AudioResourceImpl) {
+            var callbacks = loadingAudioCallbacks.get(path);
+            loadingAudioCallbacks.remove(path);
+            for (callback in callbacks) {
+                callback(resource);
             }
-            else {
-                ceramic.Shortcuts.log.error('Failed to read the samples of audio clip: $path (its load type must be "Decompress On Load")');
-            }
-            untyped __cs__('UnityEngine.Resources.UnloadAsset({0})', unityResource);
         }
 
-        var callbacks = loadingAudioCallbacks.get(path);
-        loadingAudioCallbacks.remove(path);
-        for (callback in callbacks) {
-            callback(resource);
+        // The engine keeps the samples of the clip: they are copied a part at a
+        // time, over as many frames as it takes, so that a long sound does not
+        // hold the app. A synchronous load copies them all at once
+        function readClip(clip:AudioClip) {
+            if (clip == null) {
+                finish(null);
+                return;
+            }
+            final clipLoad = CeramicAudioApi.BeginSoundFromClip(clip);
+            var readMore:Void->Void = null;
+            readMore = function() {
+                final soundId = CeramicAudioApi.ContinueSoundFromClip(clipLoad, synchronous ? 0 : LOAD_SECONDS_PER_FRAME);
+                if (soundId == CLIP_PENDING) {
+                    ceramic.App.app.backend.onceNextUpdate(readMore);
+                    return;
+                }
+                var resource:AudioResourceImpl = null;
+                if (soundId >= 0) {
+                    resource = new AudioResourceImpl(path, soundId);
+                    loadedAudioResources.set(path, resource);
+                }
+                else {
+                    ceramic.Shortcuts.log.error('Failed to read the samples of audio clip: $path (its load type must be "Decompress On Load")');
+                }
+                // The clip is not needed anymore
+                untyped __cs__('UnityEngine.Resources.UnloadAsset({0})', clip);
+                finish(resource);
+            };
+            readMore();
+        }
+
+        if (synchronous) {
+            readClip(untyped __cs__('UnityEngine.Resources.Load<UnityEngine.AudioClip>({0})', unityPath));
+        }
+        else {
+            var request:ResourceRequest = untyped __cs__('UnityEngine.Resources.LoadAsync<UnityEngine.AudioClip>({0})', unityPath);
+            var checkRequest:Void->Void = null;
+            checkRequest = function() {
+                if (request.isDone) {
+                    readClip(cast request.asset);
+                }
+                else {
+                    ceramic.App.app.backend.onceNextUpdate(checkRequest);
+                }
+            };
+            checkRequest();
         }
 
     }
+
+    /** What `CeramicAudioApi.ContinueSoundFromClip` returns while there is more to read. */
+    static inline final CLIP_PENDING:Int = -2;
+
+    /** Time given at each frame to the copy of the samples of a sound that is loading, in seconds. */
+    static inline final LOAD_SECONDS_PER_FRAME:Float = 0.002;
 
     var nextSamplesBufferIndex:Int = 0;
 

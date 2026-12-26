@@ -41,7 +41,11 @@ extern class CeramicAudioApi {
 
     static function CreateSound(interleaved:cs.NativeArray<Single>, frames:Int, channels:Int, sampleRate:Int):Int;
 
-    static function CreateSoundFromClip(clip:AudioClip):Int;
+    static function BeginSoundFromClip(clip:AudioClip):Int;
+
+    static function ContinueSoundFromClip(load:Int, seconds:Float):Int;
+
+    static function CancelSoundFromClip(load:Int):Void;
 
     static function DestroySound(id:Int):Void;
 
