@@ -98,11 +98,25 @@ class PixelViewport extends Visual {
      * each on its own, the two would not change on the same frame, and the visual
      * would tremble on screen.
      *
-     * While this visual does not move, or without one, a view with a `density`
-     * above 1 moves exactly as `scroll()` says, even between two steps: it can
-     * scroll as slowly as wanted. It goes to a step when it stops (see `settleSpeed`).
+     * See `roundScroll` for what the view does while this visual does not move.
      */
     public var target:Visual = null;
+
+    /**
+     * Whether the view is always on a step of the texture.
+     *
+     * `false` (default): while `target` does not move, or without one, the view
+     * moves exactly as `scroll()` says, even between two steps, where the texture
+     * is blended. A view that scrolls slowly on its own shows no step. As soon as
+     * it stops, it is on a step again.
+     *
+     * `true`: the texture is always copied as it is, and a slow view advances a
+     * step, waits a few frames, advances again. For a view that follows something
+     * fast enough to hide it, a character that walks for instance.
+     *
+     * In both cases the view takes its steps with `target` while it moves.
+     */
+    public var roundScroll:Bool = false;
 
     /** Left of the world, when it does not start at zero (see `contentBounds()`). */
     public var contentX:Float = 0;
@@ -290,9 +304,9 @@ class PixelViewport extends Visual {
         final follows = target != null && !target.destroyed;
         final targetX = follows ? shownPosition(target, true) : 0;
         final targetY = follows ? shownPosition(target, false) : 0;
-        final settle = step * density;
-        scrollX = axisX.follow(x * density, targetX * density, contentX, contentWidth, width, density, follows, settle) / density + roundToStep(scrollOffsetX);
-        scrollY = axisY.follow(y * density, targetY * density, contentY, contentHeight, height, density, follows, settle) / density + roundToStep(scrollOffsetY);
+        final free = !roundScroll;
+        scrollX = axisX.follow(x * density, targetX * density, contentX, contentWidth, width, density, follows, free) / density + roundToStep(scrollOffsetX);
+        scrollY = axisY.follow(y * density, targetY * density, contentY, contentHeight, height, density, follows, free) / density + roundToStep(scrollOffsetY);
 
         final wholeX = Math.floor(scrollX + 0.0001);
         final wholeY = Math.floor(scrollY + 0.0001);
@@ -741,9 +755,9 @@ private class PixelViewportMotion {
  *
  * - while the visual moves, the view is placed from the step of the visual, at a
  *   whole distance that only changes when the real one is clearly different;
- * - while it does not, or when there is none, a view with a fine texture is free
- *   to be between two steps (see `glide()`). On a strict grid (`density` of 1) it
- *   is always on a step.
+ * - while it does not, or when there is none, a view with a fine texture can be
+ *   between two steps (see `glide()`), unless `PixelViewport.roundScroll` is set.
+ *   On a strict grid (`density` of 1) it is always on a step.
  */
 private class PixelViewportAxis {
 
@@ -778,9 +792,9 @@ private class PixelViewportAxis {
      * @param content Size of the world, or 0
      * @param size Size of the view
      * @param follows Whether there is a visual to follow
-     * @param settle How far the view can go on this frame to get back on a step, in steps
+     * @param free Whether the view can be between two steps (see `PixelViewport.roundScroll`)
      */
-    public function follow(edge:Float, target:Float, start:Float, content:Float, size:Float, density:Int, follows:Bool, settle:Float):Float {
+    public function follow(edge:Float, target:Float, start:Float, content:Float, size:Float, density:Int, follows:Bool, free:Bool):Float {
 
         final first = Math.round(start) * density;
         final last = first + (content - size) * density;
@@ -799,9 +813,9 @@ private class PixelViewportAxis {
         else if (content > 0 && edge >= last) {
             position = last;
         }
-        else if (density > 1 && exact != null && (!targetMoved || Math.abs(edge - exact) <= MOVED)) {
-            // Nothing to take steps with: the view is free to be between two of them
-            position = glide(edge, follows, settle);
+        else if (free && density > 1 && exact != null && (!targetMoved || Math.abs(edge - exact) <= MOVED)) {
+            // Nothing to take steps with: the view can be between two of them
+            position = glide(edge, follows);
             if (content > 0) position = Math.max(first, Math.min(last, position));
         }
         else if (exact == null || !follows) {
@@ -834,14 +848,12 @@ private class PixelViewportAxis {
      * however slowly. With a visual to follow, it does so from where it was, a step or
      * so away from its exact position: its distance to the visual does not jump.
      *
-     * When it stops, it goes to the closest step: the texture is then copied as it is.
+     * As soon as it stops, it is on the closest step: the texture is copied as it is.
      */
-    function glide(edge:Float, follows:Bool, settle:Float):Float {
+    function glide(edge:Float, follows:Bool):Float {
 
         if (Math.abs(edge - exact) > MOVED) return follows ? position + edge - exact : edge;
-
-        final goal = Math.round(position);
-        return goal > position ? Math.min(goal, position + settle) : Math.max(goal, position - settle);
+        return Math.round(position);
 
     }
 
