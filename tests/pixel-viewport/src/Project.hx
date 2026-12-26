@@ -84,6 +84,18 @@ class Project extends Entity {
                 for (speed in [0.2, 3.0, 11.0]) alone(density, speed);
                 catchUp(density);
             }
+            // A view that is always on a step follows the same way
+            rounded = true;
+            for (density in [4, 6]) {
+                for (speed in [10.0, 62.0, 150.0]) {
+                    follow(density, speed, 60, true, false);
+                    follow(density, speed, 60, false, false);
+                }
+                follow(density, 88, 60, true, true);
+                stayStill(density);
+                onSteps(density);
+            }
+            rounded = false;
             // The same with a world that does not start at zero
             originX = -3000;
             originY = 5008;
@@ -152,11 +164,15 @@ class Project extends Entity {
 
     var originY:Float = 0;
 
+    /** Whether the next viewports are always on a step (see `PixelViewport.roundScroll`). */
+    var rounded:Bool = false;
+
     function newViewport(density:Int):PixelViewport {
 
         final viewport = new PixelViewport();
         viewport.size(WIDTH, HEIGHT);
         viewport.fixedDensity = density;
+        viewport.roundScroll = rounded;
         viewport.contentBounds(originX, originY, WORLD, WORLD);
         return viewport;
 
@@ -188,8 +204,12 @@ class Project extends Entity {
         viewport.contentSize(0, 0);
         @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
         check('no limit, and between two steps while it moves: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.3 && viewport.scrollY == 5000.3);
-        for (i in 0...10) @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
-        check('on a step once it rests: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.25 && viewport.scrollY == 5000.25);
+        @:privateAccess viewport.scrollAfter(-50.3, 5000.3, 1 / 60);
+        check('on a step as soon as it stops: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -50.25 && viewport.scrollY == 5000.25);
+        viewport.roundScroll = true;
+        @:privateAccess viewport.scrollAfter(-70.3, 5020.3, 1 / 60);
+        check('always on a step when asked: ${viewport.scrollX}, ${viewport.scrollY}', viewport.scrollX == -70.25 && viewport.scrollY == 5020.25);
+        viewport.roundScroll = false;
 
         @:privateAccess viewport.scrollAfter(12.5, 7.75, 1 / 60);
         check('whole part on the content: ${viewport.content.x}, ${viewport.content.y}', viewport.content.x == -12 && viewport.content.y == -7);
@@ -380,7 +400,7 @@ class Project extends Entity {
 
             viewport.destroy();
         }
-        final name = 'density $density, $speed px/s, $rate frames/s, ${locked ? 'locked' : 'late'}${uneven ? ', uneven' : ''}${originX != 0 ? ', world from $originX, $originY' : ''}';
+        final name = 'density $density, ${rounded ? 'always on a step, ' : ''}$speed px/s, $rate frames/s, ${locked ? 'locked' : 'late'}${uneven ? ', uneven' : ''}${originX != 0 ? ', world from $originX, $originY' : ''}';
         check('$name: $trembles trembles', trembles == 0);
         check('$name: $backwards steps backwards', backwards == 0);
         if (density > 1) {
@@ -415,13 +435,13 @@ class Project extends Entity {
             if (Math.abs(viewport.scrollX - fromX) + Math.abs(viewport.scrollY - fromY) > 0.0001) moves++;
         }
         viewport.destroy();
-        check('density $density: a view that stays moved on $moves frames', moves == 0);
+        check('density $density${rounded ? ', always on a step' : ''}: a view that stays moved on $moves frames', moves == 0);
 
     }
 
     /**
      * A view that follows nothing scrolls exactly as asked, however slowly: no step is
-     * waited for. Once it stops, it goes to the closest step and stays there.
+     * waited for. As soon as it stops, it is on the closest step.
      */
     function alone(density:Int, speed:Float):Void {
 
@@ -436,16 +456,7 @@ class Project extends Entity {
             @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
             if (Math.abs(viewport.scrollX - x) + Math.abs(viewport.scrollY - y) > 0.000001) late++;
         }
-        var jumps = 0;
-        var lastX = viewport.scrollX;
-        var lastY = viewport.scrollY;
-        for (i in 0...30) {
-            @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
-            // Never faster than `settleSpeed`
-            if (Math.abs(viewport.scrollX - lastX) > 0.1001 || Math.abs(viewport.scrollY - lastY) > 0.1001) jumps++;
-            lastX = viewport.scrollX;
-            lastY = viewport.scrollY;
-        }
+        @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
         final restX = viewport.scrollX * density;
         final restY = viewport.scrollY * density;
         final onStep = Math.abs(restX - Math.round(restX)) < 0.0001 && Math.abs(restY - Math.round(restY)) < 0.0001;
@@ -453,7 +464,40 @@ class Project extends Entity {
         viewport.destroy();
         final name = 'density $density, alone at $speed px/s';
         check('$name: $late frames away from where it was asked', late == 0);
-        check('$name: rests on the closest step, $jumps jumps to get there', onStep && near && jumps == 0);
+        check('$name: on the closest step as soon as it stops', onStep && near);
+
+    }
+
+    /**
+     * With `roundScroll`, a view is on a step on every frame: alone, and while it catches
+     * up with a hero that stands still.
+     */
+    function onSteps(density:Int):Void {
+
+        var between = 0;
+        for (withHero in [false, true]) {
+            final viewport = newViewport(density);
+            if (withHero) {
+                final hero = new Quad();
+                hero.pos(WORLD * 0.5 + 0.3, WORLD * 0.5 + 0.7);
+                viewport.content.add(hero);
+                viewport.target = hero;
+                viewport.smoothMotion(hero);
+            }
+            var x = WORLD * 0.5 - WIDTH * 0.5 - 20.37;
+            var y = WORLD * 0.5 - HEIGHT * 0.5 - 9.21;
+            for (i in 0...300) {
+                x += 2.0 / 60;
+                y += 0.7 / 60;
+                @:privateAccess viewport.scrollAfter(x, y, 1 / 60);
+                final stepsX = viewport.scrollX * density;
+                final stepsY = viewport.scrollY * density;
+                if (Math.abs(stepsX - Math.round(stepsX)) > 0.0001 || Math.abs(stepsY - Math.round(stepsY)) > 0.0001) between++;
+                if (Math.abs(viewport.scrollX - x) > 2.0 / density || Math.abs(viewport.scrollY - y) > 2.0 / density) between++;
+            }
+            viewport.destroy();
+        }
+        check('density $density, always on a step: $between frames between two steps or far from where it was asked', between == 0);
 
     }
 
