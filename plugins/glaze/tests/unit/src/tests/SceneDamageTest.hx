@@ -202,6 +202,26 @@ class SceneDamageTest extends TestCase {
 
     }
 
+    function testASpriteThatChangesHowItKeepsItsPixelsIsDamaged() {
+
+        final damage = new SceneDamage();
+        final scene = (sharpness:Float) -> sceneOf(s -> {
+            final image = s.nextPolychromeSprite();
+            image.setBounds(10, 20, 30, 40);
+            image.setContentMask(0, 0, W, H);
+            image.setTile(0, 0, 0, 10, 10);
+            image.opacity = 1;
+            image.setPixelSharpness(sharpness, sharpness);
+            s.commitPolychromeSprite(image);
+        });
+        step(damage, scene(0));
+        assertEquals('0,0,0,0', step(damage, scene(0)));
+        // The same image, now drawn with its pixels kept: its bounds are drawn again
+        assertEquals('9,19,41,61', step(damage, scene(2)));
+        assertEquals('0,0,0,0', step(damage, scene(2)));
+
+    }
+
     static function sprite(scene:Scene, textureIndex:Int, x:Float, y:Float, w:Float, h:Float):Void {
         final s = scene.nextPolychromeSprite();
         s.setBounds(x, y, w, h);

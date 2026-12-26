@@ -1171,6 +1171,8 @@ class SceneDamage {
         put(sprite.cornerRadiusBottomLeft);
         put(sprite.grayscale ? 1 : 0);
         put(sprite.opacity);
+        put(sprite.pixelSharpnessX);
+        put(sprite.pixelSharpnessY);
         end(
             sprite.boundsX, sprite.boundsY, sprite.boundsX + sprite.boundsWidth, sprite.boundsY + sprite.boundsHeight,
             sprite.contentMaskX, sprite.contentMaskY, sprite.contentMaskWidth, sprite.contentMaskHeight

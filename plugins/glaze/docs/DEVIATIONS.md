@@ -1708,6 +1708,15 @@ Features Glaze adds to GPUI's API. Each one is off or neutral by default: an int
 - **Default.** With one window nothing changes. Nothing is called without a subscriber.
 - **Tests.** `WindowDragTest.testADragWithoutTheOptionStaysInItsWindow` (a window that draws again while another has the drag does not paint it; the end is told), `testADragEntersAnotherWindowAndIsDroppedThere`, `testTheDragIsShownByAnOsWindowOverNoWindow`, `testAStoppedDragLeavesNothingBehind`; `PlatformWindowTest.testADragInAnOsWindowStartsMovesAndEnds` unchanged.
 
+### ADD-023: an image that keeps its pixels when enlarged
+
+- **Component.** Port only: `ImageRendering.hx` (new), `Img.hx` (`imageRendering`, `ImageStyle.rendering`), `Window.hx` (`paintImage`, one more optional argument), `scene/PolychromeSprite.hx` (`pixelSharpnessX`, `pixelSharpnessY`, `pixelSharpnessOf`), `platform/SceneRenderable.hx`, `platform/SceneDamage.hx`, `shaders/GlazePolySprite.hx` (`vertexParams` is a `Vec4`, `textureSize`).
+- **Behaviour of GPUI.** Every image is sampled bilinear: a small pixel art image drawn larger than its pixels is blurred.
+- **What it does.** `img(source).imageRendering(ImageRendering.Pixelated)`: an image drawn larger than its pixels on both axes, in device pixels, keeps them. It is the sharp bilinear of `ceramic.PixelArt` (`shaders.PixelArt`, `sharpen`): each point is read nearer to the middle of its pixel, so the bilinear filter of the texture only blends on the edge between two pixels, and every pixel has the same width at a scale that is not a whole number. The sharpness follows the scale, per axis: `scale - 1`, which gives an edge about one device pixel wide, and plain bilinear at a scale of 1. An image drawn at its size or smaller on either axis is drawn as `Smooth`. Rounded corners, opacity and grayscale are unchanged. A texture whose own filter is nearest stays nearest.
+- **Default.** `ImageRendering.Smooth`: nothing changes for an image that does not ask (the sprite has a sharpness of 0 and the shader reads the texture where it did).
+- **Scope.** `img()` only. The emoji of a text and `paintTexture` (`visual()`) are always smooth.
+- **Tests.** `ImgTest.testAnImageIsDrawnSmoothUnlessAsked`, `testAPixelatedImageKeepsItsPixelsWhenEnlarged`, `testAPixelatedImageIsSmoothWhenReducedOnAnAxis`, `testThePixelSharpnessOfAScale`; `SceneDamageTest.testASpriteThatChangesHowItKeepsItsPixelsIsDamaged`. On real pixels: the Assets mode of the Ceramic editor, captured in Electron (WebGL).
+
 ## Decision policy
 
 Decided by the owner on 2026-10-29:

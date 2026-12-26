@@ -290,6 +290,70 @@ class ImgTest extends TestCase {
         assertEquals(0.5, sprite.opacity);
     }
 
+    function testAnImageIsDrawnSmoothUnlessAsked() {
+        addEmptyWindow();
+        // Enlarged four times, with nothing asked: bilinear, as GPUI draws it
+        draw(new Point(0, 0), new Size(100, 100), () -> img(testImageWithSize(10, 10)).size(px(40)));
+        var sprite = lastSprite();
+        assertEquals(0.0, sprite.pixelSharpnessX);
+        assertEquals(0.0, sprite.pixelSharpnessY);
+        draw(new Point(0, 0), new Size(100, 100), () -> img(testImageWithSize(10, 10)).size(px(40)).imageRendering(glaze.ImageRendering.Smooth));
+        sprite = lastSprite();
+        assertEquals(0.0, sprite.pixelSharpnessX);
+        assertEquals(0.0, sprite.pixelSharpnessY);
+    }
+
+    function testAPixelatedImageKeepsItsPixelsWhenEnlarged() {
+        addEmptyWindow();
+        final scaleFactor = cx.window.scaleFactor();
+        draw(new Point(0, 0), new Size(100, 100), () -> img(testImageWithSize(10, 10)).size(px(40)).imageRendering(glaze.ImageRendering.Pixelated));
+        var sprite = lastSprite();
+        // Four points of the window for a pixel of the image: the sharpness follows the scale in device pixels
+        assertEquals(4 * scaleFactor - 1, sprite.pixelSharpnessX);
+        assertEquals(4 * scaleFactor - 1, sprite.pixelSharpnessY);
+
+        // Each axis has its own scale
+        draw(new Point(0, 0), new Size(40, 40), () -> img(testImageWithSize(10, 5)).sizeFull().aspectSquare().objectFit(ObjectFit.Fill).imageRendering(glaze.ImageRendering.Pixelated));
+        sprite = lastSprite();
+        assertEquals(40 * scaleFactor, sprite.boundsWidth);
+        assertEquals(40 * scaleFactor, sprite.boundsHeight);
+        assertEquals(4 * scaleFactor - 1, sprite.pixelSharpnessX);
+        assertEquals(8 * scaleFactor - 1, sprite.pixelSharpnessY);
+    }
+
+    function testAPixelatedImageIsSmoothWhenReducedOnAnAxis() {
+        addEmptyWindow();
+        final scaleFactor = cx.window.scaleFactor();
+        // Reduced on both axes
+        draw(new Point(0, 0), new Size(100, 100), () -> img(testImageWithSize(200, 200)).size(px(40)).imageRendering(glaze.ImageRendering.Pixelated));
+        var sprite = lastSprite();
+        assertEquals(0.0, sprite.pixelSharpnessX);
+        assertEquals(0.0, sprite.pixelSharpnessY);
+
+        // Enlarged in width, reduced in height: smooth on both
+        draw(new Point(0, 0), new Size(60, 60), () -> img(testImageWithSize(10, 200)).sizeFull().aspectSquare().objectFit(ObjectFit.Fill).imageRendering(glaze.ImageRendering.Pixelated));
+        sprite = lastSprite();
+        assertEquals(60 * scaleFactor, sprite.boundsWidth);
+        assertEquals(60 * scaleFactor, sprite.boundsHeight);
+        assertEquals(0.0, sprite.pixelSharpnessX);
+        assertEquals(0.0, sprite.pixelSharpnessY);
+
+        // At its size in device pixels: nothing to keep
+        final exact = Std.int(40 * scaleFactor);
+        draw(new Point(0, 0), new Size(100, 100), () -> img(testImageWithSize(exact, exact)).size(px(40)).imageRendering(glaze.ImageRendering.Pixelated));
+        sprite = lastSprite();
+        assertEquals(0.0, sprite.pixelSharpnessX);
+        assertEquals(0.0, sprite.pixelSharpnessY);
+    }
+
+    function testThePixelSharpnessOfAScale() {
+        assertEquals(0.0, PolychromeSprite.pixelSharpnessOf(0.5));
+        assertEquals(0.0, PolychromeSprite.pixelSharpnessOf(1));
+        assertEquals(1.0, PolychromeSprite.pixelSharpnessOf(2));
+        // The default sharpness of `ceramic.PixelArt` is the one of an image drawn nine times larger
+        assertEquals(8.0, PolychromeSprite.pixelSharpnessOf(9));
+    }
+
     function testEmbeddedResourceLoadsAsynchronously() {
         useAssets(['images/rect.svg' => SVG_10x5]);
         addEmptyWindow();

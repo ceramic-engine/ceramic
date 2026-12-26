@@ -3590,12 +3590,12 @@ class Window implements WindowInvalidator {
         endMappedPaint();
     }
 
-    function paintImageTransformed(bounds:Bounds, imageBounds:Bounds, cornerRadii:Corners, data:RenderImage, frameIndex:Int, grayscale:Bool):Void {
+    function paintImageTransformed(bounds:Bounds, imageBounds:Bounds, cornerRadii:Corners, data:RenderImage, frameIndex:Int, grayscale:Bool, rendering:ImageRendering):Void {
         final s = etScalar();
         final mappedBounds = etBounds(bounds);
         final mappedImageBounds = etBounds(imageBounds);
         beginMappedPaint();
-        paintImage(mappedBounds, mappedImageBounds, cornerRadii.scale(s), data, frameIndex, grayscale);
+        paintImage(mappedBounds, mappedImageBounds, cornerRadii.scale(s), data, frameIndex, grayscale, rendering);
         endMappedPaint();
     }
 
@@ -4152,10 +4152,14 @@ class Window implements WindowInvalidator {
      *
      * The visible region rendered is `bounds.intersect(imageBounds)`, with `cornerRadii`
      * applied to `bounds`. Throws if `frameIndex` is not valid.
+     *
+     * `rendering` is specific to the Haxe port: with `Pixelated`, an image
+     * drawn larger than its pixels on both axes keeps them (see
+     * `ImageRendering`).
      */
-    public function paintImage(bounds:Bounds, imageBounds:Bounds, cornerRadii:Corners, data:RenderImage, frameIndex:Int, grayscale:Bool):Void {
+    public function paintImage(bounds:Bounds, imageBounds:Bounds, cornerRadii:Corners, data:RenderImage, frameIndex:Int, grayscale:Bool, rendering:ImageRendering = ImageRendering.Smooth):Void {
         if (etActive) {
-            paintImageTransformed(bounds, imageBounds, cornerRadii, data, frameIndex, grayscale);
+            paintImageTransformed(bounds, imageBounds, cornerRadii, data, frameIndex, grayscale, rendering);
             return;
         }
         final visibleBounds = bounds.intersect(imageBounds);
@@ -4226,6 +4230,15 @@ class Window implements WindowInvalidator {
         sprite.setCornerRadii(radii.topLeft, radii.topRight, radii.bottomRight, radii.bottomLeft);
         sprite.setTile(tile.textureId.index, tileX, tileY, tileW, tileH);
         sprite.opacity = elementOpacity;
+        if (rendering == ImageRendering.Pixelated && tileW > 0 && tileH > 0) {
+            // Device pixels drawn for one pixel of the image, on each axis
+            final scaleX = (right - left) / tileW;
+            final scaleY = (bottom - top) / tileH;
+            // Reduced or at its size on an axis: drawn smooth
+            if (scaleX > 1 && scaleY > 1) {
+                sprite.setPixelSharpness(glaze.scene.PolychromeSprite.pixelSharpnessOf(scaleX), glaze.scene.PolychromeSprite.pixelSharpnessOf(scaleY));
+            }
+        }
         scene.commitPolychromeSprite(sprite);
     }
 

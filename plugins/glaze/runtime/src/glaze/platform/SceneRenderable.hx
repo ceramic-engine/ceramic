@@ -419,6 +419,7 @@ class SceneRenderable extends Renderable {
     static final contrastUniform = new UniformCache('grayscaleEnhancedContrast');
     static final pathCoverageUniform = new UniformCache('pathCoverage');
     static final straightAlphaUniform = new UniformCache('straightAlpha');
+    static final textureSizeUniform = new UniformCache('textureSize');
     static final gradientColor1Uniform = new UniformCache('gradientColor1');
     static final gradientStopsUniform = new UniformCache('gradientStops');
 
@@ -1871,6 +1872,8 @@ class SceneRenderable extends Renderable {
         // (texture backed images) are premultiplied.
         final straightAlpha = CeramicAtlas.isStraightAlpha(atlasTexture);
         straightAlphaUniform.setFloat(polySpriteShader, straightAlpha ? 1.0 : 0.0);
+        // (read by the sprites that keep the pixels of their image, see `PolychromeSprite.pixelSharpnessX`)
+        textureSizeUniform.setVec2(polySpriteShader, atlasTexture.nativeWidthActual, atlasTexture.nativeHeightActual);
         useShader(draw, polySpriteShader);
         if (straightAlpha) {
             draw.setBlendFuncSeparate(
@@ -1918,6 +1921,8 @@ class SceneRenderable extends Renderable {
                 // vertexParams
                 draw.putFloatAttribute(14, sprite.grayscale ? 1.0 : 0.0);
                 draw.putFloatAttribute(15, sprite.opacity);
+                draw.putFloatAttribute(16, sprite.pixelSharpnessX);
+                draw.putFloatAttribute(17, sprite.pixelSharpnessY);
                 draw.endFloatAttributes();
 
                 draw.putUVs(

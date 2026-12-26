@@ -8,6 +8,11 @@ package shaders;
  * GPUI polychrome sprite primitive: an RGBA image or emoji from an atlas,
  * with rounded corners, opacity and optional grayscale.
  *
+ * Port addition: a sprite with a pixel sharpness keeps the pixels of an
+ * enlarged image, with the sharp bilinear of `shaders.PixelArt` (each point
+ * is read nearer to the middle of its pixel, so that the bilinear filter of
+ * the texture only blends on the edge between two pixels).
+ *
  * With `straightAlpha` set (polychrome atlas pages, straight alpha like
  * GPUI's), this is Metal's `polychrome_sprite_fragment`: the straight alpha
  * sample is returned with its alpha multiplied by the opacity and the corner
@@ -37,15 +42,15 @@ class GlazePolySprite_Vert extends Vert {
     @in var vertexContentMask:Vec4;
     /** top left, top right, bottom right, bottom left */
     @in var vertexCornerRadii:Vec4;
-    /** grayscale (0 or 1), opacity */
-    @in var vertexParams:Vec2;
+    /** grayscale (0 or 1), opacity, pixel sharpness on x and y (0: smooth) */
+    @in var vertexParams:Vec4;
 
     @out var tcoord:Vec2;
     @out var scenePosition:Vec2;
     @out var clipDistances:Vec4;
     @out var bounds:Vec4;
     @out var cornerRadii:Vec4;
-    @out var params:Vec2;
+    @out var params:Vec4;
 
     function main():Vec4 {
 
@@ -74,12 +79,15 @@ class GlazePolySprite_Frag extends Frag {
     /** 1 when the texture holds straight alpha texels, 0 when premultiplied */
     @param var straightAlpha:Float;
 
+    /** The size of the texture, in pixels */
+    @param var textureSize:Vec2;
+
     @in var tcoord:Vec2;
     @in var scenePosition:Vec2;
     @in var clipDistances:Vec4;
     @in var bounds:Vec4;
     @in var cornerRadii:Vec4;
-    @in var params:Vec2;
+    @in var params:Vec4;
 
     function pickCornerRadius(centerToPoint:Vec2, radii:Vec4):Float {
         if (centerToPoint.x < 0.0) {
@@ -116,13 +124,27 @@ class GlazePolySprite_Frag extends Frag {
         return signedDistanceToInsetQuad - cornerRadius;
     }
 
+    /** `shaders.PixelArt`'s `sharpen`, with the sharpness of the sprite */
+    function sharpen(px:Float, sharpness:Float):Float {
+        var norm:Float = (fract(px) - 0.5) * 2.0;
+        var norm2:Float = norm * norm;
+        return floor(px) + norm * pow(norm2, sharpness) / 2.0 + 0.5;
+    }
+
     /**
      * Fragment color. Kept out of `main()` because shade turns a nested
      * `return` in `main()` into a `fragColor` assignment without leaving it.
      */
     function fragmentColor():Vec4 {
 
-        var texSample:Vec4 = texture(mainTex, tcoord);
+        var coord:Vec2 = tcoord;
+        if (params.z > 0.0 && params.w > 0.0) {
+            coord = vec2(
+                sharpen(tcoord.x * textureSize.x, params.z) / textureSize.x,
+                sharpen(tcoord.y * textureSize.y, params.w) / textureSize.y
+            );
+        }
+        var texSample:Vec4 = texture(mainTex, coord);
 
         if (clipDistances.x < 0.0 || clipDistances.y < 0.0 || clipDistances.z < 0.0 || clipDistances.w < 0.0) {
             return vec4(0.0);

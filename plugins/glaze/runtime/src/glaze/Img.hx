@@ -103,6 +103,15 @@ class Img extends Element implements Styled {
         return this;
     }
 
+    /**
+     * Set how the pixels of the image are drawn when it is enlarged
+     * (`Smooth` by default). Specific to the Haxe port.
+     */
+    public function imageRendering(rendering:ImageRendering):Img {
+        imageStyle.rendering = rendering;
+        return this;
+    }
+
     /** Set a fallback function that will be invoked to render an error view should the image fail to load. */
     public function withFallback(fallback:() -> AnyElement):Img {
         imageStyle.fallback = fallback;
@@ -342,7 +351,7 @@ class Img extends Element implements Styled {
                     style.cornerRadiusBottomLeft.toPixels(remSize)
                 );
                 try {
-                    window.paintImage(bounds, newBounds, cornerRadii, data, frameIndex, imageStyle.grayscale);
+                    window.paintImage(bounds, newBounds, cornerRadii, data, frameIndex, imageStyle.grayscale, imageStyle.rendering);
                 }
                 catch (e:Dynamic) {
                     ceramic.Shortcuts.log.error('Failed to paint image: $e');
@@ -364,6 +373,9 @@ class ImageStyle {
     public var grayscale:Bool = false;
 
     public var objectFit:ObjectFit = ObjectFit.Contain;
+
+    /** Specific to the Haxe port. */
+    public var rendering:ImageRendering = ImageRendering.Smooth;
 
     public var loading:Null<() -> AnyElement> = null;
 
