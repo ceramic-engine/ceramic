@@ -179,6 +179,9 @@ class LevelsParser {
                     tileset.levelTileset = levelTileset;
                 }
 
+                // The collision shapes and the tags of its tiles
+                levelTileset.applyToTilesets();
+
                 nextFirstGid += levelTileset.endOfTiles();
             }
         }
@@ -449,6 +452,15 @@ class LevelsParser {
                     // Do not assign tiles
             }
 
+            if (layerInstance.def.collides) {
+                tilemapLayerData.collisionSource = switch layerInstance.def.type {
+                    case Tiles | AutoLayer: TILES;
+                    // The cells of a grid that draws nothing are the shapes themselves
+                    case IntGrid: hasRules(layerInstance.def) ? TILES : VALUES;
+                    case Entities: NONE;
+                }
+            }
+
             tilemapLayers.push(tilemapLayerData);
             layerInstance.ceramicLayer = tilemapLayerData;
             tilemapLayerData.levelLayer = layerInstance;
@@ -466,6 +478,18 @@ class LevelsParser {
 
         level.ceramicTilemap = tilemapData;
         tilemapData.level = level;
+
+    }
+
+    /** Whether a layer has a rule that can draw a tile. */
+    static function hasRules(def:LevelLayerDef):Bool {
+
+        if (def.autoRuleGroups == null) return false;
+        for (i in 0...def.autoRuleGroups.length) {
+            final rules = def.autoRuleGroups[i].rules;
+            if (rules != null && rules.length > 0) return true;
+        }
+        return false;
 
     }
 
@@ -631,6 +655,9 @@ class LevelsParser {
         var numTiles:Int = cols * rows;
         var needsCleanup:Bool = false;
 
+        // A tile that has a collision shape is kept whatever it draws: it collides
+        var hasShapes:Bool = tileset != null && tileset.hasCollisions;
+
         for (n in 0...numTiles) {
             result[n] = 0;
             tilesAlpha[n] = 1.0;
@@ -666,7 +693,8 @@ class LevelsParser {
                 // A tile with no visible pixel renders nothing: don't store it, so it takes no
                 // stacking slot and doesn't keep an opaque tile placed later from discarding what's behind
                 // (so does a tile that is in no image of the tileset)
-                var isEmpty = image == null || (skipEmptyTiles && (alpha <= 0 || image.isTileEmpty(tileInImage)));
+                var isEmpty = image == null || (skipEmptyTiles && (alpha <= 0 || image.isTileEmpty(tileInImage))
+                    && !(hasShapes && tileset.collisionOfTile(tileId) != TileCollision.NONE));
 
                 if (!isEmpty) {
                     var isOpaque = alpha == 1.0 && offsetX == 0 && offsetY == 0 && image.isTileOpaque(tileInImage);
@@ -675,7 +703,8 @@ class LevelsParser {
                     if (isOpaque) {
                         // Stacking opaque tile, so we can discard any tile behind that doesn't have offsets
                         while (result[index] != 0) {
-                            if (tilesOffsetX[index] == 0 && tilesOffsetY[index] == 0) {
+                            if (tilesOffsetX[index] == 0 && tilesOffsetY[index] == 0
+                                && !(hasShapes && tileset.collisionOfTile(tileset.tileOfGid(result[index].gid)) != TileCollision.NONE)) {
                                 // Found tile without offsets, discard it and shift all tiles above it downwards
                                 needsCleanup = true;
                                 var indexTarget = index;
@@ -692,7 +721,7 @@ class LevelsParser {
                                 tilesOffsetX[indexTarget] = 0;
                                 tilesOffsetY[indexTarget] = 0;
                             } else {
-                                // Found tile with offsets, leave it in and stack on top
+                                // Found tile with offsets (or with a collision shape), leave it in and stack on top
                                 index += numTiles;
                                 if (index >= result.length) {
                                     var start:Int = result.length;

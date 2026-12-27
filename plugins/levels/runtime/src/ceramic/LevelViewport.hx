@@ -895,19 +895,24 @@ class LevelViewport extends PixelViewport {
      *
      * A layer listed in `tilemap.collidableLayers` keeps its collisions: its raised layer
      * is added to the list, right after it. This is not needed for a layer drawn by rules,
-     * that collides with its grid.
+     * that collides with its grid. A layer that collides with the shapes of its tiles
+     * (`"collides": true` in the file) keeps them too: a raised tile collides where it is
+     * drawn, and counts as being in its own layer for a tile of shape `FREE` above it.
      *
      * @param layers The tile layers to take tiles from, by name
      * @param on     The layers that say where something stands, by name. Those that do not
-     *               have the grid of the layer the tiles are taken from are ignored
-     * @param keep   Optional: called for each taken tile, returns false to leave it on the ground
+     *               have the grid of the layer the tiles are taken from are ignored.
+     *               Null: no layer says it, `keep` alone decides, for each cell that has a tile
+     *               (it can read a tag of the tile: see `LevelTileset.tagsOfGid()`)
+     * @param keep   Optional: called for each taken tile, returns false to leave it on the ground.
+     *               Without `on`, it is called for each cell of the layer that has a tile
      * @return The layers that were created or changed in the current level, one for each
      *         layer of `layers` found in it with tiles
      */
     public function raiseTiles(layers:Array<String>, on:Array<String>,
         ?keep:(layer:TilemapLayerData, column:Int, row:Int)->Bool):Array<TilemapLayer> {
 
-        raises.push(new LevelViewportRaise(layers.copy(), on.copy(), keep));
+        raises.push(new LevelViewportRaise(layers.copy(), on != null ? on.copy() : null, keep));
         for (of in shown) splitLayers(of);
         updateSlot();
 
@@ -958,7 +963,7 @@ class LevelViewport extends PixelViewport {
             }
             if (named && (!data.shouldRenderTiles || (data.computedTiles == null && data.tiles == null))) named = false;
             if (!named && !placed) continue;
-            final split = new LevelViewportSplit(of, data, of.x, of.y);
+            final split = new LevelViewportSplit(of, data, of.x, of.y, i);
             if (named) {
                 split.share(source, raises);
                 of.raised.push(split);
@@ -974,6 +979,7 @@ class LevelViewport extends PixelViewport {
 
         // What says where something stands can change too
         for (raise in raises) {
+            if (raise.on == null) continue;
             for (name in raise.on) {
                 final data = source.layer(name);
                 if (data != null) {
@@ -1203,7 +1209,11 @@ private class LevelViewportSplit {
 
     final y:Int;
 
-    public function new(of:LevelViewportShown, source:TilemapLayerData, x:Int, y:Int) {
+    /**
+     * @param index The place of `source` in the layers of its level: the raised layer goes
+     *              at the end of the list, and its collision shapes still count as being there
+     */
+    public function new(of:LevelViewportShown, source:TilemapLayerData, x:Int, y:Int, index:Int) {
 
         this.of = of;
         this.source = source;
@@ -1211,6 +1221,9 @@ private class LevelViewportSplit {
         this.y = y;
         copySettings(lowered, source.name);
         copySettings(raised, source.name + LevelViewport.RAISED);
+        final order = source.collisionOrder >= 0 ? source.collisionOrder : index;
+        lowered.collisionOrder = order;
+        raised.collisionOrder = order;
         lowered.explicitDepth = source.explicitDepth;
         lowered.levelLayer = source.levelLayer;
         source.onTilesChange(of, changed);
@@ -1237,6 +1250,7 @@ private class LevelViewportSplit {
         data.blending = source.blending;
         data.color = source.color;
         data.shader = source.shader;
+        data.collisionSource = source.collisionSource;
 
     }
 
@@ -1272,6 +1286,17 @@ private class LevelViewportSplit {
         final stands:Array<Bool> = [for (_ in 0...cells) false];
         for (raise in raises) {
             if (!raise.layers.contains(source.name)) continue;
+            if (raise.on == null) {
+                // No layer says where something stands: `keep` alone does, for each cell that has a tile
+                if (raise.keep == null) continue;
+                for (i in 0...tiles.length) {
+                    final cell = i % cells;
+                    if (!stands[cell] && tiles[i] != 0 && raise.keep(source, cell % source.columns, Std.int(cell / source.columns))) {
+                        stands[cell] = true;
+                    }
+                }
+                continue;
+            }
             for (name in raise.on) {
                 final on = tilemapData.layer(name);
                 if (on == null || on.tiles == null || on.columns != source.columns || on.rows != source.rows) continue;

@@ -53,6 +53,17 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * otherwise. LDtk has no such thing: an export writes the two keys as they
  * are, LDtk ignores them, and an import reads them back.
  *
+ * A tileset gives a collision shape to its tiles: `collisions`, an object
+ * with a key for each shape that has tiles and the list of these tiles
+ * (`"TopHalf": [14, 15]`, see `COLLISIONS` for the shapes). A layer that
+ * says `"collides": true` collides: each tile it draws with the shape its
+ * tileset gives it, and an IntGrid layer that has no rule with its cells,
+ * whose values are then the shapes themselves (1 is `Full`, 2 is `Free`,
+ * the place of the shape in `COLLISIONS`). LDtk has no such thing: an
+ * export writes the two keys as they are, the shapes of a tileset of
+ * several images shared between the tilesets its images become, LDtk
+ * ignores them, and an import reads them back.
+ *
  * This class is pure: it reads and gives trees (see `LevelsJson`) and never
  * touches a file. The auto tiles of an exported file are left empty: the
  * rule engine fills them (see `LevelsExport` in the runtime of the plugin).
@@ -77,6 +88,18 @@ class LevelsFormat {
 
     /** What the `display` of a layer is when the layer does not say: filled while it is the layer being edited. */
     public static final DEFAULT_LAYER_DISPLAY:Array<String> = ['Fill'];
+
+    /**
+     * The collision shapes a tileset can give a tile, as the keys of its `collisions`
+     * name them, in the order of `ceramic.TileCollision`: the place of a shape in this
+     * list is the value of a cell of an IntGrid layer that collides. A tile that is in
+     * none has the first one, `None`, which is never written.
+     */
+    public static final COLLISIONS:Array<String> = [
+        'None', 'Full', 'Free', 'TopHalf', 'BottomHalf', 'LeftHalf', 'RightHalf', 'MiddleRow', 'MiddleColumn',
+        'TopLeft', 'TopCenter', 'TopRight', 'LeftCenter', 'Center', 'RightCenter', 'BottomLeft', 'BottomCenter', 'BottomRight',
+        'TopThin', 'BottomThin', 'LeftThin', 'RightThin', 'TopWide', 'BottomWide', 'LeftWide', 'RightWide'
+    ];
 
     /** The color of a type of entity that says none: the one LDtk gives a new type. */
     public static inline final DEFAULT_ENTITY_COLOR = '#94D9B3';
@@ -309,6 +332,89 @@ class LevelsFormat {
     }
 
     /**
+     * The collision shape a tileset gives a tile, as `COLLISIONS` names it, or null
+     * when it gives it none.
+     */
+    public static function collisionOfTile(tileset:LevelsJsonObject, tile:Int):Null<String> {
+
+        if (!(tileset.get('collisions') is LevelsJsonObject)) return null;
+        final shapes:LevelsJsonObject = tileset.get('collisions');
+        for (name in shapes.keys) {
+            if (!(shapes.get(name) is Array)) continue;
+            final tiles:Array<Dynamic> = shapes.get(name);
+            for (held in tiles) if (Std.int(held) == tile) return name;
+        }
+        return null;
+
+    }
+
+    /**
+     * Gives a tile of a tileset its collision shape, by a name of `COLLISIONS`. Null or
+     * `None` takes its shape away. The `collisions` of the tileset are then written as
+     * `withCollisions` writes them.
+     */
+    public static function setCollisionOfTile(tileset:LevelsJsonObject, tile:Int, shape:Null<String>):Void {
+
+        final byTile = collisionsByTile(tileset);
+        if (shape == null || shape == COLLISIONS[0]) byTile.remove(tile);
+        else byTile.set(tile, shape);
+        withCollisions(tileset, byTile);
+
+    }
+
+    /** The collision shape of each tile of a tileset that has one, as `COLLISIONS` names it. */
+    public static function collisionsByTile(tileset:LevelsJsonObject):Map<Int,String> {
+
+        final result = new Map<Int,String>();
+        if (!(tileset.get('collisions') is LevelsJsonObject)) return result;
+        final shapes:LevelsJsonObject = tileset.get('collisions');
+        for (name in shapes.keys) {
+            if (!(shapes.get(name) is Array)) continue;
+            final tiles:Array<Dynamic> = shapes.get(name);
+            for (held in tiles) if (!result.exists(Std.int(held))) result.set(Std.int(held), name);
+        }
+        return result;
+
+    }
+
+    /**
+     * Writes the `collisions` of a tileset from the shape of each tile: a key for each
+     * shape that has tiles, in the order of `COLLISIONS` (then the names that are not
+     * in it, in the order of the alphabet), each with its tiles from the lowest. The
+     * key keeps its place in the tileset, and goes when no tile has a shape.
+     */
+    public static function withCollisions(tileset:LevelsJsonObject, byTile:Map<Int,String>):Void {
+
+        final lists = new Map<String,Array<Int>>();
+        for (tile => name in byTile) {
+            if (name == null || name == COLLISIONS[0]) continue;
+            if (!lists.exists(name)) lists.set(name, []);
+            lists.get(name).push(tile);
+        }
+        final names = [for (name in lists.keys()) name];
+        names.sort((a, b) -> {
+            final ia = COLLISIONS.indexOf(a);
+            final ib = COLLISIONS.indexOf(b);
+            if (ia != -1 && ib != -1) return ia - ib;
+            if (ia != -1) return -1;
+            if (ib != -1) return 1;
+            return a < b ? -1 : (a > b ? 1 : 0);
+        });
+        if (names.length == 0) {
+            tileset.remove('collisions');
+            return;
+        }
+        final shapes = new LevelsJsonObject();
+        for (name in names) {
+            final tiles = lists.get(name);
+            tiles.sort((a, b) -> a - b);
+            shapes.set(name, ([for (tile in tiles) tile] : Array<Dynamic>));
+        }
+        tileset.set('collisions', shapes);
+
+    }
+
+    /**
      * Gives the tiles of a tileset other numbers, everywhere a document
      * writes one: the tiles put down by hand in the layers that draw with
      * the tileset, the tiles of the rules of these layers, and what the
@@ -356,6 +462,18 @@ class LevelsFormat {
                 }
                 if (apply) item.set('tileIds', kept);
             }
+            final shapes = collisionsByTile(tileset);
+            final keptShapes = new Map<Int,String>();
+            var shapesChanged = false;
+            for (from => name in shapes) {
+                final next = to(from);
+                if (next != from) {
+                    result.entries++;
+                    shapesChanged = true;
+                }
+                if (next >= 0 && !keptShapes.exists(next)) keptShapes.set(next, name);
+            }
+            if (apply && shapesChanged) withCollisions(tileset, keptShapes);
         }
 
         final layerTilesets = new Map<String,String>();
@@ -997,7 +1115,7 @@ private class TilesetMerge extends Conversion {
         kept.set('id', finalId);
         if (name != null) kept.set('name', name);
         // (what it says of its tiles, after its images)
-        for (key in ['tagsEnum', 'tags', 'customData']) {
+        for (key in ['collisions', 'tagsEnum', 'tags', 'customData']) {
             if (!kept.exists(key)) continue;
             final value:Dynamic = kept.get(key);
             kept.remove(key);
@@ -1044,6 +1162,18 @@ private class TilesetMerge extends Conversion {
                 result.entries++;
             }
             kept.set('customData', all);
+        }
+
+        final shapes = LevelsFormat.collisionsByTile(other);
+        var withShape = 0;
+        for (_ in shapes) withShape++;
+        if (withShape > 0) {
+            final all = LevelsFormat.collisionsByTile(kept);
+            for (tile => shape in shapes) {
+                all.set(movedTile(id, tile, oldImages, newFirsts), shape);
+                result.entries++;
+            }
+            LevelsFormat.withCollisions(kept, all);
         }
 
         final tags = LevelsFormat.items(other.get('tags'));
@@ -1492,6 +1622,16 @@ private class ImageSplit extends Conversion {
                         kept.push(copy);
                     }
                     out.set(key, kept);
+                case 'collisions':
+                    // The shapes of the tiles of this image, under the numbers they have in it
+                    final kept = new Map<Int,String>();
+                    var any = false;
+                    for (tile => shape in LevelsFormat.collisionsByTile(tileset)) {
+                        if (LevelsFormat.imageIndexOfTile(images, tile) != index) continue;
+                        kept.set(tile - first, shape);
+                        any = true;
+                    }
+                    if (any) LevelsFormat.withCollisions(out, kept);
                 default:
                     out.set(key, LevelsJson.copy(tileset.get(key)));
             }

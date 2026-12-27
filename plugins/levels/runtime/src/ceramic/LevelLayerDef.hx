@@ -50,6 +50,14 @@ class LevelLayerDef {
     public var inactiveDisplay:Array<String> = [];
 
     /**
+     * Whether the layer collides: the `collides` of the file. Each tile it draws then
+     * collides with the shape its tileset gives it (`LevelTileset.collisionOfTile()`), and
+     * the cells of an IntGrid layer that has no rule are the shapes themselves
+     * (see `TileCollision` and `TilemapLayerData.collisionSource`).
+     */
+    public var collides:Bool = false;
+
+    /**
      * Width and height of the grid in pixels
      */
     public var gridSize:Int;
@@ -158,6 +166,7 @@ class LevelLayerDef {
             displayOpacity = reading.float(node, 'opacity', 1);
             if (node.exists('display')) display = displayOf(node.get('display'));
             inactiveDisplay = displayOf(node.get('inactiveDisplay'));
+            collides = reading.bool(node, 'collides', false);
             gridSize = Std.int(node.get('gridSize'));
             name = node.get('name');
             intGridValues = [for (item in LevelsFormat.items(node.get('intGridValues'))) new LevelIntGridValue(item)];
