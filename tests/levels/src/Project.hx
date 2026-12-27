@@ -52,6 +52,7 @@ class Project extends Entity {
             try {
                 check('assets: loaded', success);
                 ownTilesets();
+                layerDisplay();
             }
             catch (e) {
                 fail('uncaught: $e');
@@ -69,6 +70,7 @@ class Project extends Entity {
                 rulesAtTheEdge();
                 spawnOfAWorld();
                 ownTilesets();
+                layerDisplay();
             }
             catch (e:Dynamic) {
                 fail('uncaught: $e');
@@ -1253,6 +1255,46 @@ class Project extends Entity {
         // (a tile that was left out does not hide what the rules give in its cell anymore: one more tile there)
         check('own tilesets: exported tiles of rules (${ids(tilesOf(0, 1, 'autoLayerTiles'))} of rules ${rules(tilesOf(0, 1, 'autoLayerTiles'))})',
             ids(tilesOf(0, 1, 'autoLayerTiles')) == '3,1,1' && rules(tilesOf(0, 1, 'autoLayerTiles')) == '104,101,101' && tilesOf(1, 1, 'autoLayerTiles').length == 0);
+
+    }
+
+    /**
+     * How an editor draws the cells of an IntGrid layer (`display`, `inactiveDisplay`): read with their
+     * defaults, and kept by an export to LDtk and back.
+     */
+    function layerDisplay():Void {
+
+        final text = mixedText.text;
+        if (text == null) return;
+        final parser = new ceramic.LevelsParser();
+        final doc = parser.readDocument(text);
+        final defs = ceramic.LevelsFormat.items(doc.get('layers'));
+        final grid = [for (def in defs) if (def.get('type') == 'IntGrid') def][0];
+        check('layer display: an IntGrid layer in the file', grid != null);
+        if (grid == null) return;
+        final name:String = grid.get('name');
+
+        // A layer that says nothing is filled while it is edited, and not shown otherwise
+        var read = parser.levelsOfDocument(doc).defs.layer(name);
+        check('layer display: defaults (${read.display}, ${read.inactiveDisplay})', read.display.join(',') == 'Fill' && read.inactiveDisplay.length == 0);
+
+        // What it says is read in the order of the format, and what the format does not know is left out
+        grid.set('display', (['Outline', 'Fill', 'Dots'] : Array<Dynamic>));
+        grid.set('inactiveDisplay', (['Hatch'] : Array<Dynamic>));
+        read = parser.levelsOfDocument(doc).defs.layer(name);
+        check('layer display: read (${read.display}, ${read.inactiveDisplay})', read.display.join(',') == 'Fill,Outline' && read.inactiveDisplay.join(',') == 'Hatch');
+
+        // An empty list is not the default: nothing is drawn
+        grid.set('display', ([] : Array<Dynamic>));
+        read = parser.levelsOfDocument(doc).defs.layer(name);
+        check('layer display: empty (${read.display})', read.display.length == 0);
+
+        // LDtk does not know the two keys: an export writes them as they are, and an import gives them back
+        grid.set('display', (['Fill', 'Hatch'] : Array<Dynamic>));
+        final back = ceramic.LevelsFormat.fromLdtk(ceramic.LevelsFormat.toLdtk(ceramic.LevelsFormat.withoutOwnTilesets(doc)));
+        final again = [for (def in ceramic.LevelsFormat.items(back.get('layers'))) if (def.get('name') == name) def][0];
+        check('layer display: kept by LDtk and back', again != null && ceramic.LevelsJson.print(again.get('display')) == ceramic.LevelsJson.print(grid.get('display'))
+            && ceramic.LevelsJson.print(again.get('inactiveDisplay')) == ceramic.LevelsJson.print(grid.get('inactiveDisplay')));
 
     }
 
