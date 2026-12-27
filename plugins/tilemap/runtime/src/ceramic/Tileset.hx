@@ -366,6 +366,92 @@ class Tileset extends Model {
 
     }
 
+/// Collision shapes and tags
+
+    /**
+     * Changes each time a tileset is given other collision shapes or other tags:
+     * what was computed from them is computed again when this number is not the same.
+     */
+    @:allow(ceramic)
+    static var collisionsVersion:Int = 0;
+
+    /**
+     * The collision shape of each tile, by tile index (its gid minus `firstGid`), or null
+     * when no tile has one. A tile past the end of the list has none.
+     *
+     * A layer whose `collisionSource` is `TILES` collides with these shapes. Give a new
+     * list or call `setCollisionOfTile()` to change a shape: a list changed in place is not seen.
+     */
+    @serialize public var collisions(default, set):ReadOnlyArray<TileCollision> = null;
+    function set_collisions(collisions:ReadOnlyArray<TileCollision>):ReadOnlyArray<TileCollision> {
+        this.collisions = collisions;
+        collisionsVersion++;
+        return collisions;
+    }
+
+    /**
+     * The tags of each tile, by tile index, as bits: what each bit means is up to what
+     * fills this list (the levels plugin gives a bit to each tag of the tileset). Null
+     * when no tile has a tag.
+     *
+     * A collision can leave out the tiles that have some of these bits: see
+     * `Tilemap.solidAt()` and `ArcadeWorld.collideBodyVsTilemaps()`.
+     */
+    @serialize public var tileTags(default, set):ReadOnlyArray<Int> = null;
+    function set_tileTags(tileTags:ReadOnlyArray<Int>):ReadOnlyArray<Int> {
+        this.tileTags = tileTags;
+        collisionsVersion++;
+        return tileTags;
+    }
+
+    /** The collision shape of a tile, by tile index: `NONE` when it has none. */
+    public function collisionOfTile(index:Int):TileCollision {
+
+        final collisions = unobservedCollisions;
+        return collisions != null && index >= 0 && index < collisions.length ? collisions.unsafeGet(index) : TileCollision.NONE;
+
+    }
+
+    /** Gives a tile its collision shape, by tile index. */
+    public function setCollisionOfTile(index:Int, collision:TileCollision):Void {
+
+        assert(index >= 0, 'Invalid tile index: $index');
+
+        var list:Array<TileCollision> = unobservedCollisions != null ? unobservedCollisions.original : null;
+        if (list == null) {
+            if (collision == TileCollision.NONE) return;
+            list = [];
+        }
+        while (list.length <= index) list.push(TileCollision.NONE);
+        list[index] = collision;
+        collisions = list;
+
+    }
+
+    /** The tags of a tile as bits, by tile index: 0 when it has none. */
+    public function tagsOfTile(index:Int):Int {
+
+        final tileTags = unobservedTileTags;
+        return tileTags != null && index >= 0 && index < tileTags.length ? tileTags.unsafeGet(index) : 0;
+
+    }
+
+    /** Gives a tile its tags as bits, by tile index. */
+    public function setTagsOfTile(index:Int, tags:Int):Void {
+
+        assert(index >= 0, 'Invalid tile index: $index');
+
+        var list:Array<Int> = unobservedTileTags != null ? unobservedTileTags.original : null;
+        if (list == null) {
+            if (tags == 0) return;
+            list = [];
+        }
+        while (list.length <= index) list.push(0);
+        list[index] = tags;
+        tileTags = list;
+
+    }
+
 /// Lifecycle
 
     override function destroy() {

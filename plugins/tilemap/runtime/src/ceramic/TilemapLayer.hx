@@ -56,6 +56,13 @@ class TilemapLayer extends Visual {
      */
     @event function tileMeshesChange();
 
+    /**
+     * The place of this layer among the layers of its tilemap when their collision shapes
+     * are put one over the other (see `TilemapLayerData.collisionOrder`). Computed by the tilemap.
+     */
+    @:allow(ceramic.Tilemap)
+    public var collisionOrder(default, null):Int = 0;
+
     #if plugin_arcade
 
     /**

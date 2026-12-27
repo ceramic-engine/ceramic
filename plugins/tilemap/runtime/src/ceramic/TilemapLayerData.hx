@@ -48,6 +48,7 @@ import ceramic.LdtkData;
  * @see TilemapLayer
  * @see TilemapTile
  */
+@:access(ceramic.TilemapData)
 class TilemapLayerData extends Model {
 
     #if plugin_ldtk
@@ -212,6 +213,76 @@ class TilemapLayerData extends Model {
      * The height of a tile in this layer
      */
     @serialize public var tileHeight:Int = -1;
+
+    /**
+     * Whether this layer collides with shapes, and where it takes them from: the shape
+     * its tileset gives each of its tiles (`TILES`), or the values of its cells (`VALUES`).
+     * See `TileCollision`.
+     *
+     * A layer that has shapes collides without being listed in `Tilemap.collidableLayers`.
+     * `NONE` (default): the layer has no shape. Listed in `Tilemap.collidableLayers`, it
+     * collides as before shapes existed, each cell that is not empty as a whole.
+     *
+     * A tilemap that already shows this layer sees a change of this value once its
+     * `collidableLayersDirty` is set.
+     */
+    public var collisionSource:TilemapCollisionSource = NONE;
+
+    /**
+     * The place of this layer among the layers of its tilemap when their shapes are put
+     * one over the other: a tile whose shape is `FREE` frees what the layers below it
+     * have where it is drawn. -1 (default): the place the layer has in the list of
+     * layers of the tilemap, the first one being the lowest.
+     */
+    public var collisionOrder:Int = -1;
+
+    /** The shapes of the tiles of this layer, computed when asked for (see `collisionShapes()`). */
+    var computedShapes:TilemapLayerShapes = null;
+
+    /**
+     * The collision shape of each tile of this layer, or null when the layer has no shape
+     * (see `collisionSource`). They are computed again when the tiles of the layer or the
+     * shapes of the tilesets were replaced since the last call.
+     *
+     * @param tilemapData The tilemap this layer is in: its tilesets give the shapes of the tiles
+     */
+    public function collisionShapes(tilemapData:TilemapData):TilemapLayerShapes {
+
+        final source = collisionSource;
+        if (source == NONE) return null;
+
+        // The tiles the layer draws, or the values of its cells
+        var tiles:ReadOnlyArray<TilemapTile> = null;
+        var offsetsX:ReadOnlyArray<Int> = null;
+        var offsetsY:ReadOnlyArray<Int> = null;
+        if (source == VALUES) {
+            tiles = unobservedTiles;
+        }
+        else if (unobservedComputedTiles != null) {
+            tiles = unobservedComputedTiles;
+            offsetsX = unobservedComputedTilesOffsetX;
+            offsetsY = unobservedComputedTilesOffsetY;
+        }
+        else if (unobservedShouldRenderTiles) {
+            tiles = unobservedTiles;
+            offsetsX = unobservedTilesOffsetX;
+            offsetsY = unobservedTilesOffsetY;
+        }
+
+        var shapes = computedShapes;
+        if (shapes == null) {
+            shapes = new TilemapLayerShapes();
+            computedShapes = shapes;
+        }
+        if (shapes.tiles != tiles || shapes.source != source || shapes.version != Tileset.collisionsVersion
+            || shapes.cells != unobservedColumns * unobservedRows
+            || (source == TILES && (shapes.offsetsX != offsetsX || shapes.offsetsY != offsetsY
+                || shapes.tilesets != (tilemapData != null ? tilemapData.unobservedTilesets : null)))) {
+            shapes.compute(this, tilemapData, source, tiles, offsetsX, offsetsY);
+        }
+        return shapes;
+
+    }
 
     /**
      * A shorthand to set `columns` and `rows`
