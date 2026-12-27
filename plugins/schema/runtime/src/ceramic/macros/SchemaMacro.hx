@@ -564,8 +564,9 @@ class SchemaMacro {
         if (tile != null) {
             var rect = objectOf(tile);
             var tileset = rect.exists('tileset') ? rect.get('tileset') : macro null;
+            var image = rect.exists('image') ? rect.get('image') : macro null;
             inline function number(key:String):Expr return rect.exists(key) ? rect.get(key) : macro 0;
-            kept.push({ field: 'tile', expr: macro new ceramic.SchemaTile($tileset, Std.int(${number('x')}), Std.int(${number('y')}), Std.int(${number('w')}), Std.int(${number('h')})) });
+            kept.push({ field: 'tile', expr: macro new ceramic.SchemaTile($tileset, Std.int(${number('x')}), Std.int(${number('y')}), Std.int(${number('w')}), Std.int(${number('h')}), $image) });
         }
         var icon = editor.get('icon');
         if (icon != null) {

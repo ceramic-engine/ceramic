@@ -626,7 +626,8 @@ class Schema {
                 var width = Reflect.hasField(raw, 'w') ? numberOf(raw, 'w') : numberOf(raw, 'width');
                 var height = Reflect.hasField(raw, 'h') ? numberOf(raw, 'h') : numberOf(raw, 'height');
                 var tileset:Dynamic = Reflect.field(raw, 'tileset');
-                return new SchemaTile(tileset != null ? '' + tileset : field.tileset, Std.int(numberOf(raw, 'x')), Std.int(numberOf(raw, 'y')), Std.int(width), Std.int(height));
+                var image:Dynamic = Reflect.field(raw, 'image');
+                return new SchemaTile(tileset != null ? '' + tileset : field.tileset, Std.int(numberOf(raw, 'x')), Std.int(numberOf(raw, 'y')), Std.int(width), Std.int(height), image != null ? '' + image : null);
             case TABLE:
                 // (a table that is no `Map` of Haxe is made by its converter: here, what the file writes with its values converted)
                 return field.tableType == null ? mapOf(field, raw) : plainTable(field, raw);
