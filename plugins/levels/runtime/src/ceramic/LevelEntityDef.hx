@@ -133,6 +133,20 @@ class LevelEntityDef {
     }
 
     /**
+     * The texture the tile of this type is drawn from: the one of the image its rectangle
+     * is in, in the tileset of the type. Null when there is none or when it is not loaded.
+     */
+    public var tileTexture(get, never):Texture;
+    function get_tileTexture():Texture {
+
+        if (tileset == null) return null;
+        if (tileRect != null && tileRect.image != null && tileRect.tileset == tileset) return tileRect.texture;
+        var ceramicTileset = tileset.ceramicTileset;
+        return ceramicTileset != null ? ceramicTileset.texture : null;
+
+    }
+
+    /**
      * Returns `true` if entities instances having this entity definition
      * can be rendered with the given `renderMode`. Will also check that
      * the definition is not using internal icons as well, as they should not be rendered anyway.
@@ -143,14 +157,8 @@ class LevelEntityDef {
 
         var result = false;
         if (this.renderMode == renderMode) {
-            if (tileset != null) {
-                var ceramicTileset = tileset.ceramicTileset;
-                if (ceramicTileset != null) {
-                    var texture = ceramicTileset.texture;
-                    if (texture != null) {
-                        result = true;
-                    }
-                }
+            if (tileTexture != null) {
+                result = true;
             }
         }
 

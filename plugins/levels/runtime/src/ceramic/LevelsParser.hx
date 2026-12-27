@@ -117,65 +117,69 @@ class LevelsParser {
 
         // Parse tilesets
         var nextFirstGid = 1;
-        var ceramicTilesets = [];
         if (levelsData.defs.tilesets != null && levelsData.defs.tilesets.length > 0) {
             var tilesetDefs = levelsData.defs.tilesets;
             for (i in 0...tilesetDefs.length) {
                 var levelTileset = tilesetDefs[i];
-                var tileset = new Tileset();
 
                 // LDtk doesn't have this notion of global tile id (gid)
                 // and tileset "first gid", so we'll have to convert the
                 // data to be compatible because that's what Ceramic needs.
-                tileset.firstGid = nextFirstGid;
+                // Each image of a tileset is a tileset for Ceramic: the gid of
+                // a tile is its number in the tileset plus `nextFirstGid`
+                for (j in 0...levelTileset.images.length) {
+                    var levelImage = levelTileset.images[j];
+                    var tileset = new Tileset();
 
-                tileset.name = levelTileset.name;
-                tileset.tileWidth = levelTileset.tileGridSize;
-                tileset.tileHeight = levelTileset.tileGridSize;
-                tileset.spacing = levelTileset.spacing;
-                tileset.margin = levelTileset.padding;
-                tileset.tileCount = levelTileset.cWid * levelTileset.cHei;
-                tileset.columns = levelTileset.cWid;
+                    tileset.firstGid = nextFirstGid + levelImage.firstId;
 
-                if (levelTileset.relPath != null) {
-                    var image = new TilesetImage();
+                    tileset.name = levelTileset.name;
+                    tileset.tileWidth = levelTileset.tileGridSize;
+                    tileset.tileHeight = levelTileset.tileGridSize;
+                    tileset.spacing = levelImage.spacing;
+                    tileset.margin = levelImage.padding;
+                    tileset.tileCount = levelImage.cWid * levelImage.cHei;
+                    tileset.columns = levelImage.cWid;
 
-                    // Need to cleanup images when destroying related tileset
-                    tileset.onDestroy(image, function(_) image.destroy());
+                    if (levelImage.relPath != null) {
+                        var image = new TilesetImage();
 
-                    image.width = levelTileset.pxWid;
-                    image.height = levelTileset.pxHei;
-                    image.source = levelTileset.relPath;
+                        // Need to cleanup images when destroying related tileset
+                        tileset.onDestroy(image, function(_) image.destroy());
 
-                    // A texture that is deliberately not loaded must not be reported
-                    // as a failure when reading pixels back later
-                    levelTileset.textureSkipped = loadTexture == null || (skip != null && skip.contains(levelTileset.relPath));
+                        image.width = levelImage.pxWid;
+                        image.height = levelImage.pxHei;
+                        image.source = levelImage.relPath;
 
-                    if (loadTexture != null) {
-                        if (skip == null || !skip.contains(levelTileset.relPath)) {
-                            (function(image:TilesetImage, levelTileset:LevelTileset) {
-                                loadTexture(levelTileset.relPath, function(asset:ImageAsset) {
-                                    #if plugin_ase
-                                    @:privateAccess asset.aseTexWidth = levelTileset.pxWid;
-                                    @:privateAccess asset.aseTexHeight = levelTileset.pxHei;
-                                    @:privateAccess asset.asePadding = levelTileset.padding;
-                                    @:privateAccess asset.aseSpacing = levelTileset.spacing;
-                                    #end
-                                }, function(texture:Texture) {
-                                    image.texture = texture;
-                                });
-                            })(image, levelTileset);
+                        // A texture that is deliberately not loaded must not be reported
+                        // as a failure when reading pixels back later
+                        levelImage.textureSkipped = loadTexture == null || (skip != null && skip.contains(levelImage.relPath));
+
+                        if (loadTexture != null) {
+                            if (skip == null || !skip.contains(levelImage.relPath)) {
+                                (function(image:TilesetImage, levelImage:LevelTilesetImage) {
+                                    loadTexture(levelImage.relPath, function(asset:ImageAsset) {
+                                        #if plugin_ase
+                                        @:privateAccess asset.aseTexWidth = levelImage.pxWid;
+                                        @:privateAccess asset.aseTexHeight = levelImage.pxHei;
+                                        @:privateAccess asset.asePadding = levelImage.padding;
+                                        @:privateAccess asset.aseSpacing = levelImage.spacing;
+                                        #end
+                                    }, function(texture:Texture) {
+                                        image.texture = texture;
+                                    });
+                                })(image, levelImage);
+                            }
                         }
+
+                        tileset.image = image;
                     }
 
-                    tileset.image = image;
+                    levelImage.ceramicTileset = tileset;
+                    tileset.levelTileset = levelTileset;
                 }
 
-                levelTileset.ceramicTileset = tileset;
-                tileset.levelTileset = levelTileset;
-                nextFirstGid += tileset.tileCount;
-
-                ceramicTilesets.push(tileset);
+                nextFirstGid += levelTileset.endOfTiles();
             }
         }
         else {
@@ -240,38 +244,49 @@ class LevelsParser {
 
         for (t in 0...defs.length) {
             var levelTileset = defs[t];
-            if (levelTileset.textureSkipped || levelTileset.relPath == null) continue;
-
-            var tileset = levelTileset.ceramicTileset;
-            var texture:Texture = (tileset != null && tileset.image != null) ? tileset.image.texture : null;
-            if (texture == null || texture.destroyed) {
-                log.error('LDtk tileset ${levelTileset.name} has no loaded texture');
-                return false;
+            for (j in 0...levelTileset.images.length) {
+                if (!computeImagePixelData(levelsData, levelTileset, levelTileset.images[j]))
+                    return false;
             }
+        }
 
-            if (!readTilesetPixelData(levelTileset, texture)) {
-                return false;
-            }
+        return true;
 
-            // Keep the cache in sync with hot reloaded textures. Bound to the tileset, so the
-            // subscription goes away with it when the LDtk data is rebuilt.
-            if (texture.asset != null) {
-                texture.asset.onReplaceTexture(tileset, function(newTexture:Texture, prevTexture:Texture) {
-                    var prevEmpty = levelTileset.emptyTiles;
-                    var prevOpaque = levelTileset.opaqueTilesFromPixels;
-                    if (newTexture == null || !readTilesetPixelData(levelTileset, newTexture)) {
-                        // Can't fail the asset anymore: fall back to "unknown", which filters nothing
-                        levelTileset.emptyTiles = null;
-                        levelTileset.opaqueTilesFromPixels = null;
-                        log.error('Failed to refresh pixel data of LDtk tileset ${levelTileset.name} after texture reload');
-                    }
-                    // Levels converted with the previous data are now stale: let listeners rebuild them
-                    if (!sameTileFlags(prevEmpty, levelTileset.emptyTiles) || !sameTileFlags(prevOpaque, levelTileset.opaqueTilesFromPixels)) {
-                        log.debug('LDtk tileset ${levelTileset.name}: pixel data changed, notifying');
-                        levelsData.notifyTilesetsPixelDataChange();
-                    }
-                });
-            }
+    }
+
+    function computeImagePixelData(levelsData:Levels, levelTileset:LevelTileset, levelImage:LevelTilesetImage):Bool {
+
+        if (levelImage.textureSkipped || levelImage.relPath == null) return true;
+
+        var tileset = levelImage.ceramicTileset;
+        var texture:Texture = (tileset != null && tileset.image != null) ? tileset.image.texture : null;
+        if (texture == null || texture.destroyed) {
+            log.error('LDtk tileset ${levelTileset.name} has no loaded texture');
+            return false;
+        }
+
+        if (!readTilesetPixelData(levelImage, texture)) {
+            return false;
+        }
+
+        // Keep the cache in sync with hot reloaded textures. Bound to the tileset, so the
+        // subscription goes away with it when the LDtk data is rebuilt.
+        if (texture.asset != null) {
+            texture.asset.onReplaceTexture(tileset, function(newTexture:Texture, prevTexture:Texture) {
+                var prevEmpty = levelImage.emptyTiles;
+                var prevOpaque = levelImage.opaqueTilesFromPixels;
+                if (newTexture == null || !readTilesetPixelData(levelImage, newTexture)) {
+                    // Can't fail the asset anymore: fall back to "unknown", which filters nothing
+                    levelImage.emptyTiles = null;
+                    levelImage.opaqueTilesFromPixels = null;
+                    log.error('Failed to refresh pixel data of LDtk tileset ${levelTileset.name} after texture reload');
+                }
+                // Levels converted with the previous data are now stale: let listeners rebuild them
+                if (!sameTileFlags(prevEmpty, levelImage.emptyTiles) || !sameTileFlags(prevOpaque, levelImage.opaqueTilesFromPixels)) {
+                    log.debug('LDtk tileset ${levelTileset.name}: pixel data changed, notifying');
+                    levelsData.notifyTilesetsPixelDataChange();
+                }
+            });
         }
 
         return true;
@@ -290,14 +305,16 @@ class LevelsParser {
     }
 
     /**
-     * Reads the pixels of one tileset texture and fills `emptyTiles` and
-     * `opaqueTilesFromPixels` of its definition.
+     * Reads the pixels of the texture of one image of a tileset and fills its
+     * `emptyTiles` and `opaqueTilesFromPixels`.
      *
-     * @param levelTileset The tileset definition to fill
+     * @param levelImage The image of a tileset to fill
      * @param texture Its loaded texture
      * @return `false` if pixels could not be read
      */
-    function readTilesetPixelData(levelTileset:LevelTileset, texture:Texture):Bool {
+    function readTilesetPixelData(levelImage:LevelTilesetImage, texture:Texture):Bool {
+
+        var levelTileset = levelImage.tileset;
 
         var pixels:ceramic.UInt8Array = null;
         try {
@@ -317,8 +334,8 @@ class LevelsParser {
 
         var density = texture.density;
         var grid = levelTileset.tileGridSize;
-        var count = levelTileset.cWid * levelTileset.cHei;
-        var stride = grid + levelTileset.spacing;
+        var count = levelImage.cWid * levelImage.cHei;
+        var stride = grid + levelImage.spacing;
         var fw = Math.round(grid * density);
         var fh = Math.round(grid * density);
         var empty = new haxe.ds.Vector<Bool>(count);
@@ -327,8 +344,8 @@ class LevelsParser {
         var numOpaque = 0;
 
         for (i in 0...count) {
-            var fx = Math.round(((i % levelTileset.cWid) * stride + levelTileset.padding) * density);
-            var fy = Math.round((Std.int(i / levelTileset.cWid) * stride + levelTileset.padding) * density);
+            var fx = Math.round(((i % levelImage.cWid) * stride + levelImage.padding) * density);
+            var fy = Math.round((Std.int(i / levelImage.cWid) * stride + levelImage.padding) * density);
 
             // A tile outside the texture is neither empty nor opaque: unchanged behavior
             if (fx < 0 || fy < 0 || fx + fw > texW || fy + fh > texH) {
@@ -360,8 +377,8 @@ class LevelsParser {
             if (allFull) numOpaque++;
         }
 
-        levelTileset.emptyTiles = empty;
-        levelTileset.opaqueTilesFromPixels = opaque;
+        levelImage.emptyTiles = empty;
+        levelImage.opaqueTilesFromPixels = opaque;
         log.debug('LDtk tileset ${levelTileset.name}: $numEmpty empty and $numOpaque opaque tiles out of $count');
 
         return true;
@@ -412,9 +429,11 @@ class LevelsParser {
             tilemapLayerData.columns = layerInstance.cWid;
             tilemapLayerData.rows = layerInstance.cHei;
 
-            tilemapLayerData.shouldRenderTiles = (layerInstance.tileset != null || layerInstance.gridTilesets != null);
+            tilemapLayerData.shouldRenderTiles = (layerInstance.tileset != null);
 
-            useTileset(usedTilesets, layerInstance.tileset);
+            // The first image of its tileset, then the images its tiles are in
+            if (layerInstance.tileset != null && layerInstance.tileset.images.length > 0)
+                useTileset(usedTilesets, layerInstance.tileset.images[0]);
             useTilesetsOfTiles(usedTilesets, layerInstance);
 
             switch layerInstance.def.type {
@@ -450,12 +469,12 @@ class LevelsParser {
 
     }
 
-    /** Adds the Ceramic tileset of a tileset to a list, at its place by first gid, when it is not there yet. */
-    static function useTileset(usedTilesets:Array<Tileset>, tileset:LevelTileset):Void {
+    /** Adds the Ceramic tileset of an image of a tileset to a list, at its place by first gid, when it is not there yet. */
+    static function useTileset(usedTilesets:Array<Tileset>, image:LevelTilesetImage):Void {
 
-        if (tileset == null || tileset.ceramicTileset == null)
+        if (image == null || image.ceramicTileset == null)
             return;
-        var used = tileset.ceramicTileset;
+        var used = image.ceramicTileset;
         var at = usedTilesets.length;
         for (i in 0...usedTilesets.length) {
             var other = usedTilesets[i];
@@ -469,27 +488,33 @@ class LevelsParser {
     }
 
     /**
-     * Adds the tilesets the tiles of a layer name themselves: those of the tiles put down
-     * by hand, and those of its groups of rules, applied or not.
+     * Adds the Ceramic tilesets of the images the tiles of a layer are in: those of
+     * the tiles put down by hand, and those of the tiles its rules gave.
      */
     static function useTilesetsOfTiles(usedTilesets:Array<Tileset>, layerInstance:LevelLayer):Void {
 
-        var tilesets = layerInstance.gridTilesets;
-        if (tilesets != null) {
-            var last:LevelTileset = null;
-            for (i in 0...tilesets.length) {
-                var tileset = tilesets[i];
-                if (tileset != last) {
-                    useTileset(usedTilesets, tileset);
-                    last = tileset;
-                }
+        var tileset = layerInstance.tileset;
+        if (tileset == null)
+            return;
+        useTilesetsOfTileList(usedTilesets, tileset, layerInstance.gridTiles);
+        useTilesetsOfTileList(usedTilesets, tileset, layerInstance.autoLayerTiles);
+
+    }
+
+    static function useTilesetsOfTileList(usedTilesets:Array<Tileset>, tileset:LevelTileset, levelTiles:Array<Int>):Void {
+
+        if (levelTiles == null)
+            return;
+        var last:LevelTilesetImage = null;
+        var i = 0;
+        var end = levelTiles.length - 5;
+        while (i < end) {
+            var image = tileset.imageOfTile(levelTiles[i]);
+            if (image != last) {
+                useTileset(usedTilesets, image);
+                last = image;
             }
-        }
-        var groups = layerInstance.def != null ? layerInstance.def.autoRuleGroups : null;
-        if (groups != null) {
-            for (i in 0...groups.length) {
-                useTileset(usedTilesets, groups[i].tileset);
-            }
+            i += 7;
         }
 
     }
@@ -516,7 +541,7 @@ class LevelsParser {
         var tilesAlpha:Array<Float> = [];
         var tilesOffsetX:Array<Int> = [];
         var tilesOffsetY:Array<Int> = [];
-        tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.gridTilesets, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
+        tilemapLayerData.tiles = convertLevelTiles(layerInstance.gridTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
         tilemapLayerData.tilesAlpha = !allEqual(tilesAlpha, 1.0) ? tilesAlpha : null;
         tilemapLayerData.tilesOffsetX = !allEqual(tilesOffsetX, 0) ? tilesOffsetX : null;
         tilemapLayerData.tilesOffsetY = !allEqual(tilesOffsetY, 0) ? tilesOffsetY : null;
@@ -531,8 +556,8 @@ class LevelsParser {
 
         if (layerInstance.ceramicLayer == null)
             return;
-        // A tile may name a tileset the tilemap of the level did not use yet
-        if (layerInstance.gridTilesets != null && layerInstance.level != null && layerInstance.level.ceramicTilemap != null)
+        // A tile may be in an image the tilemap of the level did not use yet
+        if (layerInstance.level != null && layerInstance.level.ceramicTilemap != null)
             useTilesetsOfTiles(layerInstance.level.ceramicTilemap.tilesets, layerInstance);
         fillTileLayerData(layerInstance, layerInstance.ceramicLayer, skipEmptyTiles);
 
@@ -550,7 +575,7 @@ class LevelsParser {
         var tilesAlpha:Array<Float> = [];
         var tilesOffsetX:Array<Int> = [];
         var tilesOffsetY:Array<Int> = [];
-        tilemapLayerData.computedTiles = convertLevelTiles(layerInstance.autoLayerTiles, layerInstance.tileset, layerInstance.autoLayerTilesets, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
+        tilemapLayerData.computedTiles = convertLevelTiles(layerInstance.autoLayerTiles, layerInstance.tileset, layerInstance.cWid, layerInstance.cHei, layerInstance.def.gridSize, tilesAlpha, tilesOffsetX, tilesOffsetY, skipEmptyTiles);
         tilemapLayerData.shouldRenderTiles = (tilemapLayerData.computedTiles != null);
         tilemapLayerData.computedTilesAlpha = !allEqual(tilesAlpha, 1.0) ? tilesAlpha : null;
         tilemapLayerData.computedTilesOffsetX = !allEqual(tilesOffsetX, 0) ? tilesOffsetX : null;
@@ -566,8 +591,8 @@ class LevelsParser {
 
         if (layerInstance.ceramicLayer == null || layerInstance.level == null)
             return;
-        // A rule may draw with a tileset the tilemap of the level did not use yet
-        if (layerInstance.autoLayerTilesets != null && layerInstance.level.ceramicTilemap != null)
+        // A rule may give a tile of an image the tilemap of the level did not use yet
+        if (layerInstance.level.ceramicTilemap != null)
             useTilesetsOfTiles(layerInstance.level.ceramicTilemap.tilesets, layerInstance);
         fillAutoLayerData(layerInstance.level, layerInstance, layerInstance.ceramicLayer, skipEmptyTiles);
 
@@ -585,9 +610,8 @@ class LevelsParser {
      * - Preserves tile offsets and alpha values
      *
      * @param levelTiles Raw tile data from LDtk (7 integers per tile)
-     * @param tileset The tileset definition for GID mapping
-     * @param tilesets The tileset of each tile when some have one of their own (one entry
-     *                 per tile, `null` for the tileset of the layer), or `null` when none has
+     * @param tileset The tileset definition for GID mapping: a tile is a number of this
+     *                tileset, and the image it is in gives its gid
      * @param cols Number of columns in the layer
      * @param rows Number of rows in the layer
      * @param gridSize The grid cell size in pixels
@@ -596,16 +620,12 @@ class LevelsParser {
      * @param tilesOffsetY Output array for tile Y offsets
      * @return Array of TilemapTile objects, or null if no tiles
      */
-    static function convertLevelTiles(levelTiles:Array<Int>, tileset:LevelTileset, tilesets:Array<LevelTileset>, cols:Int, rows:Int, gridSize:Int, tilesAlpha:Array<Float>, tilesOffsetX:Array<Int>, tilesOffsetY:Array<Int>, skipEmptyTiles:Bool):Array<TilemapTile> {
+    static function convertLevelTiles(levelTiles:Array<Int>, tileset:LevelTileset, cols:Int, rows:Int, gridSize:Int, tilesAlpha:Array<Float>, tilesOffsetX:Array<Int>, tilesOffsetY:Array<Int>, skipEmptyTiles:Bool):Array<TilemapTile> {
 
         if (levelTiles == null || levelTiles.length == 0)
             return null;
 
         var result:Array<TilemapTile> = [];
-        var layerTileset = tileset;
-        var layerFirstGid:Int = tileset != null && tileset.ceramicTileset != null ? tileset.ceramicTileset.firstGid : 0;
-        var firstGid:Int = layerFirstGid;
-        var tileIndex:Int = 0;
         var i:Int = 0;
         var end:Int = levelTiles.length - 5;
         var numTiles:Int = cols * rows;
@@ -628,19 +648,10 @@ class LevelsParser {
             var offsetY:Int = levelTiles[i + 3] - row * gridSize;
             var alpha:Float = levelTiles[i + 6] * 1.0 / 4096.0;
 
-            if (tilesets != null) {
-                // The tileset this tile names, or the one of the layer
-                var own = tileIndex < tilesets.length ? tilesets[tileIndex] : null;
-                if (own != null) {
-                    tileset = own;
-                    firstGid = own.ceramicTileset != null ? own.ceramicTileset.firstGid : 0;
-                }
-                else {
-                    tileset = layerTileset;
-                    firstGid = layerFirstGid;
-                }
-                tileIndex++;
-            }
+            // The image the tile is in gives its gid: a tile that is in none draws nothing
+            var image:LevelTilesetImage = tileset != null ? tileset.imageOfTile(tileId) : null;
+            var tileInImage:Int = image != null ? tileset.tileInImage(tileId) : tileId;
+            var firstGid:Int = image != null && image.ceramicTileset != null ? image.ceramicTileset.firstGid : 0;
 
             if (col >= 0 && col < cols && row >= 0 && row < rows) {
                 // Some tiles generated by LDtk could be out of bounds,
@@ -648,17 +659,17 @@ class LevelsParser {
                 // is within those bounds before proceeding
 
                 var tile:TilemapTile = 0;
-                tile.gid = (firstGid + tileId);
+                tile.gid = (firstGid + tileInImage);
                 tile.horizontalFlip = (flipBits & 1 != 0);
                 tile.verticalFlip = (flipBits & 2 != 0);
 
                 // A tile with no visible pixel renders nothing: don't store it, so it takes no
                 // stacking slot and doesn't keep an opaque tile placed later from discarding what's behind
-                // (so does a tile that has no tileset at all, in a layer where others name theirs)
-                var isEmpty = (tilesets != null && tileset == null) || (skipEmptyTiles && (alpha <= 0 || tileset.isTileEmpty(tileId)));
+                // (so does a tile that is in no image of the tileset)
+                var isEmpty = image == null || (skipEmptyTiles && (alpha <= 0 || image.isTileEmpty(tileInImage)));
 
                 if (!isEmpty) {
-                    var isOpaque = alpha == 1.0 && offsetX == 0 && offsetY == 0 && tileset.isTileOpaque(tileId);
+                    var isOpaque = alpha == 1.0 && offsetX == 0 && offsetY == 0 && image.isTileOpaque(tileInImage);
 
                     var index = row * cols + col;
                     if (isOpaque) {

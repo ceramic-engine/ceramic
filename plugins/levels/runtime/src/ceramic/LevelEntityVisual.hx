@@ -68,7 +68,8 @@ class LevelEntityVisual extends Quad {
         );
 
         if (levelEntity.def != null && levelEntity.def.tileset != null && levelEntity.def.tileset.ceramicTileset != null) {
-            var texture = levelEntity.def.tileset.ceramicTileset.texture;
+            // The texture of the image the tile of the type is in
+            var texture = levelEntity.def.tileTexture;
             if (texture != null && w > 0 && h > 0 && def.tileRect.w > 0 && def.tileRect.h > 0) {
 
                 switch def.tileRenderMode {

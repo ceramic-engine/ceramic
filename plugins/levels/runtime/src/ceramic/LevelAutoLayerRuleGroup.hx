@@ -17,23 +17,14 @@ class LevelAutoLayerRuleGroup {
     public var rules:Array<LevelAutoLayerRule>;
 
     /**
-     * The tileset the rules of this group draw with. `null` (default): the tileset of the
-     * layer. The layer still needs a tileset of its own for its rules to run.
+     * The tileset this group names, in a file written before a tileset had several images,
+     * where a group of rules could draw with another tileset than the one of its layer.
+     * `null` otherwise, which is the usual case.
      *
-     * After changing it, call `invalidateRules()` on the `LevelRuleRunner` of each layer
-     * that uses this group, then compute their tiles again.
+     * The tiles of its rules are then numbers the tileset of a layer reads once it borrowed
+     * this one (see `LevelTileset.borrow()`), which a layer does when it is read.
      */
-    public var tileset(default, set):LevelTileset = null;
-    function set_tileset(tileset:LevelTileset):LevelTileset {
-        this.tileset = tileset;
-        if (rules != null) {
-            final ruleTileset = tileset != null ? LevelRuleRunner.LevelRuleTileset.of(tileset) : null;
-            for (i in 0...rules.length) {
-                if (rules[i].rule != null) rules[i].rule.tileset = ruleTileset;
-            }
-        }
-        return tileset;
-    }
+    public var tileset(default, null):LevelTileset = null;
 
     /**
      * The identifier of the definition in its file (`"def-0001"`): what
@@ -67,7 +58,10 @@ class LevelAutoLayerRuleGroup {
             active = reading.bool(node, 'active', true);
             isOptional = reading.bool(node, 'optional', false);
             name = node.get('name');
-            rules = [for (rule in LevelsFormat.items(node.get('rules'))) new LevelAutoLayerRule(rule, reading)];
+            // (a file of before: the tiles of a group that names a tileset are read where a layer borrows it)
+            if (node.get('tileset') != null) tileset = reading.tilesetOf(node.get('tileset'));
+            final firstTile = tileset != null ? tileset.firstIdWhenBorrowed() : 0;
+            rules = [for (rule in LevelsFormat.items(node.get('rules'))) new LevelAutoLayerRule(rule, reading, firstTile)];
             id = node.get('id');
             uid = reading.groupUids.get(node.get('id'));
             usesWizard = false;
@@ -80,7 +74,6 @@ class LevelAutoLayerRuleGroup {
             ruleGroupDef.requiredBiomeValues = requiredBiomeValues;
             ruleGroupDef.biomeRequirementMode = biomeRequirementMode;
             ruleGroupDef.rules = [for (i in 0...rules.length) rules[i].rule];
-            if (node.get('tileset') != null) tileset = reading.tilesetOf(node.get('tileset'));
         }
 
     }

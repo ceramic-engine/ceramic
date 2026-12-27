@@ -79,12 +79,6 @@ class LevelRuleRunner implements RuleTarget {
     var lastAroundSignature:Int = 0;
     var tileset:LevelRuleTileset;
     var rulesEval:Array<RuleDef> = [];
-
-    /** Whether one of the rules of `rulesEval` draws with a tileset of its own. */
-    var rulesOwnTilesets:Bool = false;
-
-    /** How many tiles each rule of `rulesEval` gave: only used to fill `autoLayerTilesets`. */
-    var tilesByRule:Array<Int> = null;
     var rulesDirty:Bool = true;
     var optionalRules:Map<Int,Bool> = new Map();
     var lastIntGridVersion:Int = -1;
@@ -241,10 +235,8 @@ class LevelRuleRunner implements RuleTarget {
         }
         layer.def.ruleLayerDef.rulesInEvalOrder(biomeValues(), optionalRules, rulesEval);
         var reach = 1;
-        rulesOwnTilesets = false;
         for (i in 0...rulesEval.length) {
             if (rulesEval[i].radius > reach) reach = rulesEval[i].radius;
-            if (rulesEval[i].tileset != null) rulesOwnTilesets = true;
         }
         around.reach = reach;
         rulesDirty = false;
@@ -346,7 +338,7 @@ class LevelRuleRunner implements RuleTarget {
     /**
      * Write the last computed tiles into `layer.autoLayerTiles` (same stride 7 layout as when loaded from LDtk:
      * tile id, flip bits, x, y, source x, source y, alpha * 4096), reusing the existing array.
-     * When a rule draws with a tileset of its own, `layer.autoLayerTilesets` is filled beside it.
+     * A tile id is a number of the tileset of the layer, whatever its image.
      */
     public function writeAutoLayerTiles():Array<Int> {
 
@@ -356,47 +348,7 @@ class LevelRuleRunner implements RuleTarget {
             layer.autoLayerTiles = out;
         }
         store.writeDisplayOrder(out);
-        if (rulesOwnTilesets) writeAutoLayerTilesets();
-        else layer.autoLayerTilesets = null;
         return out;
-
-    }
-
-    /**
-     * Fills `layer.autoLayerTilesets`, in the order `autoLayerTiles` was written in: the
-     * tiles of the last rule first, and all the tiles of a rule have the same tileset.
-     */
-    function writeAutoLayerTilesets():Void {
-
-        if (tilesByRule == null) tilesByRule = [];
-        var count = rulesEval.length;
-        for (ri in 0...count) tilesByRule[ri] = 0;
-        var records = store.records;
-        for (cid in 0...store.cellCount) {
-            var i = store.cellHead(cid);
-            while (i >= 0) {
-                var ri = records[i];
-                if (ri >= 0 && ri < count) tilesByRule[ri]++;
-                i = store.recordNext(i);
-            }
-        }
-
-        var out = layer.autoLayerTilesets;
-        if (out == null) {
-            out = [];
-            layer.autoLayerTilesets = out;
-        }
-        var n = 0;
-        var ri = count - 1;
-        while (ri >= 0) {
-            var own = rulesEval[ri].tileset;
-            var tileset:LevelTileset = own != null ? (cast own : LevelRuleTileset).tileset : null;
-            // (the tileset of the layer is left out, as for a rule that names none)
-            if (tileset == layer.tileset) tileset = null;
-            for (_ in 0...tilesByRule[ri]) out[n++] = tileset;
-            ri--;
-        }
-        if (out.length > n) out.resize(n);
 
     }
 
@@ -554,7 +506,7 @@ class LevelRuleRunner implements RuleTarget {
 }
 
 /**
- * `ldtk.rules.RuleTileset` over an LDtk tileset definition.
+ * `ldtk.rules.RuleTileset` over a tileset definition: a tile is a number of the tileset, in any of its images.
  * Opacity uses the LDtk cached pixel data when available, for parity with the editor's break-on-match results.
  */
 class LevelRuleTileset implements RuleTileset {
@@ -567,25 +519,36 @@ class LevelRuleTileset implements RuleTileset {
 
     }
 
-    /** The one shared by the rules that name this tileset: created the first time it is asked for. */
-    public static function of(tileset:LevelTileset):LevelRuleTileset {
+    public function getTileCx(tileId:Int):Int {
 
-        if (tileset.ruleTileset == null) tileset.ruleTileset = new LevelRuleTileset(tileset);
-        return tileset.ruleTileset;
+        var image = tileset.imageOfTile(tileId);
+        if (image == null || image.cWid <= 0) return 0;
+        var tile = tileset.tileInImage(tileId);
+        return tile - image.cWid * Std.int(tile / image.cWid);
 
     }
 
-    public function getTileCx(tileId:Int):Int return tileId - tileset.cWid * Std.int(tileId / tileset.cWid);
-    public function getTileCy(tileId:Int):Int return Std.int(tileId / tileset.cWid);
-    public function getTileSourceX(tileId:Int):Int return tileset.padding + getTileCx(tileId) * (tileset.tileGridSize + tileset.spacing);
-    public function getTileSourceY(tileId:Int):Int return tileset.padding + getTileCy(tileId) * (tileset.tileGridSize + tileset.spacing);
+    public function getTileCy(tileId:Int):Int {
+
+        var image = tileset.imageOfTile(tileId);
+        if (image == null || image.cWid <= 0) return 0;
+        return Std.int(tileset.tileInImage(tileId) / image.cWid);
+
+    }
+
+    public function getTileSourceX(tileId:Int):Int return tileset.tileSourceX(tileId);
+    public function getTileSourceY(tileId:Int):Int return tileset.tileSourceY(tileId);
 
     public function isTileOpaque(tileId:Int):Bool {
 
-        var opaqueTiles = tileset.opaqueTiles;
+        var image = tileset.imageOfTile(tileId);
+        if (image == null)
+            return false;
+        var tile = tileset.tileInImage(tileId);
+        var opaqueTiles = image.opaqueTiles;
         if (opaqueTiles != null)
-            return tileId >= 0 && tileId < opaqueTiles.length && opaqueTiles.charCodeAt(tileId) == '1'.code;
-        return tileset.isTileOpaque(tileId);
+            return tile >= 0 && tile < opaqueTiles.length && opaqueTiles.charCodeAt(tile) == '1'.code;
+        return image.isTileOpaque(tile);
 
     }
 

@@ -16,22 +16,34 @@ class LevelsExport {
      * tell which tiles are opaque: `source` is the loaded data of the same
      * document (the `levels` of its asset), which knows them. Without it,
      * no tile is taken as opaque.
+     *
+     * `leftOut` receives a line for each thing LDtk has no place for (see
+     * `LevelsFormat.withOneImagePerTileset`).
      */
-    public static function toLdtk(doc:LevelsJsonObject, ?source:Levels):LevelsJsonObject {
+    public static function toLdtk(doc:LevelsJsonObject, ?source:Levels, ?leftOut:Array<String>):LevelsJsonObject {
 
-        // What LDtk has no place for is left out here too: the rules run on what is exported
-        doc = LevelsFormat.withoutOwnTilesets(doc);
+        // What LDtk has no place for is left out here too: the rules run on what is exported,
+        // where each image of a tileset is a tileset
+        doc = LevelsFormat.withOneImagePerTileset(doc, leftOut);
         final json = LevelsFormat.toLdtk(doc);
         // The levels of the same document, to run its rules: they are in the order the project is written in
         final levels = new Levels(doc);
 
         if (source != null && source.defs != null && source.defs.tilesets != null) {
-            final tilesets = levels.defs.tilesets;
-            final known = source.defs.tilesets;
-            for (t in 0...tilesets.length) {
-                if (t >= known.length || known[t].name != tilesets[t].name) continue;
-                tilesets[t].opaqueTiles = known[t].opaqueTiles;
-                tilesets[t].opaqueTilesFromPixels = known[t].opaqueTilesFromPixels;
+            // What is known of the pixels of each image, by its file
+            final known = new Map<String,LevelTilesetImage>();
+            for (tileset in source.defs.tilesets) {
+                for (image in tileset.images) {
+                    if (image.relPath != null && !known.exists(image.relPath)) known.set(image.relPath, image);
+                }
+            }
+            for (tileset in levels.defs.tilesets) {
+                for (image in tileset.images) {
+                    final from = image.relPath != null ? known.get(image.relPath) : null;
+                    if (from == null || from.cWid != image.cWid || from.cHei != image.cHei) continue;
+                    image.opaqueTiles = from.opaqueTiles;
+                    image.opaqueTilesFromPixels = from.opaqueTilesFromPixels;
+                }
             }
         }
 

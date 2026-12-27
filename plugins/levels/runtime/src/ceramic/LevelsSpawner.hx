@@ -341,7 +341,7 @@ class LevelsSpawner {
         // A tile of a field is a rectangle of a tileset: an object of the game gets the plain one of the schema
         if (value != null && Std.isOfType(value, LevelTilesetRectangle)) {
             var rect:LevelTilesetRectangle = value;
-            return new SchemaTile(rect.tileset != null ? rect.tileset.name : null, rect.x, rect.y, rect.w, rect.h);
+            return new SchemaTile(rect.tileset != null ? rect.tileset.name : null, rect.x, rect.y, rect.w, rect.h, rect.image != null ? rect.image.relPath : null);
         }
         #end
         return value;

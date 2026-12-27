@@ -15,10 +15,29 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * its number, as `seed`: its random draws start from it, so an exported
  * rule gets it back as its uid and every other uid is numbered around.
  *
- * A layer draws with one tileset, as in LDtk, and more when it needs to:
- * a tile put down by hand may name its own (`tileset` beside `x`, `y` and
- * `t`), and so may a group of rules (`tileset` beside its `name`). LDtk has
- * no such thing: an export leaves these out (see `withoutOwnTilesets`).
+ * A tileset is a family of images that have the same size of tile: its
+ * `images` list them, each with its file (`image`), its size in pixels
+ * (`pxWid`, `pxHei`), its `spacing` and `padding`, and the number of its
+ * first tile (`firstId`). A tile is one number in its tileset, wherever it
+ * is written (a tile put down by hand, a tile of a rule, a tile that has
+ * data or tags): the image whose `firstId` is the closest below it, and
+ * the tile of that image counted from there. An editor gives an image the
+ * next range of `IMAGE_RANGE` numbers, and the first image starts at 0.
+ * A rectangle of pixels (the tile of a type of entity, of a value, of a
+ * field of type Tile) says which image it is in: `image` beside `tileset`,
+ * the file of the image. Without it, it is in the first one.
+ *
+ * A layer draws with one tileset. LDtk has one image for a tileset: an
+ * export gives it a tileset for each image, and leaves out what a layer
+ * draws with another image than its main one (see `withOneImagePerTileset`).
+ *
+ * Files written before a tileset had several images are still read: a
+ * tileset with its `image` at its root is a tileset of one image that
+ * starts at 0 (see `images`), and a tile or a group of rules may name
+ * another tileset than the one of its layer (`tileset` beside `t`, or
+ * beside the `name` of the group). A layer of a level may also name a
+ * tileset of its own (`tileset`), which is what LDtk writes when a level
+ * draws a layer with another tileset.
  *
  * It keeps of LDtk what the runtime reads or what the Ceramic editor has
  * a use for, under shorter names (see `Kinds`). The settings of the LDtk
@@ -81,8 +100,10 @@ class LevelsFormat {
      * Converts a `.levels` document to the JSON of an LDtk project, with
      * its derived values computed again and its auto tiles left empty.
      *
-     * A layer of LDtk draws with one tileset: the tiles and the groups of
-     * rules that name another one are left out (see `withoutOwnTilesets`).
+     * A tileset of LDtk has one image, and a layer draws with one tileset:
+     * a tileset of several images becomes several tilesets, and what a
+     * layer draws with another image than its main one is left out (see
+     * `withOneImagePerTileset`).
      */
     public static function toLdtk(doc:LevelsJsonObject):LevelsJsonObject {
 
@@ -91,158 +112,278 @@ class LevelsFormat {
     }
 
     /**
-     * The same document where every layer draws with one tileset, which
-     * is all LDtk knows: what an export to LDtk is made from.
+     * The same document as LDtk can hold it, which is what an export to
+     * LDtk is made from: every tileset has one image, written at its root,
+     * and every layer draws with one tileset.
      *
-     * A tile put down by hand, or a group of rules, that names a tileset
-     * other than the one of its layer is left out: LDtk has no place for
-     * it, and drawing it with the tileset of the layer would show another
-     * picture. One that names the tileset of its layer is kept, without
-     * the key. For a group, the tileset of its layer is the one of the
-     * layer definition, whatever a level says for its own layer.
+     * A tileset of several images becomes one tileset for each image. The
+     * first keeps the id of the tileset, the others get an id made from it
+     * and from the name of their file, and all are named after the tileset
+     * and their file (`world_water`). The numbers of tiles go back to the
+     * ones of the image, in the levels, in the rules and in what the
+     * tileset says of its tiles (`customData`, `tags`).
      *
-     * The document given is not changed. It is returned as it is when it
-     * has nothing to leave out. `leftOut` receives a line for each thing
-     * that was left out, to tell the person who exports.
+     * A layer then draws with the image most of its tiles and of the tiles
+     * of its rules are in. What it draws with another image is left out,
+     * LDtk has no place for it: tiles put down by hand, and rules, with the
+     * groups that have no rule left. So is, in a file written before a
+     * tileset had several images, a tile or a group of rules that names
+     * another tileset than the one of its layer. A rectangle of pixels
+     * names the tileset of its image. The value of a field of type Tile
+     * that is not in the first image of the tileset of its field is left
+     * out too.
+     *
+     * The document given is not changed. It is returned as it is when
+     * every tileset already has its image at its root and nothing names
+     * another tileset. `leftOut` receives a line for each thing that was
+     * left out, to tell the person who exports.
      */
-    public static function withoutOwnTilesets(doc:LevelsJsonObject, ?leftOut:Array<String>):LevelsJsonObject {
+    public static function withOneImagePerTileset(doc:LevelsJsonObject, ?leftOut:Array<String>):LevelsJsonObject {
 
-        var out = doc;
+        return new ImageSplit(leftOut).run(doc);
+
+    }
+
+/// Images of a tileset
+
+    /**
+     * How many numbers an editor gives the tiles of an image: an image
+     * added to a tileset starts at the next multiple of it that is free,
+     * and an image with more tiles takes as many ranges as it needs.
+     */
+    public static inline final IMAGE_RANGE = 10000;
+
+    /**
+     * The images of a tileset, in the order of the file: each one with
+     * `image`, `firstId`, `pxWid`, `pxHei` and, when they are not zero,
+     * `spacing` and `padding`.
+     *
+     * A tileset written before it had a list (`image`, `pxWid`, `pxHei`,
+     * `spacing` and `padding` at its root) gives one image that starts at
+     * 0, made for the occasion: the tileset is not changed.
+     */
+    public static function images(tileset:LevelsJsonObject):Array<LevelsJsonObject> {
+
+        if (tileset.exists('images')) return items(tileset.get('images'));
+        if (!tileset.exists('image') && !tileset.exists('pxWid') && !tileset.exists('pxHei')) return [];
+        final image = new LevelsJsonObject();
+        image.set('image', tileset.get('image'));
+        image.set('firstId', 0);
+        for (key in IMAGE_KEYS) if (tileset.exists(key)) image.set(key, tileset.get(key));
+        return [image.inline_()];
+
+    }
+
+    /** What an image says beside its file and its first number. */
+    static final IMAGE_KEYS = ['pxWid', 'pxHei', 'spacing', 'padding'];
+
+    static inline function intOf(object:LevelsJsonObject, key:String):Int {
+
+        final value:Dynamic = object.get(key);
+        return (value is Int) || (value is Float) ? Std.int(value) : 0;
+
+    }
+
+    /** The number of the first tile of an image. */
+    public static inline function imageFirstId(image:LevelsJsonObject):Int {
+
+        return intOf(image, 'firstId');
+
+    }
+
+    /** How many tiles an image has in a row, for tiles of a size. An image without a file has none. */
+    public static function imageCols(image:LevelsJsonObject, tileSize:Int):Int {
+
+        if (image.get('image') == null) return 0;
+        final step = tileSize + intOf(image, 'spacing');
+        return step > 0 ? Math.ceil((intOf(image, 'pxWid') - intOf(image, 'padding') * 2) / step) : 0;
+
+    }
+
+    /** How many rows of tiles an image has. */
+    public static function imageRows(image:LevelsJsonObject, tileSize:Int):Int {
+
+        if (image.get('image') == null) return 0;
+        final step = tileSize + intOf(image, 'spacing');
+        return step > 0 ? Math.ceil((intOf(image, 'pxHei') - intOf(image, 'padding') * 2) / step) : 0;
+
+    }
+
+    /** How many tiles an image has. */
+    public static function imageTileCount(image:LevelsJsonObject, tileSize:Int):Int {
+
+        return imageCols(image, tileSize) * imageRows(image, tileSize);
+
+    }
+
+    /**
+     * Which of the images of a tileset a tile is in: the one whose first
+     * number is the closest below the number of the tile. -1 when there is
+     * none.
+     */
+    public static function imageIndexOfTile(images:Array<LevelsJsonObject>, tile:Int):Int {
+
+        var found = -1;
+        var foundFirst = 0;
+        for (i in 0...images.length) {
+            final first = imageFirstId(images[i]);
+            if (first <= tile && (found == -1 || first > foundFirst)) {
+                found = i;
+                foundFirst = first;
+            }
+        }
+        return found;
+
+    }
+
+    /** Which of the images of a tileset has that file. -1 when there is none. */
+    public static function imageIndexOfFile(images:Array<LevelsJsonObject>, file:String):Int {
+
+        for (i in 0...images.length) {
+            if (images[i].get('image') == file) return i;
+        }
+        return -1;
+
+    }
+
+    /**
+     * The first number an image added to a tileset gets: the first range
+     * of `IMAGE_RANGE` numbers after every image the tileset has, 0 when it
+     * has none.
+     */
+    public static function nextFirstId(tileset:LevelsJsonObject):Int {
+
+        final tileSize = intOf(tileset, 'tileSize');
+        var next = 0;
+        for (image in images(tileset)) {
+            final count = imageTileCount(image, tileSize);
+            final end = imageFirstId(image) + (count > 0 ? count : 1);
+            final after = Math.ceil(end / IMAGE_RANGE) * IMAGE_RANGE;
+            if (after > next) next = after;
+        }
+        return next;
+
+    }
+
+    /**
+     * Gives every tileset of a document its list of `images`, in place: a
+     * tileset written before it had one gets a list of one image that
+     * starts at 0, and loses the keys that are now said by the image. A
+     * tileset that has its list is not changed.
+     */
+    public static function toImages(doc:LevelsJsonObject):LevelsJsonObject {
+
+        for (tileset in items(doc.get('tilesets'))) {
+            if (tileset.exists('images')) continue;
+            final list:Array<Dynamic> = [for (image in images(tileset)) image];
+            final keys = tileset.keys.copy();
+            final values = [for (key in keys) tileset.get(key)];
+            for (key in keys) tileset.remove(key);
+            // Its id and its name, the size of its tiles, its images, then what it says of its tiles
+            for (i in 0...keys.length) {
+                if (keys[i] == 'id' || keys[i] == 'name') tileset.set(keys[i], values[i]);
+            }
+            final size = keys.indexOf('tileSize');
+            if (size != -1) tileset.set('tileSize', values[size]);
+            tileset.set('images', list);
+            for (i in 0...keys.length) {
+                if (keys[i] == 'image' || IMAGE_KEYS.indexOf(keys[i]) != -1) continue;
+                if (!tileset.exists(keys[i])) tileset.set(keys[i], values[i]);
+            }
+        }
+        return doc;
+
+    }
+
+    /**
+     * Gives the tiles of a tileset other numbers, everywhere a document
+     * writes one: the tiles put down by hand in the layers that draw with
+     * the tileset, the tiles of the rules of these layers, and what the
+     * tileset says of its tiles (`customData`, `tags`). `to` gives the new
+     * number of a tile from the one it has.
+     *
+     * It is what follows a change of the first number of an image, or an
+     * image that has more columns than before. A rectangle of pixels has
+     * no number and does not change.
+     *
+     * The document is changed in place, unless `apply` is false: what
+     * would change is then only counted. A level that is in a file of its
+     * own is not seen: give the document with its levels read.
+     */
+    public static function renumberTiles(doc:LevelsJsonObject, tilesetId:String, to:(tile:Int)->Int, apply:Bool = true):LevelsRenumbering {
+
+        final result = new LevelsRenumbering();
+        final moved = (tile:Dynamic) -> to(Std.int(tile));
+
+        for (tileset in items(doc.get('tilesets'))) {
+            if (tileset.get('id') != tilesetId) continue;
+            for (item in items(tileset.get('customData'))) {
+                final from:Int = intOf(item, 'tileId');
+                final next = to(from);
+                if (next == from) continue;
+                result.entries++;
+                if (apply) item.set('tileId', next);
+            }
+            for (item in items(tileset.get('tags'))) {
+                final ids:Array<Dynamic> = (item.get('tileIds') is Array) ? item.get('tileIds') : [];
+                for (i in 0...ids.length) {
+                    final next = moved(ids[i]);
+                    if (next == Std.int(ids[i])) continue;
+                    result.entries++;
+                    if (apply) ids[i] = next;
+                }
+            }
+        }
+
         final layerTilesets = new Map<String,String>();
-        final layerNames = new Map<String,String>();
-        final droppedGroups = new Map<String,Bool>();
-
-        final defs = anyList(doc.get('layers'));
-        var newDefs:Array<Any> = null;
-        for (d in 0...defs.length) {
-            if (!(defs[d] is LevelsJsonObject)) continue;
-            final def:LevelsJsonObject = defs[d];
-            final defId:String = def.get('id');
+        for (def in items(doc.get('layers'))) {
             final defTileset:String = def.get('tileset');
-            if (defId != null) {
-                if (defTileset != null) layerTilesets.set(defId, defTileset);
-                layerNames.set(defId, def.get('name'));
-            }
-            final groups = anyList(def.get('ruleGroups'));
-            var kept:Array<Any> = null;
-            for (g in 0...groups.length) {
-                final group:LevelsJsonObject = (groups[g] is LevelsJsonObject) ? groups[g] : null;
-                if (group == null || !group.exists('tileset')) {
-                    if (kept != null) kept.push(groups[g]);
-                    continue;
-                }
-                if (kept == null) kept = groups.slice(0, g);
+            if (defTileset != null) layerTilesets.set(def.get('id'), defTileset);
+            for (group in items(def.get('ruleGroups'))) {
+                // (a group of a file of before may name its own tileset)
                 final own:String = group.get('tileset');
-                if (own == null || own == defTileset) kept.push(without(group, 'tileset'));
-                else {
-                    droppedGroups.set(group.get('id'), true);
-                    if (leftOut != null) leftOut.push('the group of rules ${group.get('name')} of layer ${def.get('name')} (tileset $own)');
-                }
-            }
-            if (kept != null) {
-                if (newDefs == null) newDefs = defs.copy();
-                newDefs[d] = shallow(def).set('ruleGroups', kept);
-            }
-        }
-        if (newDefs != null) out = shallow(out).set('layers', newDefs);
-
-        final worlds = anyList(doc.get('worlds'));
-        var newWorlds:Array<Any> = null;
-        for (w in 0...worlds.length) {
-            if (!(worlds[w] is LevelsJsonObject)) continue;
-            final world:LevelsJsonObject = worlds[w];
-            final levels = anyList(world.get('levels'));
-            var newLevels:Array<Any> = null;
-            for (l in 0...levels.length) {
-                if (!(levels[l] is LevelsJsonObject)) continue;
-                final level:LevelsJsonObject = levels[l];
-                final layers = anyList(level.get('layers'));
-                var newLayers:Array<Any> = null;
-                for (i in 0...layers.length) {
-                    if (!(layers[i] is LevelsJsonObject)) continue;
-                    final layer = withoutOwnTilesetsOfLayer(layers[i], layerTilesets, droppedGroups);
-                    if (layer == layers[i]) continue;
-                    if (leftOut != null) {
-                        final before = anyList((layers[i] : LevelsJsonObject).get('tiles')).length;
-                        final after = anyList(layer.get('tiles')).length;
-                        if (after < before) leftOut.push('${before - after} tiles of layer ${layerNames.get(layer.get('layer'))} of level ${level.get('name')}');
+                if ((own != null ? own : defTileset) != tilesetId) continue;
+                for (rule in items(group.get('rules'))) {
+                    var changed = false;
+                    final rects:Array<Dynamic> = (rule.get('tiles') is Array) ? rule.get('tiles') : [];
+                    for (rect in rects) {
+                        if (!(rect is Array)) continue;
+                        final ids:Array<Dynamic> = rect;
+                        for (i in 0...ids.length) {
+                            final next = moved(ids[i]);
+                            if (next == Std.int(ids[i])) continue;
+                            changed = true;
+                            if (apply) ids[i] = next;
+                        }
                     }
-                    if (newLayers == null) newLayers = layers.copy();
-                    newLayers[i] = layer;
-                }
-                if (newLayers != null) {
-                    if (newLevels == null) newLevels = levels.copy();
-                    newLevels[l] = shallow(level).set('layers', newLayers);
+                    if (changed) result.rules++;
                 }
             }
-            if (newLevels != null) {
-                if (newWorlds == null) newWorlds = worlds.copy();
-                newWorlds[w] = shallow(world).set('levels', newLevels);
+        }
+
+        for (world in items(doc.get('worlds'))) {
+            for (level in items(world.get('levels'))) {
+                var inLevel = 0;
+                for (layer in items(level.get('layers'))) {
+                    final own:String = layer.get('tileset');
+                    final layerTileset = own != null ? own : layerTilesets.get(layer.get('layer'));
+                    for (tile in items(layer.get('tiles'))) {
+                        final named:String = tile.get('tileset');
+                        if ((named != null ? named : layerTileset) != tilesetId) continue;
+                        final from:Int = intOf(tile, 't');
+                        final next = to(from);
+                        if (next == from) continue;
+                        inLevel++;
+                        if (apply) tile.set('t', next);
+                    }
+                }
+                if (inLevel > 0) {
+                    result.tiles += inLevel;
+                    result.levels++;
+                }
             }
         }
-        if (newWorlds != null) out = (out == doc ? shallow(out) : out).set('worlds', newWorlds);
-        return out;
-
-    }
-
-    /** The layer of a level with one tileset, or the layer given when it has nothing to leave out. */
-    static function withoutOwnTilesetsOfLayer(layer:LevelsJsonObject, layerTilesets:Map<String,String>, droppedGroups:Map<String,Bool>):LevelsJsonObject {
-
-        var out = layer;
-        final own:String = layer.get('tileset');
-        final layerTileset:String = own != null ? own : layerTilesets.get(layer.get('layer'));
-
-        final tiles = anyList(layer.get('tiles'));
-        var kept:Array<Any> = null;
-        for (t in 0...tiles.length) {
-            final tile:LevelsJsonObject = (tiles[t] is LevelsJsonObject) ? tiles[t] : null;
-            if (tile == null || !tile.exists('tileset')) {
-                if (kept != null) kept.push(tiles[t]);
-                continue;
-            }
-            if (kept == null) kept = tiles.slice(0, t);
-            final named:String = tile.get('tileset');
-            if (named == null || named == layerTileset) kept.push(without(tile, 'tileset'));
-        }
-        if (kept != null) out = shallow(out).set('tiles', kept);
-
-        // A level cannot turn on a group that is not there anymore
-        final optional = anyList(layer.get('optionalRules'));
-        var dropped = false;
-        for (id in optional) {
-            if ((id is String) && droppedGroups.exists(id)) dropped = true;
-        }
-        if (dropped) {
-            final left:Array<Any> = [for (id in optional) if (!(id is String) || !droppedGroups.exists(id)) id];
-            out = (out == layer ? shallow(out) : out).set('optionalRules', left);
-        }
-        return out;
-
-    }
-
-    /** The items of a list, or nothing when it is not a list. */
-    static function anyList(list:Any):Array<Any> {
-
-        return (list is Array) ? (cast list : Array<Any>) : [];
-
-    }
-
-    /** An object with the same keys and the same values (not copied). */
-    static function shallow(object:LevelsJsonObject):LevelsJsonObject {
-
-        final copy = new LevelsJsonObject();
-        copy.inlined = object.inlined;
-        for (key in object.keys) copy.set(key, object.get(key));
-        return copy;
-
-    }
-
-    /** The same object without one of its keys. The object given is not changed. */
-    static function without(object:LevelsJsonObject, key:String):LevelsJsonObject {
-
-        final copy = shallow(object);
-        copy.remove(key);
-        return copy;
+        return result;
 
     }
 
@@ -417,6 +558,7 @@ class LevelsFormat {
     public static function layout(doc:LevelsJsonObject):LevelsJsonObject {
 
         for (tileset in items(doc.get('tilesets'))) {
+            inlineAll(tileset.get('images'));
             inlineAll(tileset.get('customData'));
             inlineAll(tileset.get('tags'));
         }
@@ -538,6 +680,533 @@ class LevelsFormat {
             else out.add(hex.charAt(Std.random(16)));
         }
         return out.toString();
+
+    }
+
+}
+
+/** What `LevelsFormat.renumberTiles` changed, or would change. */
+class LevelsRenumbering {
+
+    /** The tiles put down by hand that have another number. */
+    public var tiles:Int = 0;
+
+    /** The levels these tiles are in. */
+    public var levels:Int = 0;
+
+    /** The rules that have a tile with another number. */
+    public var rules:Int = 0;
+
+    /** The tiles with another number in what the tileset says of its tiles. */
+    public var entries:Int = 0;
+
+    public function new() {}
+
+}
+
+/** A tileset of the document `ImageSplit` works on: its images, and the tileset each one becomes. */
+private class SplitTileset {
+
+    public var id:String;
+
+    public var images:Array<LevelsJsonObject>;
+
+    /** The id of the tileset each image becomes: the one of the tileset for the first. */
+    public var ids:Array<String> = [];
+
+    public function new(id:String, images:Array<LevelsJsonObject>) {
+
+        this.id = id;
+        this.images = images;
+
+    }
+
+    /** The file of an image, as a line of what is left out names it. */
+    public function file(index:Int):String {
+
+        return index >= 0 && index < images.length ? images[index].get('image') : null;
+
+    }
+
+}
+
+/**
+ * Makes of a document the one LDtk can hold (see
+ * `LevelsFormat.withOneImagePerTileset`).
+ */
+private class ImageSplit extends Conversion {
+
+    final leftOut:Array<String>;
+
+    final sets = new Map<String,SplitTileset>();
+
+    /** The image a layer draws with, by the id of its definition and the one of its tileset. */
+    final chosen = new Map<String,Int>();
+
+    final counts = new Map<String,Array<Int>>();
+
+    final layerDefs = new Map<String,LevelsJsonObject>();
+
+    public function new(leftOut:Array<String>) {
+
+        this.leftOut = leftOut;
+
+    }
+
+    function told(line:String):Void {
+
+        if (leftOut != null) leftOut.push(line);
+
+    }
+
+    public function run(doc:LevelsJsonObject):LevelsJsonObject {
+
+        if (!needed(doc)) return doc;
+        final out:LevelsJsonObject = LevelsJson.copy(doc);
+
+        // The tilesets, one for each image
+        final usedIds = new Map<String,Bool>();
+        final usedNames = new Map<String,Bool>();
+        for (tileset in LevelsFormat.items(out.get('tilesets'))) {
+            usedIds.set(tileset.get('id'), true);
+            usedNames.set(tileset.get('name'), true);
+        }
+        final tilesets:Array<Dynamic> = [];
+        for (tileset in LevelsFormat.items(out.get('tilesets'))) {
+            final id:String = tileset.get('id');
+            final images = LevelsFormat.images(tileset);
+            final set = new SplitTileset(id, images);
+            sets.set(id, set);
+            if (!tileset.exists('images')) {
+                set.ids.push(id);
+                tilesets.push(tileset);
+                continue;
+            }
+            if (images.length <= 1) {
+                set.ids.push(id);
+                tilesets.push(rooted(tileset, images, 0, id, tileset.get('name')));
+                continue;
+            }
+            for (i in 0...images.length) {
+                final file = fileName(images[i].get('image'), i);
+                var ownId = id;
+                if (i > 0) {
+                    ownId = unique(id + '-' + file, usedIds);
+                    usedIds.set(ownId, true);
+                }
+                final name = unique(tileset.get('name') + '_' + file, usedNames);
+                usedNames.set(name, true);
+                set.ids.push(ownId);
+                tilesets.push(rooted(tileset, images, i, ownId, name));
+            }
+        }
+        out.set('tilesets', tilesets);
+
+        // The image each layer draws with: the one most of its tiles are in
+        for (def in LevelsFormat.items(out.get('layers'))) {
+            layerDefs.set(def.get('id'), def);
+            if (def.get('tileset') != null) countRules(def, def.get('tileset'));
+        }
+        for (world in LevelsFormat.items(out.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    final def = layerDefs.get(layer.get('layer'));
+                    final tilesetId = tilesetOfLayer(layer, def);
+                    final set = tilesetId != null ? sets.get(tilesetId) : null;
+                    if (def == null || set == null) continue;
+                    final into = countRules(def, tilesetId);
+                    for (tile in LevelsFormat.items(layer.get('tiles'))) {
+                        final named:String = tile.get('tileset');
+                        if (named != null && named != tilesetId) continue;
+                        final index = LevelsFormat.imageIndexOfTile(set.images, tile.get('t'));
+                        if (index != -1) into[index]++;
+                    }
+                }
+            }
+        }
+        for (key => into in counts) {
+            var best = 0;
+            for (i in 1...into.length) if (into[i] > into[best]) best = i;
+            chosen.set(key, best);
+        }
+
+        // The definitions of layers: their tileset, their groups of rules, their rectangles
+        final droppedGroups = new Map<String,Bool>();
+        for (def in LevelsFormat.items(out.get('layers'))) {
+            final defTileset:String = def.get('tileset');
+            final set = defTileset != null ? sets.get(defTileset) : null;
+            final index = set != null ? imageOf(def, defTileset) : -1;
+            if (set != null && index != -1) def.set('tileset', set.ids[index]);
+            for (value in LevelsFormat.items(def.get('intGridValues'))) rectangle(value.get('tile'));
+            if (!def.exists('ruleGroups')) continue;
+            final kept:Array<Dynamic> = [];
+            for (group in LevelsFormat.items(def.get('ruleGroups'))) {
+                rectangle(group.get('tile'));
+                final own:String = group.get('tileset');
+                if (own != null && own != defTileset) {
+                    droppedGroups.set(group.get('id'), true);
+                    told('the group of rules ${group.get('name')} of layer ${def.get('name')} (tileset $own)');
+                    continue;
+                }
+                group.remove('tileset');
+                if (set != null && index != -1 && !rulesOfImage(group, set, index, def.get('name'))) {
+                    droppedGroups.set(group.get('id'), true);
+                    told('the group of rules ${group.get('name')} of layer ${def.get('name')} (its tiles are not in ${set.file(index)})');
+                    continue;
+                }
+                kept.push(group);
+            }
+            def.set('ruleGroups', kept);
+        }
+
+        // The layers of the levels: their tiles
+        for (world in LevelsFormat.items(out.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                for (layer in LevelsFormat.items(level.get('layers'))) layerOfLevel(layer, level, droppedGroups);
+            }
+        }
+
+        rectangles(out);
+        tileFields(out);
+        return out;
+
+    }
+
+    /** Whether a document has something LDtk has no place for. */
+    function needed(doc:LevelsJsonObject):Bool {
+
+        for (tileset in LevelsFormat.items(doc.get('tilesets'))) {
+            if (tileset.exists('images')) return true;
+        }
+        for (def in LevelsFormat.items(doc.get('layers'))) {
+            for (group in LevelsFormat.items(def.get('ruleGroups'))) {
+                if (group.exists('tileset')) return true;
+            }
+        }
+        for (world in LevelsFormat.items(doc.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    for (tile in LevelsFormat.items(layer.get('tiles'))) {
+                        if (tile.exists('tileset')) return true;
+                    }
+                }
+            }
+        }
+        return false;
+
+    }
+
+    /** The name of a file without its folders and its extension, with only what the name of a tileset of LDtk can hold. */
+    function fileName(path:String, index:Int):String {
+
+        if (path == null) return 'image' + (index + 1);
+        var name = path;
+        final slash = name.lastIndexOf('/');
+        if (slash != -1) name = name.substr(slash + 1);
+        final dot = name.lastIndexOf('.');
+        if (dot > 0) name = name.substr(0, dot);
+        final out = new StringBuf();
+        for (i in 0...name.length) {
+            final code = name.charCodeAt(i);
+            final kept = (code >= 'a'.code && code <= 'z'.code) || (code >= 'A'.code && code <= 'Z'.code) || (code >= '0'.code && code <= '9'.code) || code == '_'.code;
+            out.add(kept ? name.charAt(i) : '_');
+        }
+        return out.toString();
+
+    }
+
+    function unique(wanted:String, used:Map<String,Bool>):String {
+
+        if (!used.exists(wanted)) return wanted;
+        var n = 2;
+        while (used.exists(wanted + '_' + n)) n++;
+        return wanted + '_' + n;
+
+    }
+
+    /**
+     * A tileset with one of its images at its root, as LDtk has it: the
+     * numbers of what it says of its tiles are the ones of this image.
+     */
+    function rooted(tileset:LevelsJsonObject, images:Array<LevelsJsonObject>, index:Int, id:String, name:String):LevelsJsonObject {
+
+        final image = index < images.length ? images[index] : null;
+        final first = image != null ? LevelsFormat.imageFirstId(image) : 0;
+        final out = new LevelsJsonObject();
+        out.set('id', id);
+        out.set('name', name);
+        if (image != null) {
+            out.set('image', image.get('image'));
+            for (key in ['pxWid', 'pxHei']) if (image.exists(key)) out.set(key, image.get(key));
+        }
+        if (tileset.exists('tileSize')) out.set('tileSize', tileset.get('tileSize'));
+        if (image != null) {
+            for (key in ['spacing', 'padding']) if (image.exists(key)) out.set(key, image.get(key));
+        }
+        for (key in tileset.keys) {
+            switch key {
+                case 'id' | 'name' | 'tileSize' | 'images':
+                case 'customData':
+                    final kept:Array<Dynamic> = [];
+                    for (item in LevelsFormat.items(tileset.get(key))) {
+                        if (LevelsFormat.imageIndexOfTile(images, item.get('tileId')) != index) continue;
+                        final copy:LevelsJsonObject = LevelsJson.copy(item);
+                        copy.set('tileId', (item.get('tileId') : Int) - first);
+                        kept.push(copy);
+                    }
+                    out.set(key, kept);
+                case 'tags':
+                    final kept:Array<Dynamic> = [];
+                    for (item in LevelsFormat.items(tileset.get(key))) {
+                        final copy:LevelsJsonObject = LevelsJson.copy(item);
+                        final ids:Array<Dynamic> = [];
+                        for (tile in list(item.get('tileIds'))) {
+                            if (LevelsFormat.imageIndexOfTile(images, tile) == index) ids.push((tile : Int) - first);
+                        }
+                        copy.set('tileIds', ids);
+                        kept.push(copy);
+                    }
+                    out.set(key, kept);
+                default:
+                    out.set(key, LevelsJson.copy(tileset.get(key)));
+            }
+        }
+        return out;
+
+    }
+
+    /** The tileset a layer of a level draws with: its own, or the one of its definition. */
+    function tilesetOfLayer(layer:LevelsJsonObject, def:LevelsJsonObject):String {
+
+        final own:String = layer.get('tileset');
+        return own != null ? own : (def != null ? (def.get('tileset') : String) : null);
+
+    }
+
+    /**
+     * How many tiles a layer has in each image of a tileset it draws with,
+     * which starts with the tiles of its rules.
+     */
+    function countRules(def:LevelsJsonObject, tilesetId:String):Array<Int> {
+
+        final key = def.get('id') + '\n' + tilesetId;
+        var into = counts.get(key);
+        if (into != null) return into;
+        final set = sets.get(tilesetId);
+        into = [for (_ in 0...(set != null && set.images.length > 0 ? set.images.length : 1)) 0];
+        counts.set(key, into);
+        if (set == null) return into;
+        final defTileset:String = def.get('tileset');
+        for (group in LevelsFormat.items(def.get('ruleGroups'))) {
+            final own:String = group.get('tileset');
+            // (a group that names another tileset draws nothing with this one)
+            if (own != null && own != defTileset) continue;
+            for (rule in LevelsFormat.items(group.get('rules'))) {
+                for (rect in list(rule.get('tiles'))) {
+                    for (tile in list(rect)) {
+                        final index = LevelsFormat.imageIndexOfTile(set.images, tile);
+                        if (index != -1) into[index]++;
+                    }
+                }
+            }
+        }
+        return into;
+
+    }
+
+    /** The image a layer draws with when its tileset is that one: -1 when the tileset has none. */
+    function imageOf(def:LevelsJsonObject, tilesetId:String):Int {
+
+        final set = sets.get(tilesetId);
+        if (set == null || set.images.length == 0) return -1;
+        final index:Null<Int> = chosen.get(def.get('id') + '\n' + tilesetId);
+        return index != null ? index : 0;
+
+    }
+
+    /**
+     * Keeps the rules of a group whose tiles are all in one image, with the
+     * numbers of this image. Answers false when the group had rules and has
+     * none left.
+     */
+    function rulesOfImage(group:LevelsJsonObject, set:SplitTileset, index:Int, layerName:String):Bool {
+
+        if (!group.exists('rules')) return true;
+        final first = LevelsFormat.imageFirstId(set.images[index]);
+        final rules = LevelsFormat.items(group.get('rules'));
+        final kept:Array<Dynamic> = [];
+        for (rule in rules) {
+            var inImage = true;
+            final rects:Array<Dynamic> = [];
+            for (rect in list(rule.get('tiles'))) {
+                final ids:Array<Dynamic> = [];
+                for (tile in list(rect)) {
+                    if (LevelsFormat.imageIndexOfTile(set.images, tile) != index) inImage = false;
+                    ids.push((tile : Int) - first);
+                }
+                rects.push(ids);
+            }
+            if (!inImage) continue;
+            if (rule.exists('tiles')) rule.set('tiles', rects);
+            kept.push(rule);
+        }
+        if (kept.length == rules.length) return true;
+        group.set('rules', kept);
+        if (kept.length == 0) return false;
+        told('${rules.length - kept.length} rules of the group of rules ${group.get('name')} of layer $layerName (their tiles are not in ${set.file(index)})');
+        return true;
+
+    }
+
+    function layerOfLevel(layer:LevelsJsonObject, level:LevelsJsonObject, droppedGroups:Map<String,Bool>):Void {
+
+        final def = layerDefs.get(layer.get('layer'));
+        final own:String = layer.get('tileset');
+        final tilesetId = tilesetOfLayer(layer, def);
+        final set = tilesetId != null ? sets.get(tilesetId) : null;
+        final index = def != null && set != null ? imageOf(def, tilesetId) : -1;
+        final first = index != -1 ? LevelsFormat.imageFirstId(set.images[index]) : 0;
+        // The tileset of the definition was given its image: a layer that names its own names its image too
+        if (own != null && index != -1) layer.set('tileset', set.ids[index]);
+
+        if (layer.exists('tiles')) {
+            final tiles = LevelsFormat.items(layer.get('tiles'));
+            final kept:Array<Dynamic> = [];
+            for (tile in tiles) {
+                final named:String = tile.get('tileset');
+                if (named != null && named != tilesetId) continue;
+                tile.remove('tileset');
+                if (index != -1) {
+                    if (LevelsFormat.imageIndexOfTile(set.images, tile.get('t')) != index) continue;
+                    if (first != 0) tile.set('t', (tile.get('t') : Int) - first);
+                }
+                kept.push(tile);
+            }
+            if (kept.length < tiles.length) {
+                told('${tiles.length - kept.length} tiles of layer ${def != null ? def.get('name') : layer.get('layer')} of level ${level.get('name')}');
+            }
+            layer.set('tiles', kept);
+        }
+
+        // A level cannot turn on a group that is not there anymore
+        if (layer.exists('optionalRules')) {
+            final optional = list(layer.get('optionalRules'));
+            final left:Array<Dynamic> = [for (id in optional) if (!(id is String) || !droppedGroups.exists(id)) id];
+            if (left.length < optional.length) layer.set('optionalRules', left);
+        }
+
+    }
+
+    /** A rectangle of pixels names the tileset its image became. */
+    function rectangle(value:Dynamic):Void {
+
+        final rect = object(value);
+        if (rect == null) return;
+        final file:String = rect.get('image');
+        rect.remove('image');
+        final set = rect.get('tileset') != null ? sets.get(rect.get('tileset')) : null;
+        if (set == null || file == null) return;
+        final index = LevelsFormat.imageIndexOfFile(set.images, file);
+        if (index > 0) rect.set('tileset', set.ids[index]);
+
+    }
+
+    /** The rectangles of the schema: the tile of a type of entity, and the one of a value of an enum. */
+    function rectangles(doc:LevelsJsonObject):Void {
+
+        final schema = object(doc.get('schema'));
+        if (schema == null) return;
+        final types = object(schema.get('types'));
+        if (types != null) {
+            for (name in types.keys) {
+                final type = object(types.get(name));
+                final editor = type != null ? object(type.get('editor')) : null;
+                if (editor != null) rectangle(editor.get('tile'));
+            }
+        }
+        final enums = object(schema.get('enums'));
+        if (enums != null) {
+            for (name in enums.keys) {
+                final node = object(enums.get(name));
+                if (node == null) continue;
+                for (value in LevelsFormat.items(node.get('values'))) {
+                    final editor = object(value.get('editor'));
+                    if (editor != null) rectangle(editor.get('tile'));
+                }
+            }
+        }
+
+    }
+
+    /**
+     * The fields of type Tile of a type, by their name, with the tileset
+     * of each: only the ones whose tileset has several images.
+     */
+    function tileFieldsOf(type:LevelsJsonObject):Map<String,SplitTileset> {
+
+        final found = new Map<String,SplitTileset>();
+        final fields = type != null ? object(type.get('fields')) : null;
+        if (fields == null) return found;
+        for (name in fields.keys) {
+            var node = object(fields.get(name));
+            if (node != null && node.get('type') == 'Array') node = object(node.get('of'));
+            if (node == null || node.get('type') != 'Tile' || node.get('tileset') == null) continue;
+            final set = sets.get(node.get('tileset'));
+            if (set != null && set.images.length > 1) found.set(name, set);
+        }
+        return found;
+
+    }
+
+    /** The values of the fields of type Tile: LDtk has one tileset for a field, the first image here. */
+    function tileFields(doc:LevelsJsonObject):Void {
+
+        final schema = object(doc.get('schema'));
+        final types = schema != null ? object(schema.get('types')) : null;
+        if (types == null) return;
+        final byType = new Map<String,Map<String,SplitTileset>>();
+        for (name in types.keys) byType.set(name, tileFieldsOf(object(types.get(name))));
+        final levelType:String = doc.get('levelType');
+        for (world in LevelsFormat.items(doc.get('worlds'))) {
+            for (level in LevelsFormat.items(world.get('levels'))) {
+                if (levelType != null && byType.exists(levelType)) {
+                    tileValues(object(level.get('fields')), byType.get(levelType), 'level ${level.get('name')}');
+                }
+                for (layer in LevelsFormat.items(level.get('layers'))) {
+                    for (entity in LevelsFormat.items(layer.get('entities'))) {
+                        final fields = byType.get(entity.get('type'));
+                        if (fields != null) tileValues(object(entity.get('fields')), fields, 'entity ${entity.get('id')} of level ${level.get('name')}');
+                    }
+                }
+            }
+        }
+
+    }
+
+    function tileValues(entered:LevelsJsonObject, fields:Map<String,SplitTileset>, owner:String):Void {
+
+        if (entered == null) return;
+        for (name => set in fields) {
+            if (!entered.exists(name)) continue;
+            final value:Dynamic = entered.get(name);
+            final inFirst = (item:Dynamic) -> {
+                final tile = object(item);
+                final file:String = tile != null ? tile.get('image') : null;
+                return file == null || LevelsFormat.imageIndexOfFile(set.images, file) <= 0;
+            };
+            if (value is Array) {
+                final all:Array<Dynamic> = value;
+                final kept = [for (item in all) if (inFirst(item)) item];
+                if (kept.length < all.length) {
+                    entered.set(name, kept);
+                    told('${all.length - kept.length} tiles of field $name of $owner');
+                }
+            }
+            else if (!inFirst(value)) {
+                entered.remove(name);
+                told('the tile of field $name of $owner');
+            }
+        }
 
     }
 
@@ -971,7 +1640,7 @@ private class Importer extends Conversion {
         for (item in LevelsFormat.items(defs.get('tilesets'))) {
             if (item.get('embedAtlas') != null) shape.embedded.set(ids.get('tileset').get(item.get('uid')), true);
         }
-        return LevelsFormat.layout(shape.toSchema(doc));
+        return LevelsFormat.layout(LevelsFormat.toImages(shape.toSchema(doc)));
 
     }
 
@@ -1372,8 +2041,8 @@ private class Exporter extends Conversion {
 
         if (!LevelsFormat.isLevels(doc)) fail('this is not a levels document (no "levels" version)');
         LevelsFormat.upgrade(doc);
-        // LDtk has one tileset per layer: what names another one is left out
-        doc = LevelsFormat.withoutOwnTilesets(doc);
+        // LDtk has one image per tileset and one tileset per layer: what a layer draws with another image is left out
+        doc = LevelsFormat.withOneImagePerTileset(doc);
         doc = new SchemaShape().toDefs(doc);
         this.doc = doc;
         final version:Int = doc.get('levels');

@@ -426,49 +426,72 @@ class LevelsReading {
 
 /// Tilesets
 
-    function tilesetCols(tileset:LevelsJsonObject):Int {
+    /** The images of each tileset of the document, read once (see `LevelsFormat.images`). */
+    final tilesetImages = new haxe.ds.ObjectMap<LevelsJsonObject,Array<LevelsJsonObject>>();
 
-        // No image, no tile
-        if (tileset.get('image') == null) return 0;
-        return ceilDiv(int(tileset, 'pxWid', 0) - int(tileset, 'padding', 0) * 2, int(tileset, 'tileSize', 0) + int(tileset, 'spacing', 0));
+    /** The images of a tileset, whether it lists them or has one at its root as a file of before. */
+    function imagesOf(tileset:LevelsJsonObject):Array<LevelsJsonObject> {
+
+        var images = tilesetImages.get(tileset);
+        if (images == null) {
+            images = LevelsFormat.images(tileset);
+            tilesetImages.set(tileset, images);
+        }
+        return images;
 
     }
 
-    function tilesetRows(tileset:LevelsJsonObject):Int {
-
-        if (tileset.get('image') == null) return 0;
-        return ceilDiv(int(tileset, 'pxHei', 0) - int(tileset, 'padding', 0) * 2, int(tileset, 'tileSize', 0) + int(tileset, 'spacing', 0));
-
-    }
-
-    /** Where a tile is in the picture of its tileset, in pixels. */
+    /** Where a tile is in its image, in pixels. */
     function tileSourceX(tileset:LevelsJsonObject, tileId:Int):Int {
 
-        final cols = tilesetCols(tileset);
-        final cx = cols > 0 ? tileId - cols * Std.int(tileId / cols) : 0;
-        return int(tileset, 'padding', 0) + cx * (int(tileset, 'tileSize', 0) + int(tileset, 'spacing', 0));
+        final images = imagesOf(tileset);
+        final index = LevelsFormat.imageIndexOfTile(images, tileId);
+        if (index == -1) return 0;
+        final image = images[index];
+        final local = tileId - LevelsFormat.imageFirstId(image);
+        final cols = LevelsFormat.imageCols(image, int(tileset, 'tileSize', 0));
+        final cx = cols > 0 ? local - cols * Std.int(local / cols) : 0;
+        return int(image, 'padding', 0) + cx * (int(tileset, 'tileSize', 0) + int(image, 'spacing', 0));
 
     }
 
     function tileSourceY(tileset:LevelsJsonObject, tileId:Int):Int {
 
-        final cols = tilesetCols(tileset);
-        final cy = cols > 0 ? Std.int(tileId / cols) : 0;
-        return int(tileset, 'padding', 0) + cy * (int(tileset, 'tileSize', 0) + int(tileset, 'spacing', 0));
+        final images = imagesOf(tileset);
+        final index = LevelsFormat.imageIndexOfTile(images, tileId);
+        if (index == -1) return 0;
+        final image = images[index];
+        final local = tileId - LevelsFormat.imageFirstId(image);
+        final cols = LevelsFormat.imageCols(image, int(tileset, 'tileSize', 0));
+        final cy = cols > 0 ? Std.int(local / cols) : 0;
+        return int(image, 'padding', 0) + cy * (int(tileset, 'tileSize', 0) + int(image, 'spacing', 0));
 
     }
 
-    /** A rectangle of a tileset, from the tile a schema writes (`tileset`, `x`, `y`, `w`, `h`), or one with nothing when there is none. */
+    /**
+     * A rectangle of a tileset, from the tile a schema writes (`tileset`, `image`, `x`, `y`, `w`, `h`),
+     * or one with nothing when there is none. A rectangle that names no image is in the first one.
+     */
     function rectangle(tile:LevelsJsonObject):LevelTilesetRectangle {
 
         final rect = new LevelTilesetRectangle();
         if (tile == null) return rect;
         rect.tileset = tilesetOf(tile.get('tileset'));
+        rect.image = imageOf(rect.tileset, tile.get('image'));
         rect.x = tile.get('x');
         rect.y = tile.get('y');
         rect.w = tile.get('w');
         rect.h = tile.get('h');
         return rect;
+
+    }
+
+    /** The image of a tileset a rectangle is in: the one of that file, the first one when no file is said or known. */
+    function imageOf(tileset:LevelTileset, file:Dynamic):LevelTilesetImage {
+
+        if (tileset == null) return null;
+        final named = (file is String) ? tileset.image(file) : null;
+        return named != null ? named : (tileset.images.length > 0 ? tileset.images[0] : null);
 
     }
 
@@ -517,6 +540,7 @@ class LevelsReading {
             if (editor.tile != null) {
                 final tile = new LevelsJsonObject();
                 if (editor.tile.tileset != null) tile.set('tileset', editor.tile.tileset);
+                if (editor.tile.image != null) tile.set('image', editor.tile.image);
                 tile.set('x', editor.tile.x);
                 tile.set('y', editor.tile.y);
                 tile.set('w', editor.tile.width);
@@ -766,6 +790,7 @@ class LevelsReading {
     /**
      * The rectangle of a tile as plain data: from the object an entity or a
      * level gives, or from `"x,y,w,h"`, which is also how a default is told.
+     * An object may say which image of the tileset it is in (`image`).
      */
     function plainTile(item:Dynamic, defaultValue:Dynamic, info:LevelsFieldInfo):Dynamic {
 
@@ -784,6 +809,7 @@ class LevelsReading {
         final h = Std.parseInt(parts[3]);
         final plain:DynamicAccess<Dynamic> = {};
         plain.set('tilesetUid', info.tileset != null ? (tilesetUid(info.tileset) : Dynamic) : null);
+        if (tile != null && (tile.get('image') is String)) plain.set('image', tile.get('image'));
         plain.set('x', x);
         plain.set('y', y);
         plain.set('w', w);
@@ -810,6 +836,7 @@ class LevelsReading {
                 final rect = new LevelTilesetRectangle();
                 final uid:Dynamic = Reflect.field(plain, 'tilesetUid');
                 rect.tileset = levels._findTilesetDefWithUid(uid != null ? Std.int(uid) : 0);
+                rect.image = imageOf(rect.tileset, Reflect.field(plain, 'image'));
                 rect.x = Reflect.field(plain, 'x');
                 rect.y = Reflect.field(plain, 'y');
                 rect.w = Reflect.field(plain, 'w');

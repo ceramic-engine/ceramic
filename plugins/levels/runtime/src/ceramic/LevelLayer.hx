@@ -55,7 +55,8 @@ class LevelLayer {
     public var pxTotalOffsetY:Int;
 
     /**
-     * The corresponding Tileset definition, if any.
+     * The corresponding Tileset definition, if any: the tiles of this layer, put down by
+     * hand or by its rules, are numbers of this tileset (see `LevelTileset`).
      */
     public var tileset:LevelTileset = null;
 
@@ -64,7 +65,7 @@ class LevelLayer {
      * Note: if multiple tiles are stacked in the same cell as the result of different rules, all tiles behind opaque ones will be discarded.
      * One tile is stored into 7 int values:
      *
-     * [0] The Tile ID in the corresponding tileset.
+     * [0] The Tile ID in the tileset of the layer.
      *
      * [1] "Flip bits", a 2-bits integer to represent the mirror transformations of the tile.
      *    - Bit 0 = X flip
@@ -85,13 +86,6 @@ class LevelLayer {
     public var autoLayerTiles:Array<Int>;
 
     /**
-     * The tileset of each tile of `autoLayerTiles`, in the same order: one entry per tile,
-     * `null` for a tile that uses the tileset of the layer. The whole array is `null` when
-     * no rule of the layer draws with a tileset of its own (see `LevelAutoLayerRuleGroup.tileset`).
-     */
-    public var autoLayerTilesets:Array<LevelTileset> = null;
-
-    /**
      * Entity instances (only on Entity layers)
      */
     public var entityInstances:Array<LevelEntity>;
@@ -101,7 +95,7 @@ class LevelLayer {
      *
      * One tile is stored into 7 int values:
      *
-     * [0] The Tile ID in the corresponding tileset.
+     * [0] The Tile ID in the tileset of the layer.
      *
      * [1] "Flip bits", a 2-bits integer to represent the mirror transformations of the tile.
      *    - Bit 0 = X flip
@@ -120,16 +114,6 @@ class LevelLayer {
      * [6] Pixel alpha [0-4096].
      */
     public var gridTiles:Array<Int>;
-
-    /**
-     * The tileset of each tile of `gridTiles`, in the same order: one entry per tile,
-     * `null` for a tile that uses the tileset of the layer. The whole array is `null` when
-     * no tile names a tileset of its own, which is the usual case.
-     *
-     * When `gridTiles` is changed by hand, this array must follow (or be set to `null`)
-     * before `LevelsParser.refreshTileLayerData()` is called.
-     */
-    public var gridTilesets:Array<LevelTileset> = null;
 
     /**
      * Unique layer instance name
@@ -211,15 +195,29 @@ class LevelLayer {
         if (node != null && reading != null) {
             if (level != null)
                 this.level = level;
+            var adopted = false;
 
             final defNode = reading.layerNodes.get(node.get('layer'));
             if (defNode == null) reading.fail('a layer of level ${levelNode.get('name')} names a definition that is not in the file (${node.get('layer')})');
             final gridSize = Std.int(defNode.get('gridSize'));
             final cols = reading.ceilDiv(Std.int(levelNode.get('width')), gridSize);
             final rows = reading.ceilDiv(Std.int(levelNode.get('height')), gridSize);
-            // A layer draws with its own tileset when it names one, with the one of its definition otherwise
-            final tilesetId:String = node.get('tileset') != null ? node.get('tileset') : defNode.get('tileset');
-            final tilesetNode = tilesetId != null ? reading.tilesetNodes.get(tilesetId) : null;
+            // A layer draws with the tileset of its definition, or with its own when it names one, as a level of LDtk can
+            var tilesetId:String = node.get('tileset') != null ? node.get('tileset') : defNode.get('tileset');
+            var tilesetNode = tilesetId != null ? reading.tilesetNodes.get(tilesetId) : null;
+            final tileNodes = LevelsFormat.items(node.get('tiles'));
+            if (tilesetNode == null) {
+                // A file of before: a layer without a tileset draws with the first one its tiles name
+                for (tile in tileNodes) {
+                    final named:String = tile.get('tileset');
+                    if (named != null && reading.tilesetNodes.exists(named)) {
+                        tilesetId = named;
+                        tilesetNode = reading.tilesetNodes.get(named);
+                        adopted = true;
+                        break;
+                    }
+                }
+            }
 
             id = node.get('id');
             levelId = level != null ? level.uid : -1;
@@ -259,33 +257,41 @@ class LevelLayer {
             // Given by the rules, once the pictures of the tilesets are known
             autoLayerTiles = [];
 
+            // A file of before: its rules may draw with other tilesets, which the one of this layer then reads too
+            if (tileset != null && def != null && def.autoRuleGroups != null) {
+                for (group in def.autoRuleGroups) {
+                    if (group.tileset != null) tileset.borrow(group.tileset);
+                }
+            }
+
             // The tiles put down by hand: seven numbers each (tile, flips, place, place in the tileset, opacity out of 4096)
             gridTiles = [];
-            var tileCount = 0;
-            for (tile in LevelsFormat.items(node.get('tiles'))) {
+            for (tile in tileNodes) {
                 final x:Int = Std.int(tile.get('x'));
                 final y:Int = Std.int(tile.get('y'));
                 final tileId:Int = Std.int(tile.get('t'));
-                // A tile may name a tileset of its own, instead of the one of its layer
+                // The number of the tile in the tileset of the layer
+                var number = tileId;
                 var tileTilesetNode = tilesetNode;
                 final ownId:String = tile.get('tileset');
                 if (ownId != null && ownId != tilesetId) {
+                    // A file of before: a tile that names another tileset becomes a tile of the one of its layer
                     tileTilesetNode = reading.tilesetNodes.get(ownId);
                     if (tileTilesetNode == null) reading.fail('a tile of level ${levelNode.get('name')} names a tileset that is not in the file ($ownId)');
-                    if (levelsData != null) {
-                        if (gridTilesets == null) gridTilesets = [for (_ in 0...tileCount) null];
-                        gridTilesets.push(levelsData._findTilesetDefWithUid(reading.tilesetUid(ownId)));
-                    }
+                    number = tileset != null ? tileId + tileset.borrow(levelsData._findTilesetDefWithUid(reading.tilesetUid(ownId))) : -1;
                 }
-                else if (gridTilesets != null) gridTilesets.push(null);
-                gridTiles.push(tileId);
+                else if (ownId == null && adopted) {
+                    // (it has no tileset, in a layer that has none of its own: nothing is drawn)
+                    tileTilesetNode = null;
+                    number = -1;
+                }
+                gridTiles.push(number);
                 gridTiles.push(reading.int(tile, 'f', 0));
                 gridTiles.push(x * gridSize);
                 gridTiles.push(y * gridSize);
                 gridTiles.push(tileTilesetNode == null ? -1 : reading.tileSourceX(tileTilesetNode, tileId));
                 gridTiles.push(tileTilesetNode == null ? -1 : reading.tileSourceY(tileTilesetNode, tileId));
                 gridTiles.push(4096);
-                tileCount++;
             }
 
             if (levelsData != null) {

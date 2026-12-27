@@ -6,6 +6,18 @@ import ceramic.Shortcuts.*;
 import haxe.DynamicAccess;
 using StringTools;
 
+/**
+ * A tileset: a family of images that have the same size of tile (`images`).
+ *
+ * A tile is one number in its tileset: the image whose `firstId` is the
+ * closest below it, and the tile of that image counted from there. Every
+ * question about a tile is asked with that number: `imageOfTile()`,
+ * `tileSourceX()`, `gidOfTile()`, `isTileOpaque()`.
+ *
+ * What is said of the first image is also said here (`relPath`, `pxWid`,
+ * `cWid`, `ceramicTileset`...): a tileset of one image is read as before
+ * it had a list.
+ */
 class LevelTileset {
 
     /**
@@ -14,19 +26,28 @@ class LevelTileset {
     public var defs:LevelDefinitions;
 
     /**
-     * The Ceramic tileset generated from this tileset
+     * The images of this tileset, in the order of the file
      */
-    public var ceramicTileset:Tileset = null;
+    public var images:Array<LevelTilesetImage> = [];
 
     /**
-     * Grid-based height
+     * The Ceramic tileset generated from the first image of this tileset
+     * (each image has its own: see `LevelTilesetImage.ceramicTileset`)
      */
-    public var cHei:Int;
+    public var ceramicTileset(get, never):Tileset;
+    inline function get_ceramicTileset():Tileset return images.length > 0 ? images[0].ceramicTileset : null;
 
     /**
-     * Grid-based width
+     * Grid-based height of the first image
      */
-    public var cWid:Int;
+    public var cHei(get, never):Int;
+    inline function get_cHei():Int return images.length > 0 ? images[0].cHei : 0;
+
+    /**
+     * Grid-based width of the first image
+     */
+    public var cWid(get, never):Int;
+    inline function get_cWid():Int return images.length > 0 ? images[0].cWid : 0;
 
     /**
      * An array of custom tile metadata
@@ -49,30 +70,35 @@ class LevelTileset {
     public var name:String;
 
     /**
-     * Distance in pixels from image borders
+     * Distance in pixels from the borders of the first image
      */
-    public var padding:Int;
+    public var padding(get, never):Int;
+    inline function get_padding():Int return images.length > 0 ? images[0].padding : 0;
 
     /**
-     * Image height in pixels
+     * Height in pixels of the first image
      */
-    public var pxHei:Int;
+    public var pxHei(get, never):Int;
+    inline function get_pxHei():Int return images.length > 0 ? images[0].pxHei : 0;
 
     /**
-     * Image width in pixels
+     * Width in pixels of the first image
      */
-    public var pxWid:Int;
+    public var pxWid(get, never):Int;
+    inline function get_pxWid():Int return images.length > 0 ? images[0].pxWid : 0;
 
     /**
-     * Path to the source file, relative to the current project JSON file
+     * Path to the source file of the first image, relative to the levels file.
      * It can be null if no image was provided, or when using an embed atlas.
      */
-    public var relPath:String;
+    public var relPath(get, never):String;
+    inline function get_relPath():String return images.length > 0 ? images[0].relPath : null;
 
     /**
-     * Space in pixels between all tiles
+     * Space in pixels between all tiles of the first image
      */
-    public var spacing:Int;
+    public var spacing(get, never):Int;
+    inline function get_spacing():Int return images.length > 0 ? images[0].spacing : 0;
 
     /**
      * An array of user-defined tags to organize the Tilesets
@@ -86,7 +112,7 @@ class LevelTileset {
     var tagsSourceEnumUid:Int;
 
     /**
-     * The size of a tile in this tileset
+     * The size of a tile in this tileset: the same in all its images
      */
     public var tileGridSize:Int;
 
@@ -103,64 +129,243 @@ class LevelTileset {
     var uid:Int;
 
     /**
-     * Array of colors (with alpha) for this tileset tiles.
-     * Can be useful to know if a tile is opaque or not.
+     * Array of colors (with alpha) for the tiles of the first image.
      */
-    public var averageColors:Array<AlphaColor> = null;
+    public var averageColors(get, never):Array<AlphaColor>;
+    inline function get_averageColors():Array<AlphaColor> return images.length > 0 ? images[0].averageColors : null;
 
     /**
-     * One char per tile from LDtk `cachedPixelData.opaqueTiles`: '1' when every pixel is opaque.
-     * Exact, unlike `averageColors` whose channels are quantized to 4 bits.
+     * One char per tile of the first image from LDtk `cachedPixelData.opaqueTiles` (see `LevelTilesetImage.opaqueTiles`).
      */
-    public var opaqueTiles:String = null;
+    public var opaqueTiles(get, never):String;
+    inline function get_opaqueTiles():String return images.length > 0 ? images[0].opaqueTiles : null;
 
     /**
-     * Per tile, `true` when every pixel has alpha 0, read once from the loaded texture
-     * (see `LevelsParser.computeTilesetsPixelData()`). `null` when this tileset has no
-     * texture (skipped, or no image) or when the backend can't read pixels back.
+     * Per tile of the first image, `true` when every pixel has alpha 0 (see `LevelTilesetImage.emptyTiles`).
      */
-    public var emptyTiles:haxe.ds.Vector<Bool> = null;
+    public var emptyTiles(get, never):haxe.ds.Vector<Bool>;
+    inline function get_emptyTiles():haxe.ds.Vector<Bool> return images.length > 0 ? images[0].emptyTiles : null;
 
     /**
-     * Per tile, `true` when every pixel has alpha 255. Same lifecycle as `emptyTiles`.
+     * Per tile of the first image, `true` when every pixel has alpha 255.
      */
-    public var opaqueTilesFromPixels:haxe.ds.Vector<Bool> = null;
-
-    /** This tileset as the rules that name it read it (see `LevelRuleTileset.of()`). */
-    @:allow(ceramic)
-    var ruleTileset:LevelRuleRunner.LevelRuleTileset = null;
+    public var opaqueTilesFromPixels(get, never):haxe.ds.Vector<Bool>;
+    inline function get_opaqueTilesFromPixels():haxe.ds.Vector<Bool> return images.length > 0 ? images[0].opaqueTilesFromPixels : null;
 
     /**
-     * Set when the texture of this tileset was deliberately not loaded (`skip` option,
-     * or no texture loader), so that its absence is not reported as a load failure.
+     * Set when the texture of the first image was deliberately not loaded (see `LevelTilesetImage.textureSkipped`).
      */
-    public var textureSkipped:Bool = false;
+    public var textureSkipped(get, never):Bool;
+    inline function get_textureSkipped():Bool return images.length > 0 ? images[0].textureSkipped : false;
+
+    /**
+     * Where the numbers of each image start in this tileset, lowest first, with the image
+     * of each beside it: what finds the image of a tile. It holds the images of this tileset
+     * and, for a file of before, those of the tilesets it draws with too (see `borrow()`).
+     */
+    var rangeFirstIds:Array<Int> = [];
+
+    var rangeImages:Array<LevelTilesetImage> = [];
+
+    /** The number the tiles of this tileset start at in the tilesets that draw with it (see `borrow()`). -1: not given yet. */
+    var borrowedFirstId:Int = -1;
+
+    /** The tilesets this one draws with (see `borrow()`). */
+    var borrowed:Array<LevelTileset> = null;
 
     public function new(?defs:LevelDefinitions, ?node:LevelsJsonObject, ?reading:LevelsReading) {
 
         this.defs = defs;
 
         if (node != null && reading != null) {
-            cHei = reading.tilesetRows(node);
-            cWid = reading.tilesetCols(node);
             customData = [for (item in LevelsFormat.items(node.get('customData'))) new LevelTileCustomData(item)];
             // A picture of the app of LDtk: a levels file has none
             embedAtlas = LevelEmbedAtlas.fromString(null);
             enumTags = [for (item in LevelsFormat.items(node.get('tags'))) new LevelEnumTag(item)];
             name = node.get('name');
-            padding = reading.int(node, 'padding', 0);
-            pxHei = Std.int(node.get('pxHei'));
-            pxWid = Std.int(node.get('pxWid'));
-            relPath = node.get('image');
-            spacing = reading.int(node, 'spacing', 0);
             tags = [];
             tagsSourceEnumUid = reading.uidOf('enum', reading.enumUids, node.get('tagsEnum'));
             tileGridSize = Std.int(node.get('tileSize'));
             id = node.get('id');
             uid = reading.tilesetUid(node.get('id'));
+            // (a file of before, with its image at the root of the tileset, gives one image that starts at 0)
+            for (item in reading.imagesOf(node)) addImage(new LevelTilesetImage(this, item, tileGridSize));
         }
 
     }
+
+/// Images
+
+    /**
+     * Adds an image to this tileset. Its `firstId` says where its tiles start,
+     * and must be set before: the next free range of `LevelsFormat.IMAGE_RANGE`
+     * numbers is what an editor gives.
+     */
+    public function addImage(image:LevelTilesetImage):Void {
+
+        image.tileset = this;
+        images.push(image);
+        addRange(image.firstId, image);
+
+    }
+
+    function addRange(firstId:Int, image:LevelTilesetImage):Void {
+
+        var at = rangeFirstIds.length;
+        while (at > 0 && rangeFirstIds[at - 1] > firstId) at--;
+        rangeFirstIds.insert(at, firstId);
+        rangeImages.insert(at, image);
+
+    }
+
+    /** The image of that file, or null. */
+    public function image(relPath:String):LevelTilesetImage {
+
+        for (i in 0...images.length) {
+            if (images[i].relPath == relPath) return images[i];
+        }
+        return null;
+
+    }
+
+    /** The number after the last tile of the images of this tileset. */
+    public function endOfTiles():Int {
+
+        var end = 0;
+        for (i in 0...images.length) {
+            final image = images[i];
+            if (image.firstId + image.tileCount > end) end = image.firstId + image.tileCount;
+        }
+        return end;
+
+    }
+
+    inline function rangeOfTile(tileId:Int):Int {
+
+        var i = rangeFirstIds.length - 1;
+        while (i >= 0 && rangeFirstIds[i] > tileId) i--;
+        return i;
+
+    }
+
+    /** The image a tile is in, or null when its number is below every image. */
+    public function imageOfTile(tileId:Int):LevelTilesetImage {
+
+        final i = rangeOfTile(tileId);
+        return i >= 0 ? rangeImages[i] : null;
+
+    }
+
+    /** The number of a tile in its image, counted from the first tile of the image. -1 when it is in none. */
+    public function tileInImage(tileId:Int):Int {
+
+        final i = rangeOfTile(tileId);
+        return i >= 0 ? tileId - rangeFirstIds[i] : -1;
+
+    }
+
+    /** Where the tiles of an image start in this tileset: its `firstId` for an image of this tileset. -1 when its tiles are not of this tileset. */
+    public function firstIdOfImage(image:LevelTilesetImage):Int {
+
+        for (i in 0...rangeImages.length) {
+            if (rangeImages[i] == image) return rangeFirstIds[i];
+        }
+        return -1;
+
+    }
+
+    /** Where a tile is in its image, in pixels. */
+    public function tileSourceX(tileId:Int):Int {
+
+        final i = rangeOfTile(tileId);
+        return i >= 0 ? rangeImages[i].tileSourceX(tileId - rangeFirstIds[i]) : 0;
+
+    }
+
+    public function tileSourceY(tileId:Int):Int {
+
+        final i = rangeOfTile(tileId);
+        return i >= 0 ? rangeImages[i].tileSourceY(tileId - rangeFirstIds[i]) : 0;
+
+    }
+
+    /**
+     * The gid of a tile: what a tile of a `Tilemap` holds. 0 (no tile) when the tile is in no
+     * image, or before the Ceramic tilesets were made (see `LevelsParser.loadTilemaps()`).
+     */
+    public function gidOfTile(tileId:Int):Int {
+
+        final i = rangeOfTile(tileId);
+        if (i < 0) return 0;
+        final tileset = rangeImages[i].ceramicTileset;
+        return tileset != null ? tileset.firstGid + tileId - rangeFirstIds[i] : 0;
+
+    }
+
+    /** The tile of a gid, or -1 when the gid is not the one of a tile of an image of this tileset. */
+    public function tileOfGid(gid:Int):Int {
+
+        for (i in 0...images.length) {
+            final image = images[i];
+            final tileset = image.ceramicTileset;
+            if (tileset != null && gid >= tileset.firstGid && gid < tileset.firstGid + image.tileCount)
+                return image.firstId + gid - tileset.firstGid;
+        }
+        return -1;
+
+    }
+
+/// Files of before
+
+    /**
+     * Lets this tileset draw the tiles of another one, and gives the number they start at
+     * here: the tile `n` of `other` is the tile `n` plus this number of this tileset.
+     *
+     * It is how a file written before a tileset had several images is read: a tile or a
+     * group of rules that names another tileset than the one of its layer becomes a number
+     * of the tileset of its layer. Nothing of it is written in a file, and the numbers are
+     * above the ones of every tileset of the file. A tileset can borrow itself: its tiles
+     * are then read at these numbers too.
+     */
+    public function borrow(other:LevelTileset):Int {
+
+        final first = other.firstIdWhenBorrowed();
+        if (borrowed == null) borrowed = [];
+        if (borrowed.indexOf(other) == -1) {
+            borrowed.push(other);
+            for (i in 0...other.images.length) addRange(first + other.images[i].firstId, other.images[i]);
+        }
+        return first;
+
+    }
+
+    /** The number the tiles of this tileset start at in a tileset that borrows it: the same in all of them. */
+    @:allow(ceramic)
+    function firstIdWhenBorrowed():Int {
+
+        if (borrowedFirstId >= 0) return borrowedFirstId;
+        final range = LevelsFormat.IMAGE_RANGE;
+        final own = Math.ceil((endOfTiles() + 1) / range) * range;
+        if (defs == null || defs.tilesets == null) {
+            // (alone: far above its own tiles)
+            borrowedFirstId = own + range * 1000;
+            return borrowedFirstId;
+        }
+        if (defs.nextBorrowedFirstId < 0) {
+            var next = 0;
+            for (i in 0...defs.tilesets.length) {
+                final end = Math.ceil((defs.tilesets[i].endOfTiles() + 1) / range) * range;
+                if (end > next) next = end;
+            }
+            defs.nextBorrowedFirstId = next;
+        }
+        borrowedFirstId = defs.nextBorrowedFirstId;
+        defs.nextBorrowedFirstId += own;
+        return borrowedFirstId;
+
+    }
+
+/// Tiles
 
     public function tileIdByCustomData(data:String):Int {
 
@@ -177,9 +382,10 @@ class LevelTileset {
 
     }
 
-    inline public function averageColor(tileId:Int):AlphaColor {
+    public function averageColor(tileId:Int):AlphaColor {
 
-        return averageColors != null && averageColors.length > tileId ? averageColors[tileId] : AlphaColor.NONE;
+        final i = rangeOfTile(tileId);
+        return i >= 0 ? rangeImages[i].averageColor(tileId - rangeFirstIds[i]) : AlphaColor.NONE;
 
     }
 
@@ -188,10 +394,10 @@ class LevelTileset {
      * Only trusts pixels read from our own texture: LDtk's average color is too coarse
      * for this (a tile with a few faint pixels averages to zero). Unknown means `false`.
      */
-    inline public function isTileEmpty(tileId:Int):Bool {
+    public function isTileEmpty(tileId:Int):Bool {
 
-        final v = emptyTiles;
-        return v != null && tileId >= 0 && tileId < v.length && v[tileId];
+        final i = rangeOfTile(tileId);
+        return i >= 0 && rangeImages[i].isTileEmpty(tileId - rangeFirstIds[i]);
 
     }
 
@@ -200,15 +406,10 @@ class LevelTileset {
      * Pixels read from our texture first, then LDtk `opaqueTiles`, then the average color
      * as a last resort (its 4-bit alpha can hide a few fully transparent pixels).
      */
-    inline public function isTileOpaque(tileId:Int):Bool {
+    public function isTileOpaque(tileId:Int):Bool {
 
-        final v = opaqueTilesFromPixels;
-        if (v != null)
-            return tileId >= 0 && tileId < v.length && v[tileId];
-        if (opaqueTiles != null)
-            return tileId >= 0 && tileId < opaqueTiles.length && opaqueTiles.charCodeAt(tileId) == '1'.code;
-        final c = averageColor(tileId);
-        return c != AlphaColor.NONE && c.alpha == 0xFF;
+        final i = rangeOfTile(tileId);
+        return i >= 0 && rangeImages[i].isTileOpaque(tileId - rangeFirstIds[i]);
 
     }
 
@@ -216,16 +417,10 @@ class LevelTileset {
 
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelTileset' + LevelsHelpers.objectToString({
-                cHei: ''+cHei,
-                cWid: ''+cWid,
+                images: ''+images,
                 embedAtlas: ''+embedAtlas,
                 enumTags: ''+enumTags,
                 name: ''+name,
-                padding: ''+padding,
-                pxHei: ''+pxHei,
-                pxWid: ''+pxWid,
-                relPath: ''+relPath,
-                spacing: ''+spacing,
                 tags: ''+tags,
                 tagsSourceEnumUid: ''+tagsSourceEnumUid,
                 tileGridSize: ''+tileGridSize,

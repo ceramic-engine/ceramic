@@ -224,11 +224,14 @@ class Levels extends Entity {
         if (defs != null && defs.tilesets != null) {
             var tilesetDefs = defs.tilesets;
             for (i in 0...tilesetDefs.length) {
-                var tileset = tilesetDefs[i];
-                if (tileset.ceramicTileset != null) {
-                    var ceramicTileset = tileset.ceramicTileset;
-                    tileset.ceramicTileset = null;
-                    ceramicTileset.destroy();
+                var images = tilesetDefs[i].images;
+                for (j in 0...images.length) {
+                    var image = images[j];
+                    if (image.ceramicTileset != null) {
+                        var ceramicTileset = image.ceramicTileset;
+                        image.ceramicTileset = null;
+                        ceramicTileset.destroy();
+                    }
                 }
             }
         }

@@ -16,6 +16,20 @@ class LevelTilesetRectangle {
     public var tileset:LevelTileset = null;
 
     /**
+     * The image of the tileset the rectangle is in: the first one when the rectangle names none
+     */
+    public var image:LevelTilesetImage = null;
+
+    /**
+     * The texture of the image the rectangle is in, or null when it is not loaded
+     */
+    public var texture(get, never):Texture;
+    function get_texture():Texture {
+        var ceramicTileset = image != null ? image.ceramicTileset : (tileset != null ? tileset.ceramicTileset : null);
+        return ceramicTileset != null ? ceramicTileset.texture : null;
+    }
+
+    /**
      * X pixels coordinate of the top-left corner in the Tileset image
      */
     public var x:Int;
@@ -40,9 +54,9 @@ class LevelTilesetRectangle {
      */
     public var ceramicTile(get, null):TextureTile;
     function get_ceramicTile():TextureTile {
-        if (this.ceramicTile == null && tileset != null && tileset.ceramicTileset != null) {
+        if (this.ceramicTile == null && tileset != null && (image != null ? image.ceramicTileset : tileset.ceramicTileset) != null) {
             this.ceramicTile = {
-                texture: tileset.ceramicTileset.texture,
+                texture: texture,
                 frameX: x, frameY: y,
                 frameWidth: w, frameHeight: h
             };
@@ -57,6 +71,7 @@ class LevelTilesetRectangle {
         if (LevelsHelpers.beginObjectToString(this)) {
             var res = 'LevelTilesetRectangle' + LevelsHelpers.objectToString({
                 tileset: ''+tileset,
+                image: image != null ? ''+image.relPath : 'null',
                 x: ''+x,
                 y: ''+y,
                 w: ''+w,

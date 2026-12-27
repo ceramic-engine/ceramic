@@ -57,6 +57,10 @@ class LevelDefinitions {
      */
     public var tilesets:Array<LevelTileset>;
 
+    /** The number the tiles of the next tileset that is borrowed start at (see `LevelTileset.borrow()`). -1: not looked for yet. */
+    @:allow(ceramic)
+    var nextBorrowedFirstId:Int = -1;
+
     public function new(?levelsData:Levels, ?reading:LevelsReading) {
 
         if (levelsData != null) {

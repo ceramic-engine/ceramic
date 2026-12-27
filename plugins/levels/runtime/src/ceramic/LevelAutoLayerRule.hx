@@ -155,7 +155,7 @@ class LevelAutoLayerRule {
      */
     public var rule:ldtk.rules.RuleDef = null;
 
-    public function new(?node:LevelsJsonObject, ?reading:LevelsReading) {
+    public function new(?node:LevelsJsonObject, ?reading:LevelsReading, firstTile:Int = 0) {
 
         if (node != null && reading != null) {
             active = reading.bool(node, 'active', true);
@@ -189,7 +189,14 @@ class LevelAutoLayerRule {
             tileRandomFlipY = reading.bool(node, 'tileRandomFlipY', false);
 
             // The tiles: one tile for each choice, or a rectangle of tiles put down together (a stamp)
+            // (`firstTile`: where the tiles of the rule start in the tileset of its layer, for a group of a file of
+            // before that names another tileset)
             tileRectsIds = [for (rect in reading.list(node.get('tiles'))) LevelsHelpers.toIntArray(rect)];
+            if (firstTile != 0) {
+                for (rect in tileRectsIds) {
+                    for (i in 0...rect.length) rect[i] += firstTile;
+                }
+            }
             tileIds = [];
             for (rect in tileRectsIds) {
                 for (tid in rect) tileIds.push(tid);
