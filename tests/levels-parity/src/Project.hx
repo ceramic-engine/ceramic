@@ -57,10 +57,13 @@ class Project extends Entity {
         names.sort((a, b) -> a < b ? -1 : (a > b ? 1 : 0));
         for (name in names) {
             try {
-                final text = textOf(sys.io.File.getContent(from + '/' + name), from);
-                sys.io.File.saveContent(to + '/' + name.substr(0, name.length - '.levels'.length) + '.txt', text);
+                final exported = new StringBuf();
+                final text = textOf(sys.io.File.getContent(from + '/' + name), from, exported);
+                final base = to + '/' + name.substr(0, name.length - '.levels'.length);
+                sys.io.File.saveContent(base + '.txt', text);
+                sys.io.File.saveContent(base + '.export.txt', exported.toString());
                 files++;
-                App.app.logger.info('parity: $name, ${text.length} characters');
+                App.app.logger.info('parity: $name, ${text.length} characters, ${exported.length} exported');
             }
             catch (e:Dynamic) {
                 fail('$name: $e');
@@ -78,8 +81,12 @@ class Project extends Entity {
      * levels and their definitions, then the tilesets and the tilemaps as
      * they are without the pictures of the tilesets, the tiles of the rules
      * computed.
+     *
+     * `exported` receives what an export to LDtk gives from the same file:
+     * a line for each thing that is left out (LDtk has one image per
+     * tileset, and one tileset per layer), then the project.
      */
-    function textOf(source:String, folder:String):String {
+    function textOf(source:String, folder:String, exported:StringBuf):String {
 
         final parser = new ceramic.LevelsParser();
         final doc = parser.readDocument(source);
@@ -97,6 +104,10 @@ class Project extends Entity {
         parser.loadLevelTilemaps(levels);
         final dump = new Dump(LEFT_OUT);
         dump.value(levels, 0);
+        final leftOut:Array<String> = [];
+        final ldtk = ceramic.LevelsExport.toLdtk(doc, levels, leftOut);
+        for (line in leftOut) exported.add('left out: ' + line + '\n');
+        exported.add(ceramic.LevelsJson.print(ldtk));
         return dump.out.toString();
 
     }

@@ -5,8 +5,10 @@
 # created from its entities.
 #
 # - headless node: run, every check must pass;
-# - clay web: what is drawn when a layer has tiles of two tilesets, in the
-#   Electron runner with a hidden window. The other checks are not run there.
+# - clay web: what is drawn when a layer has tiles of two images, whether the
+#   file names two tilesets (a file of before) or one tileset of two images,
+#   in the Electron runner with a hidden window. The other checks are not run
+#   there.
 #
 # Usage: tests/levels/check.sh [extra ceramic options, e.g. --allow-multiple]
 #

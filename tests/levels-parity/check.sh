@@ -4,7 +4,8 @@
 # same files (see src/Project.hx).
 #
 # Everything it builds from each `.levels` file of `in/` is written as text
-# in `out/now/`, and compared with the text kept in `out/kept/`.
+# in `out/now/`, and compared with the text kept in `out/kept/`. So is what
+# an export to LDtk gives from the same file, with what it leaves out.
 #
 # - `check.sh keep`: writes the texts in `out/kept/`. Done once, with the
 #   version of the plugin that is the reference.

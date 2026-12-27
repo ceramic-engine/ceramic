@@ -4,7 +4,8 @@
 # file then exported again is the same project (see compare.py for what is
 # left out), and a `.levels` file read back and written again is the same
 # text. Then what a file gives when its tiles and its groups of rules name
-# a tileset of their own (see src/OwnTilesets.hx).
+# a tileset of their own, and when a tileset has several images (see
+# src/OwnTilesets.hx).
 #
 # Usage: tests/levels-format/check.sh [file.ldtk ...]
 #
@@ -31,7 +32,7 @@ if command -v node > /dev/null; then
     cmp out/floats-interp.txt out/floats-node.txt || { echo "levels-format: floats: the interpreter and node do not write the same"; failed=$((failed + 1)); }
 fi
 
-result="$(haxe build.hxml --run OwnTilesets ../levels/assets/mixed.levels ../levels/assets/caves.levels 2>&1)"
+result="$(haxe build.hxml --run OwnTilesets ../levels/assets/mixed.levels ../levels/assets/caves.levels ../levels/assets/images.levels 2>&1)"
 echo "$result" | tail -3
 case "$result" in
     *"checks, 0 failed"*) ;;

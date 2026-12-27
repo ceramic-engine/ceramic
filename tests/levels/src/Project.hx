@@ -28,6 +28,9 @@ class Project extends Entity {
     /** The text of mixed.levels, to make its document again. */
     var mixedText:ceramic.TextAsset;
 
+    /** The text of images.levels, for the same. */
+    var imagesText:ceramic.TextAsset;
+
     function new(settings:InitSettings) {
 
         super();
@@ -46,18 +49,20 @@ class Project extends Entity {
         assets.addLevels('caves');
         assets.addLevels('things');
         assets.addLevels('mixed');
+        assets.addLevels('images');
         assets.onceComplete(this, success -> {
             #if (web && clay)
             // In a window, only what needs one: what is drawn. The rest is checked without a window
             try {
                 check('assets: loaded', success);
                 ownTilesets();
+                twoImages();
                 layerDisplay();
             }
             catch (e) {
                 fail('uncaught: $e');
             }
-            ownTilesetsDrawn(finish);
+            tilesDrawn('mixed', 'own tilesets', () -> tilesDrawn('images', 'two images', finish));
             #else
             try {
                 check('assets: loaded', success);
@@ -70,6 +75,8 @@ class Project extends Entity {
                 rulesAtTheEdge();
                 spawnOfAWorld();
                 ownTilesets();
+                twoImages();
+                oldFilesAsNewOnes();
                 layerDisplay();
             }
             catch (e:Dynamic) {
@@ -84,6 +91,9 @@ class Project extends Entity {
         mixedText = new ceramic.TextAsset('mixed');
         texts.addAsset(mixedText);
         mixedText.computePath(['levels'], false, texts.runtimeAssets);
+        imagesText = new ceramic.TextAsset('images');
+        texts.addAsset(imagesText);
+        imagesText.computePath(['levels'], false, texts.runtimeAssets);
         texts.onceComplete(this, _ -> assets.load());
         texts.load();
 
@@ -157,7 +167,7 @@ class Project extends Entity {
         // the LDtk file stores, so that both sides know the same thing
         if (!App.app.backend.textures.supportsFetchTexturePixels()) {
             for (t in 0...levels.defs.tilesets.length) {
-                levels.defs.tilesets[t].opaqueTiles = ldtk.defs.tilesets[t].opaqueTiles;
+                levels.defs.tilesets[t].images[0].opaqueTiles = ldtk.defs.tilesets[t].opaqueTiles;
             }
             for (world in levels.worlds) {
                 for (level in world.levels) {
@@ -1126,11 +1136,26 @@ class Project extends Entity {
 
     }
 
-    /** The name of the tileset of each tile, `-` for the one of the layer. */
-    function tilesetNames(tilesets:Array<ceramic.LevelTileset>):String {
+    /**
+     * The name of the tileset each tile of a layer is drawn from, `-` for the one of the layer.
+     * (A file written before a tileset had several images can name another tileset on a tile:
+     * such a tile is read as a tile of the tileset of its layer, with a number above its own.)
+     */
+    function tilesetNames(layer:ceramic.LevelLayer, tiles:Array<Int>):String {
 
-        if (tilesets == null) return 'null';
-        return [for (tileset in tilesets) tileset != null ? tileset.name : '-'].join(',');
+        if (tiles == null) return 'null';
+        return [for (i in 0...Std.int(tiles.length / 7)) {
+            final image = layer.tileset.imageOfTile(tiles[i * 7]);
+            image == null ? '?' : (image.tileset == layer.tileset ? '-' : image.tileset.name);
+        }].join(',');
+
+    }
+
+    /** The tiles of a layer as they are kept, the number of each one counted in its own image. */
+    function tilesInImages(layer:ceramic.LevelLayer, tiles:Array<Int>):String {
+
+        if (tiles == null) return 'null';
+        return [for (i in 0...tiles.length) i % 7 == 0 ? layer.tileset.tileInImage(tiles[i]) : tiles[i]].join(',');
 
     }
 
@@ -1158,20 +1183,24 @@ class Project extends Entity {
 
         // Tiles put down by hand
         check('own tilesets: tiles, with their place in their own tileset (${decorA.gridTiles})',
-            decorA.gridTiles.join(',') == '0,0,0,16,0,0,4096,4,0,16,16,16,16,4096,2,1,32,16,32,0,4096,5,0,48,16,16,16,4096,2,0,48,16,32,0,4096');
-        check('own tilesets: tileset of each tile (${tilesetNames(decorA.gridTilesets)})', tilesetNames(decorA.gridTilesets) == '-,furniture,-,-,furniture');
+            tilesInImages(decorA, decorA.gridTiles) == '0,0,0,16,0,0,4096,4,0,16,16,16,16,4096,2,1,32,16,32,0,4096,5,0,48,16,16,16,4096,2,0,48,16,32,0,4096');
+        check('own tilesets: tileset of each tile (${tilesetNames(decorA, decorA.gridTiles)})', tilesetNames(decorA, decorA.gridTiles) == '-,furniture,-,-,furniture');
         final decorDataA = a.ceramicTilemap.layer('Decor');
         check('own tilesets: gids of tiles (${gids(decorDataA.tiles)})', gids(decorDataA.tiles) == '0,0,0,0,1,13,3h,6,0,0,0,0,0,0,0,11');
         check('own tilesets: the tilemap has both tilesets', [for (tileset in a.ceramicTilemap.tilesets) tileset.name].join(',') == 'ground,furniture');
         final plain = assets.levels('caves').worlds[0].levels[0];
         var none = true;
-        for (layer in plain.layerInstances) if (layer.gridTilesets != null || layer.autoLayerTilesets != null) none = false;
-        check('own tilesets: nothing beside the tiles of a file that has none', none);
+        for (layer in plain.layerInstances) {
+            if (layer.tileset == null) continue;
+            if (tilesetNames(layer, layer.gridTiles).indexOf('C') != -1 || tilesetNames(layer, layer.autoLayerTiles).indexOf('C') != -1) none = false;
+            for (i in 0...Std.int(layer.autoLayerTiles.length / 7)) if (layer.autoLayerTiles[i * 7] >= layer.tileset.endOfTiles()) none = false;
+        }
+        check('own tilesets: every tile of a file that has none is a tile of the tileset of its layer', none);
 
         // A level gives its layer another tileset: a tile can still name the one of the definition
         check('own tilesets: layer of a level with its own tileset', decorB.tileset == furniture && decorB.def.name == 'Decor');
-        check('own tilesets: its tiles (${decorB.gridTiles})', decorB.gridTiles.join(',') == '1,0,0,0,16,0,4096,6,0,16,0,32,16,4096,3,0,48,0,0,16,4096');
-        check('own tilesets: tileset of each of its tiles (${tilesetNames(decorB.gridTilesets)})', tilesetNames(decorB.gridTilesets) == '-,ground,-');
+        check('own tilesets: its tiles (${decorB.gridTiles})', tilesInImages(decorB, decorB.gridTiles) == '1,0,0,0,16,0,4096,6,0,16,0,32,16,4096,3,0,48,0,0,16,4096');
+        check('own tilesets: tileset of each of its tiles (${tilesetNames(decorB, decorB.gridTiles)})', tilesetNames(decorB, decorB.gridTiles) == '-,ground,-');
         check('own tilesets: gids of its tiles (${gids(b.ceramicTilemap.layer('Decor').tiles)})', gids(b.ceramicTilemap.layer('Decor').tiles) == '10,7,0,12,0,0,0,0,0,0,0,0');
 
         // Groups of rules
@@ -1180,45 +1209,33 @@ class Project extends Entity {
             && wallsDef.autoRuleGroup('Same').tileset == ground);
         // (two cells of the second row have a value, and a tile of the other layer that hides what the rules give there)
         check('own tilesets: tiles of rules, with their place in their own tileset (${wallsA.autoLayerTiles})',
-            wallsA.autoLayerTiles.join(',') == '3,0,48,0,48,0,4096,0,0,0,0,0,0,4096,4,0,16,0,16,16,4096,1,0,0,0,16,0,4096');
-        check('own tilesets: tileset of each tile of rules (${tilesetNames(wallsA.autoLayerTilesets)})', tilesetNames(wallsA.autoLayerTilesets) == '-,furniture,furniture,-');
+            tilesInImages(wallsA, wallsA.autoLayerTiles) == '3,0,48,0,48,0,4096,0,0,0,0,0,0,4096,4,0,16,0,16,16,4096,1,0,0,0,16,0,4096');
+        check('own tilesets: tileset of each tile of rules (${tilesetNames(wallsA, wallsA.autoLayerTiles)})', tilesetNames(wallsA, wallsA.autoLayerTiles) == '-,furniture,furniture,-');
         final wallsDataA = a.ceramicTilemap.layer('Walls');
         check('own tilesets: gids of tiles of rules (${gids(wallsDataA.computedTiles)})', gids(wallsDataA.computedTiles) == '9,13,0,4,0,0,0,0,2,0,0,0,0,0,0,0');
         // A stamp is laid out as its tiles are in their own tileset, and a group a level turns on
         check('own tilesets: stamp and optional group (${wallsB.autoLayerTiles})',
-            wallsB.autoLayerTiles.join(',') == '5,0,32,0,32,16,4096,2,0,32,16,32,0,4096,3,0,0,32,0,16,4096');
-        check('own tilesets: their tilesets (${tilesetNames(wallsB.autoLayerTilesets)})', tilesetNames(wallsB.autoLayerTilesets) == 'furniture,furniture,furniture');
+            tilesInImages(wallsB, wallsB.autoLayerTiles) == '5,0,32,0,32,16,4096,2,0,32,16,32,0,4096,3,0,0,32,0,16,4096');
+        check('own tilesets: their tilesets (${tilesetNames(wallsB, wallsB.autoLayerTiles)})', tilesetNames(wallsB, wallsB.autoLayerTiles) == 'furniture,furniture,furniture');
         check('own tilesets: their gids (${gids(b.ceramicTilemap.layer('Walls').computedTiles)})', gids(b.ceramicTilemap.layer('Walls').computedTiles) == '0,0,14,0,0,0,11,0,12,0,0,0');
 
         // Computed again, all at once then around a change
         wallsA.setIntGrid(2, 0, 2);
         ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(a, wallsA);
         check('own tilesets: rules computed again around a change (${gids(wallsDataA.computedTiles)})', ceramic.LevelRuleRunner.get(wallsA).lastComputeWasPartial
-            && gids(wallsDataA.computedTiles) == '9,13,13,4,0,0,0,0,2,0,0,0,0,0,0,0' && tilesetNames(wallsA.autoLayerTilesets) == '-,furniture,furniture,furniture,-');
+            && gids(wallsDataA.computedTiles) == '9,13,13,4,0,0,0,0,2,0,0,0,0,0,0,0' && tilesetNames(wallsA, wallsA.autoLayerTiles) == '-,furniture,furniture,furniture,-');
         wallsA.setIntGrid(2, 0, 4);
         ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(a, wallsA);
-        check('own tilesets: and back', gids(wallsDataA.computedTiles) == '9,13,0,4,0,0,0,0,2,0,0,0,0,0,0,0' && tilesetNames(wallsA.autoLayerTilesets) == '-,furniture,furniture,-');
+        check('own tilesets: and back', gids(wallsDataA.computedTiles) == '9,13,0,4,0,0,0,0,2,0,0,0,0,0,0,0' && tilesetNames(wallsA, wallsA.autoLayerTiles) == '-,furniture,furniture,-');
 
-        // The tileset of a group changed while the game runs
-        wallsDef.autoRuleGroup('Plain').tileset = furniture;
-        ceramic.LevelRuleRunner.get(wallsA).invalidateRules();
-        wallsA.regenerateAutoLayerTiles();
-        // (the tile of the other tileset may hide the one under it, where the pixels of tilesets are known)
-        final byHand = gids(wallsDataA.computedTiles).split(',');
-        check('own tilesets: tileset of a group set by hand ($byHand)', byHand.contains('10') && !byHand.contains('2'));
-        wallsDef.autoRuleGroup('Plain').tileset = null;
-        ceramic.LevelRuleRunner.get(wallsA).invalidateRules();
-        wallsA.regenerateAutoLayerTiles();
-        check('own tilesets: and removed', gids(wallsDataA.computedTiles) == '9,13,0,4,0,0,0,0,2,0,0,0,0,0,0,0');
-
-        // Tiles changed by hand
-        final kept = decorA.gridTilesets;
-        decorA.gridTilesets = null;
+        // Tiles changed by hand: a tile is one number, whichever tileset it came from
+        final kept = decorA.gridTiles[7];
+        decorA.gridTiles[7] = 5;
         ceramic.LevelsParser.refreshTileLayerData(decorA);
-        check('own tilesets: tiles without their own tilesets (${gids(decorDataA.tiles)})', gids(decorDataA.tiles).split(',')[5] == '5');
-        decorA.gridTilesets = kept;
+        check('own tilesets: a tile changed by hand (${gids(decorDataA.tiles)})', gids(decorDataA.tiles).split(',')[5] == '6');
+        decorA.gridTiles[7] = kept;
         ceramic.LevelsParser.refreshTileLayerData(decorA);
-        check('own tilesets: and with them again', gids(decorDataA.tiles) == '0,0,0,0,1,13,3h,6,0,0,0,0,0,0,0,11');
+        check('own tilesets: and back', gids(decorDataA.tiles) == '0,0,0,0,1,13,3h,6,0,0,0,0,0,0,0,11');
 
         // Raised tiles keep their tileset: a tile is its gid
         final viewport = new ceramic.LevelViewport();
@@ -1259,6 +1276,145 @@ class Project extends Entity {
     }
 
     /**
+     * images.levels: the levels of mixed.levels, written with one tileset that has the two
+     * images. A tile is one number, and the number says the image: the tiles of the second
+     * image start at 10000.
+     */
+    function twoImages():Void {
+
+        final levels:Levels = assets.levels('images');
+        check('two images: data', levels != null);
+        if (levels == null) return;
+        final set = levels.defs.tileset('set');
+        check('two images: one tileset, two images', levels.defs.tilesets.length == 1 && set.images.length == 2);
+        final first = set.images[0];
+        final second = set.images[1];
+        check('two images: what each image says', first.relPath == 'mixed/ground.png' && first.firstId == 0 && first.cWid == 4 && first.cHei == 2
+            && second.relPath == 'mixed/furniture.png' && second.firstId == 10000 && second.cWid == 3 && second.cHei == 2 && second.tileset == set);
+        check('two images: found by their file', set.image('mixed/furniture.png') == second && set.image('nothing.png') == null);
+        check('two images: the tileset answers for its first image', set.ceramicTileset == first.ceramicTileset && set.relPath == first.relPath && set.cWid == 4);
+        check('two images: images loaded', first.ceramicTileset.image.texture != null && second.ceramicTileset.image.texture != null
+            && first.ceramicTileset.image.texture != second.ceramicTileset.image.texture);
+        check('two images: first gids (${first.ceramicTileset.firstGid}, ${second.ceramicTileset.firstGid})',
+            first.ceramicTileset.firstGid == 1 && second.ceramicTileset.firstGid == 10001);
+        check('two images: end of the tiles (${set.endOfTiles()})', set.endOfTiles() == 10006);
+        check('two images: image of a tile', set.imageOfTile(5) == first && set.imageOfTile(10004) == second && set.imageOfTile(-1) == null
+            && set.tileInImage(10004) == 4 && set.tileInImage(5) == 5 && set.firstIdOfImage(second) == 10000);
+        check('two images: place of a tile in its image', set.tileSourceX(10004) == 16 && set.tileSourceY(10004) == 16 && set.tileSourceX(5) == 16 && set.tileSourceY(5) == 16
+            && set.tileSourceX(3) == 48 && set.tileSourceY(10002) == 0);
+        check('two images: gid of a tile and back', set.gidOfTile(10004) == 10005 && set.gidOfTile(0) == 1 && set.tileOfGid(10005) == 10004 && set.tileOfGid(1) == 0
+            && set.tileOfGid(9) == -1 && set.gidOfTile(-1) == 0);
+
+        final a = levels.worlds[0].levels[0];
+        final b = levels.worlds[0].levels[1];
+        final decorA = a.layerInstances[1];
+        final wallsA = a.layerInstances[2];
+        final wallsB = b.layerInstances[2];
+
+        // Tiles put down by hand: two images in one layer
+        check('two images: tiles (${decorA.gridTiles})',
+            decorA.gridTiles.join(',') == '0,0,0,16,0,0,4096,10004,0,16,16,16,16,4096,2,1,32,16,32,0,4096,5,0,48,16,16,16,4096,10002,0,48,16,32,0,4096');
+        final decorDataA = a.ceramicTilemap.layer('Decor');
+        check('two images: gids of tiles (${gids(decorDataA.tiles)})', gids(decorDataA.tiles) == '0,0,0,0,1,10005,3h,6,0,0,0,0,0,0,0,10003');
+        check('two images: the tilemap has a tileset for each image', a.ceramicTilemap.tilesets.length == 2
+            && a.ceramicTilemap.tilesets.contains(first.ceramicTileset) && a.ceramicTilemap.tilesets.contains(second.ceramicTileset));
+        check('two images: each one says its tileset', first.ceramicTileset.levelTileset == set && second.ceramicTileset.levelTileset == set);
+
+        // Rules that take their tiles from the two images
+        check('two images: tiles of rules (${wallsA.autoLayerTiles})',
+            wallsA.autoLayerTiles.join(',') == '3,0,48,0,48,0,4096,10000,0,0,0,0,0,4096,10004,0,16,0,16,16,4096,1,0,0,0,16,0,4096');
+        final wallsDataA = a.ceramicTilemap.layer('Walls');
+        check('two images: gids of tiles of rules (${gids(wallsDataA.computedTiles)})', gids(wallsDataA.computedTiles) == '10001,10005,0,4,0,0,0,0,2,0,0,0,0,0,0,0');
+        // A stamp is laid out as its tiles are in their own image
+        check('two images: stamp and optional group (${wallsB.autoLayerTiles})',
+            wallsB.autoLayerTiles.join(',') == '10005,0,32,0,32,16,4096,10002,0,32,16,32,0,4096,10003,0,0,32,0,16,4096');
+        check('two images: their gids (${gids(b.ceramicTilemap.layer('Walls').computedTiles)})', gids(b.ceramicTilemap.layer('Walls').computedTiles) == '0,0,10006,0,0,0,10003,0,10004,0,0,0');
+        wallsA.setIntGrid(2, 0, 2);
+        ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(a, wallsA);
+        check('two images: rules computed again around a change (${gids(wallsDataA.computedTiles)})', ceramic.LevelRuleRunner.get(wallsA).lastComputeWasPartial
+            && gids(wallsDataA.computedTiles) == '10001,10005,10005,4,0,0,0,0,2,0,0,0,0,0,0,0');
+        wallsA.setIntGrid(2, 0, 4);
+        ceramic.LevelRuleRunner.refreshAutoLayersUsingSource(a, wallsA);
+        check('two images: and back', gids(wallsDataA.computedTiles) == '10001,10005,0,4,0,0,0,0,2,0,0,0,0,0,0,0');
+
+        // A rectangle of the tileset says its image, and is in the first one when it says none
+        final chair = levels.defs.entity('Chair');
+        final stone = levels.defs.entity('Stone');
+        check('two images: tile of a type', chair != null && chair.tileRect.tileset == set && chair.tileRect.image == second && chair.tileRect.x == 16 && chair.tileRect.y == 16
+            && chair.tileTexture == second.ceramicTileset.image.texture && chair.tileRect.texture == chair.tileTexture);
+        check('two images: tile of a type that names no image', stone != null && stone.tileRect.image == first && stone.tileTexture == first.ceramicTileset.image.texture);
+        final chairs = a.layerInstances[0].entityInstances;
+        check('two images: entities', chairs != null && chairs.length == 2);
+        if (chairs != null && chairs.length == 2) {
+            final sign:ceramic.LevelTilesetRectangle = cast chairs[0].fieldInstance('sign').value;
+            final other:ceramic.LevelTilesetRectangle = cast chairs[1].fieldInstance('sign').value;
+            check('two images: tile of a field', sign != null && sign.tileset == set && sign.image == second && sign.x == 32 && sign.y == 0);
+            check('two images: tile of a field that names no image', other != null && other.tileset == set && other.image == first && other.x == 48);
+        }
+
+        // An LDtk project has one image per tileset: one tileset is written for each image, and a layer that has tiles
+        // of two images keeps the ones of the image it uses the most. What is left out is said
+        final text = imagesText.text;
+        check('two images: text of the file', text != null && text.length > 0);
+        if (text == null) return;
+        final doc = new ceramic.LevelsParser().readDocument(text);
+        final before = ceramic.LevelsJson.print(doc);
+        final leftOut:Array<String> = [];
+        final ldtk = ceramic.LevelsExport.toLdtk(doc, levels, leftOut);
+        check('two images: an export does not change the document', ceramic.LevelsJson.print(doc) == before);
+        final ldtkDefs:ceramic.LevelsJson.LevelsJsonObject = ldtk.get('defs');
+        final ldtkTilesets = ceramic.LevelsFormat.items(ldtkDefs.get('tilesets'));
+        final written = [for (tileset in ldtkTilesets) tileset.get('identifier') + ' ' + tileset.get('relPath') + ' ' + tileset.get('pxWid')].join(', ');
+        check('two images: one LDtk tileset per image ($written)', written == 'set_ground mixed/ground.png 64, set_furniture mixed/furniture.png 48');
+        final ldtkLevels = ceramic.LevelsFormat.items(ldtk.get('levels'));
+        final tilesOf = (level:Int, layer:Int, key:String) -> ceramic.LevelsFormat.items(ceramic.LevelsFormat.items(ldtkLevels[level].get('layerInstances'))[layer].get(key));
+        final ids = (tiles:Array<ceramic.LevelsJson.LevelsJsonObject>) -> [for (tile in tiles) Std.string(tile.get('t'))].join(',');
+        check('two images: exported tiles, numbered in their image (${ids(tilesOf(0, 1, 'gridTiles'))})', ids(tilesOf(0, 1, 'gridTiles')) == '0,2,5');
+        check('two images: what is left out is said (${leftOut.length})', leftOut.length > 0);
+
+    }
+
+    /**
+     * A file written before a tileset had several images, and the same file with its tilesets
+     * written as lists of images: the same tiles and the same gids.
+     */
+    function oldFilesAsNewOnes():Void {
+
+        final text = mixedText.text;
+        if (text == null) return;
+        final parser = new ceramic.LevelsParser();
+        final texts:Array<String> = [];
+        for (asNew in [false, true]) {
+            final doc = parser.readDocument(text);
+            if (asNew) {
+                ceramic.LevelsFormat.toImages(doc);
+                var listed = true;
+                for (tileset in ceramic.LevelsFormat.items(doc.get('tilesets'))) {
+                    if (tileset.get('image') != null || ceramic.LevelsFormat.items(tileset.get('images')).length != 1) listed = false;
+                }
+                check('old and new: the tilesets of the file list their images', listed);
+            }
+            final levels = parser.levelsOfDocument(doc);
+            parser.loadTilemaps(levels, null, []);
+            ceramic.LevelRuleRunner.computeAll(levels);
+            parser.loadLevelTilemaps(levels);
+            var out = '';
+            for (tileset in levels.defs.tilesets) out += tileset.name + ' ' + tileset.images.length + ' ' + tileset.ceramicTileset.firstGid + ' ' + tileset.relPath + ' ' + tileset.cWid + 'x' + tileset.cHei + '\n';
+            for (level in levels.worlds[0].levels) {
+                for (layer in level.layerInstances) {
+                    out += layer.def.name + ' ' + layer.gridTiles + ' ' + layer.autoLayerTiles + '\n';
+                    final data = level.ceramicTilemap.layer(layer.def.name);
+                    out += gids(data.tiles) + ' ' + gids(data.computedTiles) + '\n';
+                }
+            }
+            texts.push(out);
+            levels.destroy();
+        }
+        check('old and new: the same tiles and gids (${texts[0].length} characters)', texts[0].length > 200 && texts[0] == texts[1]);
+
+    }
+
+    /**
      * How an editor draws the cells of an IntGrid layer (`display`, `inactiveDisplay`): read with their
      * defaults, and kept by an export to LDtk and back.
      */
@@ -1291,7 +1447,7 @@ class Project extends Entity {
 
         // LDtk does not know the two keys: an export writes them as they are, and an import gives them back
         grid.set('display', (['Fill', 'Hatch'] : Array<Dynamic>));
-        final back = ceramic.LevelsFormat.fromLdtk(ceramic.LevelsFormat.toLdtk(ceramic.LevelsFormat.withoutOwnTilesets(doc)));
+        final back = ceramic.LevelsFormat.fromLdtk(ceramic.LevelsFormat.toLdtk(ceramic.LevelsFormat.withOneImagePerTileset(doc)));
         final again = [for (def in ceramic.LevelsFormat.items(back.get('layers'))) if (def.get('name') == name) def][0];
         check('layer display: kept by LDtk and back', again != null && ceramic.LevelsJson.print(again.get('display')) == ceramic.LevelsJson.print(grid.get('display'))
             && ceramic.LevelsJson.print(again.get('inactiveDisplay')) == ceramic.LevelsJson.print(grid.get('inactiveDisplay')));
@@ -1301,12 +1457,13 @@ class Project extends Entity {
     #if (web && clay)
 
     /**
-     * The first level of mixed.levels drawn in a texture, its layers as quads then as
-     * meshes: each cell has the color of the tile that is expected there.
+     * The first level of a file (mixed.levels, then images.levels that gives the same picture
+     * from one tileset of two images) drawn in a texture, its layers as quads then as meshes:
+     * each cell has the color of the tile that is expected there.
      */
-    function ownTilesetsDrawn(done:()->Void):Void {
+    function tilesDrawn(file:String, what:String, done:()->Void):Void {
 
-        final levels:Levels = assets.levels('mixed');
+        final levels:Levels = assets.levels(file);
         if (levels == null) {
             done();
             return;
@@ -1341,7 +1498,7 @@ class Project extends Entity {
             for (f in 0...filters.length) {
                 final name = f == 0 ? 'quads' : 'meshes';
                 final pixels = filters[f].renderTexture.fetchPixels();
-                check('own tilesets drawn as $name: pixels', pixels != null && pixels.length == 64 * 32 * 4);
+                check('$what drawn as $name: pixels', pixels != null && pixels.length == 64 * 32 * 4);
                 if (pixels == null || pixels.length != 64 * 32 * 4) continue;
                 var wrong = '';
                 for (at in expected) {
@@ -1350,14 +1507,14 @@ class Project extends Entity {
                         wrong += ' at ${at[0]},${at[1]}: ${pixels[i]} ${pixels[i + 1]} ${pixels[i + 2]}, expected ${at[2]} ${at[3]} ${at[4]};';
                     }
                 }
-                check('own tilesets drawn as $name: every cell has its tile$wrong', wrong == '');
+                check('$what drawn as $name: every cell has its tile$wrong', wrong == '');
                 var textures = 0;
                 final seen:Array<ceramic.Texture> = [];
                 final tilemap:ceramic.Tilemap = cast filters[f].content.children[0];
                 final decor = tilemap.layer('Decor');
                 if (f == 0) for (quad in decor.tileQuads) { if (!seen.contains(quad.texture)) seen.push(quad.texture); }
                 else for (mesh in decor.tileMeshes) { if (!seen.contains(mesh.texture)) seen.push(mesh.texture); }
-                check('own tilesets drawn as $name: one layer, two textures (${seen.length})', seen.length == 2);
+                check('$what drawn as $name: one layer, two textures (${seen.length})', seen.length == 2);
             }
             for (filter in filters) filter.destroy();
             done();
