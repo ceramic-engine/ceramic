@@ -302,6 +302,11 @@ class ContextMenu<E:ParentElement & Styled> extends Element implements ParentEle
                 }
                 return builder(menu, window, cx);
             });
+            // A menu without an item shows nothing: it does not open, and the focus stays where it is (KIT-109)
+            if (menu.read(cx).isEmpty()) {
+                sharedState.open = false;
+                return;
+            }
             final triggerFocusHandle = sharedState.triggerFocusHandle;
             menu.update(cx, (menu, cx) -> {
                 menu.setTriggerFocus(triggerFocusHandle, cx);

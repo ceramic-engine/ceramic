@@ -1781,3 +1781,12 @@ The audit of the same defect class (two separately antialiased shapes sharing an
 - **Tests.** `KitPopupLookAdditionsTest.testAPopoverTakesTheColorOfItsRing`.
 - **Upstream.** Not proposed.
 
+### KIT-109: ContextMenu, a menu without an item does not open
+
+- **Component.** `glaze.kit.menu.ContextMenu` (`openMenu`).
+- **Behaviour of the original.** A right click builds the menu and gives it the focus, whatever the builder put in it. A menu without an item draws nothing, but it is open all the same: it holds the focus, so the keys bound in the context of the element that had it (Escape, the arrows) no longer reach it, and nothing on screen tells why. An application whose builder answers an empty menu where a right click does something else (erasing in a canvas) lost its keys after each right click.
+- **Change.** Once built, a menu that has no item is dropped: it is not opened, the focus stays where it was, and no dismissal is listened for.
+- **Default.** This is the behaviour: a menu that would show nothing has no reason to open. A menu with at least one item, a separator included, opens as in the original.
+- **Scope.** `ContextMenu` opened by a right click or a long press. A `PopupMenu` opened otherwise (a dropdown) is unchanged.
+- **Tests.** `KitPopupLookAdditionsTest.testAContextMenuWithoutAnItemDoesNotOpenAndLeavesTheFocus`.
+- **Upstream.** Not proposed.

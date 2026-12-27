@@ -37,8 +37,9 @@ using glaze.kit.menu.ContextMenu.ContextMenuExt;
  * (KIT-077), the label and the line of a command (KIT-078), the names of
  * a time ruler that follow its width (KIT-080), the ground of a key cap
  * (KIT-081), the ground of the names of a time ruler (KIT-082), and a
- * context menu that opens under its element (KIT-084), and the color of
- * the ring of a popover (KIT-108).
+ * context menu that opens under its element (KIT-084), the color of the
+ * ring of a popover (KIT-108), and a context menu without an item that
+ * does not open (KIT-109).
  */
 @:access(glaze.kit.command.CommandState)
 @:access(glaze.kit.command.Command)
@@ -347,6 +348,30 @@ class KitPopupLookAdditionsTest extends KitAdditionsTestCase {
         assertTrue((opened.menu.bottom() : Float) <= (opened.mark.top() : Float), 'bottom ${opened.menu.bottom()} above ${opened.mark.top()}');
         assertTrue((opened.menu.top() : Float) >= 0.);
         assertTrue(Math.abs((opened.menu.left() : Float) - (opened.mark.left() : Float)) < 1.5);
+    }
+
+/// KIT-109
+
+    /** A mark with a context menu, right clicked in its middle: whether something has the focus afterwards. */
+    function focusedAfterRightClick(withItem:Bool):Bool {
+        final cx = open((_, _) -> div().sizeFull().p(px(20.)).flex().flexCol().child(div().flex().child(probe('mark',
+            div().id('mark').w(px(60.)).h(px(20.))
+                .contextMenu((menu, _, _) -> withItem ? menu.item(PopupMenuItem.create('One')) : menu)))), 800, 600, true);
+        draw(cx);
+        final mark = boundsOf(cx, 'mark');
+        cx.simulateMouseDown(mark.center(), Right);
+        cx.simulateMouseUp(mark.center(), Right);
+        for (_ in 0...20) nextFrame(cx);
+        var focused = false;
+        cx.update((window, cx) -> focused = window.focused(cx) != null);
+        return focused;
+    }
+
+    function testAContextMenuWithoutAnItemDoesNotOpenAndLeavesTheFocus() {
+        // A menu with an item opens and takes the focus, as in the original
+        assertTrue(focusedAfterRightClick(true));
+        // Without an item there is nothing to show: nothing takes the focus, and the keys still go where they went
+        assertFalse(focusedAfterRightClick(false));
     }
 
 /// KIT-078
