@@ -77,6 +77,7 @@ class Project extends Entity {
                 ownTilesets();
                 twoImages();
                 oldFilesAsNewOnes();
+                oldFilesWithoutNamedTilesets();
                 layerDisplay();
             }
             catch (e:Dynamic) {
@@ -1411,6 +1412,54 @@ class Project extends Entity {
             levels.destroy();
         }
         check('old and new: the same tiles and gids (${texts[0].length} characters)', texts[0].length > 200 && texts[0] == texts[1]);
+
+    }
+
+    /**
+     * A file written before a tileset had several images, where tiles, groups of rules and a
+     * layer of a level name a tileset of their own, and the same file written as a file is
+     * now (`LevelsFormat.withoutNamedTilesets`): every tile is the same tile of the same
+     * image, at the same place.
+     */
+    function oldFilesWithoutNamedTilesets():Void {
+
+        final text = mixedText.text;
+        if (text == null) return;
+        final parser = new ceramic.LevelsParser();
+        final texts:Array<String> = [];
+        for (asNew in [false, true]) {
+            final doc = parser.readDocument(text);
+            if (asNew) {
+                final leftOut:Array<String> = [];
+                ceramic.LevelsFormat.withoutNamedTilesets(doc, leftOut);
+                check('without named tilesets: nothing is left out (${leftOut.join(' / ')})', leftOut.length == 0);
+                check('without named tilesets: one tileset is left', ceramic.LevelsFormat.items(doc.get('tilesets')).length == 1 && !ceramic.LevelsFormat.namesTilesets(doc));
+            }
+            final levels = parser.levelsOfDocument(doc);
+            parser.loadTilemaps(levels, null, []);
+            ceramic.LevelRuleRunner.computeAll(levels);
+            parser.loadLevelTilemaps(levels);
+            var out = '';
+            for (level in levels.worlds[0].levels) {
+                for (layer in level.layerInstances) {
+                    out += level.name + ' ' + layer.def.name + ' ' + drawnTiles(layer, layer.gridTiles) + ' | ' + drawnTiles(layer, layer.autoLayerTiles) + '\n';
+                }
+            }
+            texts.push(out);
+            levels.destroy();
+        }
+        check('without named tilesets: the same tiles of the same images (${texts[0].length} characters)', texts[0].length > 200 && texts[0] == texts[1]);
+
+    }
+
+    /** The tiles of a layer as they are drawn: the file of the image of each one, its number in that image, then where and how. */
+    function drawnTiles(layer:ceramic.LevelLayer, tiles:Array<Int>):String {
+
+        if (tiles == null || layer.tileset == null) return 'none';
+        return [for (i in 0...Std.int(tiles.length / 7)) {
+            final image = layer.tileset.imageOfTile(tiles[i * 7]);
+            (image != null ? image.relPath : '?') + ':' + layer.tileset.tileInImage(tiles[i * 7]) + ':' + [for (n in 1...7) tiles[i * 7 + n]].join(':');
+        }].join(',');
 
     }
 

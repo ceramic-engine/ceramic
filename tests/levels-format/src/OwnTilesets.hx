@@ -87,11 +87,16 @@ class OwnTilesets {
         final wallsB = LevelsFormat.items(levels[1].get('layerInstances'))[1];
         check('export: the level does not turn on a group that was left out', (wallsB.get('optionalRules') : Array<Any>).length == 0);
 
-        // Nothing of LDtk comes back with a tileset of its own
+        // Nothing of LDtk comes back with a tileset of its own: the two tilesets level B mixed in a layer are one
         var count = 0;
         final back = LevelsFormat.fromLdtk(ldtk, () -> 'def-' + (++count));
         final backText = LevelsJson.print(LevelsFormat.layout(back));
-        check('import: unchanged', backText.split('"tileset"').length - 1 == 3);
+        check('import: only the two layers name a tileset', backText.split('"tileset"').length - 1 == 2 && !LevelsFormat.namesTilesets(back));
+        final backTilesets = LevelsFormat.items(back.get('tilesets'));
+        check('import: one tileset of two images', backTilesets.length == 1 && LevelsFormat.images(backTilesets[0]).length == 2);
+        final backB = LevelsFormat.items(LevelsFormat.items(LevelsFormat.items(back.get('worlds'))[0].get('levels'))[1].get('layers'))[0];
+        final backTiles = [for (tile in LevelsFormat.items(backB.get('tiles'))) '' + tile.get('t')].join(',');
+        check('import: the tiles of the level are in the second image ($backTiles)', backTiles == '10001,10003');
 
         if (args.length > 2) images(sys.io.File.getContent(args[2]), plainText);
 

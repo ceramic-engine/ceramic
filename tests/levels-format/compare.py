@@ -105,6 +105,12 @@ def forget(data, like):
         for group in layer['autoRuleGroups']:
             drop(group, 'group')
             for rule in group['rules']: drop(rule, 'rule')
+    # A level that names for a layer the tileset the layer already has says nothing: it is not kept
+    layer_tilesets = {layer['uid']: layer.get('tilesetDefUid') for layer in data['defs']['layers']}
+    for level in all_levels(data):
+        for instance in level.get('layerInstances') or []:
+            named = instance.get('overrideTilesetUid')
+            if named is not None and named == layer_tilesets.get(instance.get('layerDefUid')): instance['overrideTilesetUid'] = None
     # An enum LDtk read from a file of code is an enum like the others
     data['defs']['enums'] = data['defs']['enums'] + data['defs'].get('externalEnums', [])
     data['defs']['externalEnums'] = []

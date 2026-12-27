@@ -5,7 +5,9 @@
 # left out), and a `.levels` file read back and written again is the same
 # text. Then what a file gives when its tiles and its groups of rules name
 # a tileset of their own, and when a tileset has several images (see
-# src/OwnTilesets.hx).
+# src/OwnTilesets.hx). Then what makes one tileset of several, which is
+# also how a file of before is written as a file is now (see
+# src/MergeTilesets.hx).
 #
 # Usage: tests/levels-format/check.sh [file.ldtk ...]
 #
@@ -33,6 +35,13 @@ if command -v node > /dev/null; then
 fi
 
 result="$(haxe build.hxml --run OwnTilesets ../levels/assets/mixed.levels ../levels/assets/caves.levels ../levels/assets/images.levels 2>&1)"
+echo "$result" | tail -3
+case "$result" in
+    *"checks, 0 failed"*) ;;
+    *) failed=$((failed + 1)) ;;
+esac
+
+result="$(haxe build.hxml --run MergeTilesets ../levels/assets/mixed.levels 2>&1)"
 echo "$result" | tail -3
 case "$result" in
     *"checks, 0 failed"*) ;;
