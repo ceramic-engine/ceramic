@@ -26,6 +26,13 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * of an IntGrid layer that is made from another one (`source`) are not
  * kept either: an export cuts them again from the cells of that layer.
  *
+ * An IntGrid layer says how an editor shows its cells: `display` while it
+ * is the layer being edited and `inactiveDisplay` while another one is,
+ * each a list among `Fill`, `Hatch` and `Outline` (see `LAYER_DISPLAYS`).
+ * A layer that says nothing is filled while it is edited and not shown
+ * otherwise. LDtk has no such thing: an export writes the two keys as they
+ * are, LDtk ignores them, and an import reads them back.
+ *
  * This class is pure: it reads and gives trees (see `LevelsJson`) and never
  * touches a file. The auto tiles of an exported file are left empty: the
  * rule engine fills them (see `LevelsExport` in the runtime of the plugin).
@@ -40,6 +47,12 @@ class LevelsFormat {
 
     /** The versions of LDtk a project is converted from: those that start with this. */
     public static inline final LDTK_SERIES = '1.5';
+
+    /** The ways an editor draws the cells of an IntGrid layer, in the order its `display` and `inactiveDisplay` list them. */
+    public static final LAYER_DISPLAYS:Array<String> = ['Fill', 'Hatch', 'Outline'];
+
+    /** What the `display` of a layer is when the layer does not say: filled while it is the layer being edited. */
+    public static final DEFAULT_LAYER_DISPLAY:Array<String> = ['Fill'];
 
     /** Whether a parsed document is a `.levels` file of this format. */
     public static function isLevels(doc:Dynamic):Bool {

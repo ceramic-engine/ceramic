@@ -39,6 +39,17 @@ class LevelLayerDef {
     public var displayOpacity:Float;
 
     /**
+     * How an editor draws the cells of an IntGrid layer while it is the layer being edited:
+     * any of `Fill`, `Hatch` and `Outline` (see `LevelsFormat.LAYER_DISPLAYS`). Not used to render a level.
+     */
+    public var display:Array<String> = LevelsFormat.DEFAULT_LAYER_DISPLAY.copy();
+
+    /**
+     * The same while another layer is the one being edited: empty, the cells are not shown then.
+     */
+    public var inactiveDisplay:Array<String> = [];
+
+    /**
      * Width and height of the grid in pixels
      */
     public var gridSize:Int;
@@ -145,6 +156,8 @@ class LevelLayerDef {
             // What a grid layer names as its source is the layer its cells are made from, not one its rules read
             autoSourceLayerDefUid = type == IntGrid ? -1 : reading.uidOf('layer', reading.layerUids, node.get('source'));
             displayOpacity = reading.float(node, 'opacity', 1);
+            if (node.exists('display')) display = displayOf(node.get('display'));
+            inactiveDisplay = displayOf(node.get('inactiveDisplay'));
             gridSize = Std.int(node.get('gridSize'));
             name = node.get('name');
             intGridValues = [for (item in LevelsFormat.items(node.get('intGridValues'))) new LevelIntGridValue(item)];
@@ -164,6 +177,14 @@ class LevelLayerDef {
             autoTilesKilledByOtherLayerUid = reading.uidOf('layer', reading.layerUids, node.get('hiddenBy'));
             ruleLayerDef = buildRuleLayerDef();
         }
+
+    }
+
+    /** The ways of drawing cells a list of the file names, in the order of `LevelsFormat.LAYER_DISPLAYS`. */
+    static function displayOf(list:Dynamic):Array<String> {
+
+        final given:Array<Dynamic> = (list is Array) ? list : [];
+        return [for (way in LevelsFormat.LAYER_DISPLAYS) if (given.indexOf(way) != -1) way];
 
     }
 
