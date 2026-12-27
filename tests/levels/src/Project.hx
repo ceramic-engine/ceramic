@@ -16,6 +16,7 @@ using ceramic.TilemapPlugin;
  * and gives what the same file gives through the ldtk plugin, which the
  * levels plugin started as a renamed copy of. A `LevelViewport` shows a level without
  * changing it, and shares its tiles between the ground and what stands.
+ * The collision shapes of tiles are checked apart (see `Collisions`).
  */
 class Project extends Entity {
 
@@ -50,6 +51,7 @@ class Project extends Entity {
         assets.addLevels('things');
         assets.addLevels('mixed');
         assets.addLevels('images');
+        assets.addLevels('shapes');
         assets.onceComplete(this, success -> {
             #if (web && clay)
             // In a window, only what needs one: what is drawn. The rest is checked without a window
@@ -79,6 +81,7 @@ class Project extends Entity {
                 oldFilesAsNewOnes();
                 oldFilesWithoutNamedTilesets();
                 layerDisplay();
+                new Collisions(check).run(assets);
             }
             catch (e:Dynamic) {
                 fail('uncaught: $e');

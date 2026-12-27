@@ -1,0 +1,185 @@
+{
+  "levels": 2,
+  "id": "5a9e0000-0000-11ee-0000-000000000001",
+  "tilesets": [
+    {
+      "id": "set",
+      "name": "set",
+      "tileSize": 16,
+      "images": [
+        { "image": "mixed/ground.png", "firstId": 0, "pxWid": 64, "pxHei": 32 },
+        { "image": "mixed/furniture.png", "firstId": 10000, "pxWid": 48, "pxHei": 32 }
+      ],
+      "collisions": {
+        "Full": [1],
+        "Free": [2],
+        "TopHalf": [3,10000],
+        "BottomHalf": [5],
+        "LeftThin": [10001]
+      },
+      "tagsEnum": "Height",
+      "tags": [
+        { "enumValueId": "Low", "tileIds": [3,5,10000] },
+        { "enumValueId": "Flat", "tileIds": [10001] }
+      ]
+    }
+  ],
+  "schema": {
+    "enums": {
+      "Height": { "values": ["Low", "Flat", "High"] }
+    },
+    "types": {}
+  },
+  "layers": [
+    {
+      "id": "over",
+      "name": "Over",
+      "type": "Tiles",
+      "gridSize": 16,
+      "collides": true,
+      "tileset": "set"
+    },
+    {
+      "id": "shelf",
+      "name": "Shelf",
+      "type": "Tiles",
+      "gridSize": 16,
+      "collides": true,
+      "offsetY": -8,
+      "tileset": "set"
+    },
+    {
+      "id": "decor",
+      "name": "Decor",
+      "type": "Tiles",
+      "gridSize": 16,
+      "collides": true,
+      "tileset": "set"
+    },
+    {
+      "id": "grid",
+      "name": "Grid",
+      "type": "IntGrid",
+      "gridSize": 16,
+      "collides": true,
+      "intGridValues": [
+        { "value": 1, "name": "Full", "color": "#E84855", "groupUid": 0 },
+        { "value": 2, "name": "Free", "color": "#63C74D", "groupUid": 0 },
+        { "value": 3, "name": "TopHalf", "color": "#E84855", "groupUid": 0 }
+      ]
+    },
+    {
+      "id": "walls",
+      "name": "Walls",
+      "type": "IntGrid",
+      "gridSize": 16,
+      "collides": true,
+      "intGridValues": [
+        { "value": 1, "name": "wall", "color": "#28C828", "groupUid": 0 },
+        { "value": 2, "name": "step", "color": "#5A3214", "groupUid": 0 }
+      ],
+      "tileset": "set",
+      "ruleGroups": [
+        {
+          "id": "g-walls",
+          "name": "Walls",
+          "rules": [
+            { "seed": 201, "size": 1, "tiles": [[1]], "pattern": [1] },
+            { "seed": 202, "size": 1, "tiles": [[5]], "pattern": [2] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plain",
+      "name": "Plain",
+      "type": "IntGrid",
+      "gridSize": 16,
+      "intGridValues": [
+        { "value": 1, "name": "one", "color": "#28C828", "groupUid": 0 }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "id": "5a9e0000-0000-11ee-0000-000000000002",
+      "name": "World",
+      "layout": "Free",
+      "levels": [
+        {
+          "id": "5a9e0000-0000-11ee-0000-0000000000a0",
+          "name": "A",
+          "x": 0,
+          "y": 0,
+          "width": 160,
+          "height": 64,
+          "layers": [
+            {
+              "layer": "over",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a1",
+              "seed": 1,
+              "tiles": [
+                { "x": 5, "y": 0, "t": 2 }
+              ]
+            },
+            {
+              "layer": "shelf",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a2",
+              "seed": 1,
+              "tiles": [
+                { "x": 8, "y": 1, "t": 1 }
+              ]
+            },
+            {
+              "layer": "decor",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a3",
+              "seed": 1,
+              "tiles": [
+                { "x": 0, "y": 0, "t": 1 },
+                { "x": 1, "y": 0, "t": 3 },
+                { "x": 2, "y": 0, "t": 10000 },
+                { "x": 3, "y": 0, "t": 10001 },
+                { "x": 4, "y": 0, "t": 0 },
+                { "x": 5, "y": 0, "t": 1 },
+                { "x": 6, "y": 0, "t": 3, "f": 2 }
+              ]
+            },
+            {
+              "layer": "grid",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a4",
+              "seed": 1,
+              "cells": [
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,1,3,0,2,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0]
+              ]
+            },
+            {
+              "layer": "walls",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a5",
+              "seed": 1,
+              "cells": [
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0],
+                [1,2,0,0,0,0,0,0,0,0]
+              ]
+            },
+            {
+              "layer": "plain",
+              "id": "5a9e0000-0000-11ee-0000-0000000000a6",
+              "seed": 1,
+              "cells": [
+                [0,0,0,0,0,0,0,0,0,0],
+                [1,0,0,0,0,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0],
+                [0,0,0,0,0,0,0,0,0,0]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
