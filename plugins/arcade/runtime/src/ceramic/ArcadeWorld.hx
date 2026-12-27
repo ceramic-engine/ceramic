@@ -1296,9 +1296,13 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
      * behave as one continuous solid. Colliding them one after the other would not: each
      * sweep restarts from the body's previous position and would undo what the others did.
      * With `layerName`, only the layer of that name in each tilemap is used.
+     *
+     * With `ignoreTags`, the tiles that have one of these tags are left out, as if they
+     * were not there (see `Tileset.tileTags`): it is how what flies goes over what stops
+     * what walks. Only the layers that collide with shapes have tags (see `TileCollision`).
      */
     @:plugin('tilemap')
-    public function collideBodyVsTilemaps(body:Body, tilemaps:Array<Tilemap>, ?layerName:String, ?collideCallback:Body->Body->Void, ?processCallback:Body->Body->Bool):Bool {
+    public function collideBodyVsTilemaps(body:Body, tilemaps:Array<Tilemap>, ?layerName:String, ?collideCallback:Body->Body->Void, ?processCallback:Body->Body->Bool, ignoreTags:Int = 0):Bool {
 
         var layers = _multiTilemapLayers;
         var n = 0;
@@ -1327,7 +1331,10 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
         }
         layers.setArrayLength(n);
 
-        return #if !debug inline #end separateBodyVsTilemapLayersSwept(body, layers, null, collideCallback, processCallback, false);
+        _ignoreTags = ignoreTags;
+        var result = #if !debug inline #end separateBodyVsTilemapLayersSwept(body, layers, null, collideCallback, processCallback, false);
+        _ignoreTags = 0;
+        return result;
 
     }
 
@@ -1437,9 +1444,20 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
             total = _total;
         }
         else {
+            var shapes = false;
             for (i in 0...layers.length) {
                 var aLayer = layers.unsafeGet(i);
+                var aLayerData = aLayer.layerData;
+                if (aLayerData != null && aLayerData.collisionSource != NONE) {
+                    // The layers that collide with shapes are looked at together, below
+                    shapes = true;
+                    continue;
+                }
                 inline separateBodyVsTilemapLayer(body, aLayer, collideCallback, processCallback, overlapOnly);
+                total += _total;
+            }
+            if (shapes) {
+                separateBodyVsShapes(body, layers, null, collideCallback, processCallback, overlapOnly);
                 total += _total;
             }
         }
@@ -1560,7 +1578,11 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
         }
 
         var layerData = layer.layerData;
-        if (layerData != null && layerData.hasTiles) {
+        if (layerData != null && layerData.collisionSource != NONE) {
+            // The layer collides with the shapes of its tiles, not with whole cells
+            separateBodyVsShapes(body, null, layer, collideCallback, processCallback, overlapOnly);
+        }
+        else if (layerData != null && layerData.hasTiles) {
 
             var tilemap:Tilemap = layer.tilemap;
 
@@ -1792,6 +1814,372 @@ class ArcadeWorld #if plugin_arcade extends arcade.World #end {
         }
 
         return (_total > 0);
+
+    }
+
+    /** The rectangles that the collision shapes of tilemap layers give around a body, reused. */
+    var tileSolids:TilemapSolids = null;
+
+    /** The same, to look at the place a body would be pushed to. */
+    var tileSolidsAhead:TilemapSolids = null;
+
+    /** The tags of the tiles that are left out while `collideBodyVsTilemaps()` runs. */
+    var _ignoreTags:Int = 0;
+
+    /**
+     * Adds to `solids` what the layers that collide with shapes have in an area:
+     * those of `layers`, or the single `layer` if given.
+     */
+    function addShapeLayers(solids:TilemapSolids, layers:Array<TilemapLayer>, layer:TilemapLayer, x:Float, y:Float, width:Float, height:Float, first:Bool):Void {
+
+        if (layer != null) {
+            solids.add(layer, x, y, width, height, _ignoreTags, false, first);
+        }
+        else {
+            for (i in 0...layers.length) {
+                var aLayer = layers.unsafeGet(i);
+                var aLayerData = aLayer.layerData;
+                if (aLayerData != null && aLayerData.collisionSource != NONE) {
+                    if (solids.add(aLayer, x, y, width, height, _ignoreTags, false, first) && first) return;
+                }
+            }
+        }
+
+    }
+
+    /** Makes `tileBody` the rectangle `index` of `solids`. */
+    inline function tileBodyFromSolid(solids:TilemapSolids, index:Int):Void {
+
+        var solidLayer = solids.layer(index);
+        tileBody.checkCollisionUp = solidLayer.checkCollisionUp;
+        tileBody.checkCollisionRight = solidLayer.checkCollisionRight;
+        tileBody.checkCollisionDown = solidLayer.checkCollisionDown;
+        tileBody.checkCollisionLeft = solidLayer.checkCollisionLeft;
+        tileBody.checkCollisionNone = !solidLayer.checkCollisionUp && !solidLayer.checkCollisionRight && !solidLayer.checkCollisionDown && !solidLayer.checkCollisionLeft;
+        tileBody.forceX = false;
+        tileBody.reset(solids.x(index), solids.y(index), solids.width(index), solids.height(index));
+        tileBody.index = solids.tile(index);
+
+    }
+
+    /**
+     * Collision of a body with the layers that collide with the shapes of their tiles
+     * (see `TileCollision`): those of `layers`, or the single `layer` if given. The
+     * layers are looked at together: what they have that collides is one set of
+     * rectangles, whatever layer each comes from.
+     *
+     * The body is moved from where it was (`prevX`, `prevY`) to where it is, along one
+     * axis then along the other, and stops at the first rectangle on its way: it does not
+     * catch on the edge between two rectangles that are side by side, and does not go
+     * through a thin one however fast it moves. A body that is in a rectangle from the
+     * start is pushed out to the nearest place that is free (see `escapeFullTiles`).
+     *
+     * A body that is a circle, a body that does not move when hit (`immovable`) and an
+     * overlap are checked against each rectangle as against a body.
+     */
+    function separateBodyVsShapes(body:Body, layers:Array<TilemapLayer>, layer:TilemapLayer, collideCallback:Body->Body->Void, processCallback:Body->Body->Bool, overlapOnly:Bool):Bool {
+
+        _total = 0;
+
+        if (!body.enable || body.checkCollisionNone) {
+            return false;
+        }
+
+        if (tileBody == null) {
+            tileBody = new Body(0, 0, 1, 1);
+            tileBody.immovable = true;
+        }
+        if (tileSolids == null) {
+            tileSolids = new TilemapSolids();
+            tileSolidsAhead = new TilemapSolids();
+        }
+
+        var solids = tileSolids;
+        solids.clear();
+
+        var width = body.width;
+        var height = body.height;
+        var asBodies = overlapOnly || body.immovable || body.isCircle;
+        var total = 0;
+
+        if (asBodies) {
+            addShapeLayers(solids, layers, layer, body.x - 1, body.y - 1, width + 2, height + 2, false);
+            for (i in 0...solids.count) {
+                tileBodyFromSolid(solids, i);
+                if (separate(body, tileBody, processCallback, overlapOnly)) {
+                    if (collideCallback != null) {
+                        collideCallback(body, tileBody);
+                    }
+                    total++;
+                }
+            }
+            solids.clear();
+            _total = total;
+            return (total > 0);
+        }
+
+        // Everything the body can meet on its way from where it was
+        var fromX = body.prevX;
+        var fromY = body.prevY;
+        var toX = body.x;
+        var toY = body.y;
+        addShapeLayers(
+            solids, layers, layer,
+            (fromX < toX ? fromX : toX) - 1, (fromY < toY ? fromY : toY) - 1,
+            Math.abs(toX - fromX) + width + 2, Math.abs(toY - fromY) + height + 2,
+            false
+        );
+        if (solids.count == 0) {
+            return false;
+        }
+
+        // One axis then the other, the one gravity pulls along last: a body that
+        // falls and moves aside lands on the edge of a platform it reaches
+        var x = fromX;
+        var y = fromY;
+        var yFirst = Math.abs(this.gravityX + body.gravityX) > Math.abs(this.gravityY + body.gravityY);
+        for (pass in 0...2) {
+            if ((pass == 0) != yFirst) {
+                if (toX != x) {
+                    x = body.customSeparateX ? toX : sweepBodyVsSolidsX(body, solids, x, y, toX, collideCallback, processCallback);
+                }
+            }
+            else {
+                if (toY != y) {
+                    y = body.customSeparateY ? toY : sweepBodyVsSolidsY(body, solids, x, y, toY, collideCallback, processCallback);
+                }
+            }
+        }
+        total = _total;
+        body.x = x;
+        body.y = y;
+
+        // A body that was in a rectangle from the start was not stopped by it: it is
+        // pushed out through the nearest side that leads to a place where nothing is
+        if (escapeFullTiles && body.moves) {
+            var ahead = tileSolidsAhead;
+            for (attempt in 0...4) {
+                var inside = -1;
+                for (i in 0...solids.count) {
+                    var left = solids.x(i);
+                    var top = solids.y(i);
+                    if (x + width > left + TilemapSolids.EDGE && x < left + solids.width(i) - TilemapSolids.EDGE
+                        && y + height > top + TilemapSolids.EDGE && y < top + solids.height(i) - TilemapSolids.EDGE) {
+                        var solidLayer = solids.layer(i);
+                        if (solidLayer.checkCollisionUp && solidLayer.checkCollisionRight && solidLayer.checkCollisionDown && solidLayer.checkCollisionLeft) {
+                            inside = i;
+                            break;
+                        }
+                    }
+                }
+                if (inside == -1) break;
+
+                tileBodyFromSolid(solids, inside);
+                if (processCallback != null && !processCallback(body, tileBody)) {
+                    solids.remove(inside);
+                    continue;
+                }
+
+                var left = solids.x(inside);
+                var top = solids.y(inside);
+                var right = left + solids.width(inside);
+                var bottom = top + solids.height(inside);
+                var face = -1; // 0 top, 1 bottom, 2 left, 3 right
+                var best = Math.POSITIVE_INFINITY;
+                for (side in 0...4) {
+                    var distance = switch side {
+                        case 0: y + height - top;
+                        case 1: bottom - y;
+                        case 2: x + width - left;
+                        case _: right - x;
+                    };
+                    if (distance >= best) continue;
+                    var aheadX = side == 2 ? left - width : (side == 3 ? right : x);
+                    var aheadY = side == 0 ? top - height : (side == 1 ? bottom : y);
+                    ahead.clear();
+                    addShapeLayers(ahead, layers, layer, aheadX, aheadY, width, height, true);
+                    if (ahead.count == 0) {
+                        face = side;
+                        best = distance;
+                    }
+                }
+                ahead.clear();
+                if (face == -1) break;
+
+                switch face {
+                    case 0:
+                        y = top - height;
+                        if (body.velocityY > 0) body.velocityY = 0;
+                        body.blockedDown = true;
+                        body.touchingDown = true;
+                    case 1:
+                        y = bottom;
+                        if (body.velocityY < 0) body.velocityY = 0;
+                        body.blockedUp = true;
+                        body.touchingUp = true;
+                    case 2:
+                        x = left - width;
+                        if (body.velocityX > 0) body.velocityX = 0;
+                        body.blockedRight = true;
+                        body.touchingRight = true;
+                    case _:
+                        x = right;
+                        if (body.velocityX < 0) body.velocityX = 0;
+                        body.blockedLeft = true;
+                        body.touchingLeft = true;
+                }
+                body.blockedNone = false;
+                body.touchingNone = false;
+                body.x = x;
+                body.y = y;
+
+                if (collideCallback != null) {
+                    collideCallback(body, tileBody);
+                }
+                body.emitCollide(body, tileBody);
+                total++;
+            }
+        }
+
+        solids.clear();
+        _total = total;
+        return (total > 0);
+
+    }
+
+    /**
+     * Moves a body along x from `x` to `toX`, at the height `y`, and stops it at the
+     * first rectangle of `solids` it meets. Answers where it ends. `_total` counts the stop.
+     */
+    function sweepBodyVsSolidsX(body:Body, solids:TilemapSolids, x:Float, y:Float, toX:Float, collideCallback:Body->Body->Void, processCallback:Body->Body->Bool):Float {
+
+        var toRight = toX > x;
+        if (toRight ? !body.checkCollisionRight : !body.checkCollisionLeft) {
+            return toX;
+        }
+        var width = body.width;
+        var height = body.height;
+
+        while (true) {
+            var limit = toX;
+            var hit = -1;
+            for (i in 0...solids.count) {
+                var top = solids.y(i);
+                if (top >= y + height - TilemapSolids.EDGE || top + solids.height(i) <= y + TilemapSolids.EDGE) continue;
+                var left = solids.x(i);
+                if (toRight) {
+                    // Its left side: the body was before it, and would go past it
+                    if (left >= x + width - TilemapSolids.EDGE && left < limit + width && solids.layer(i).checkCollisionLeft) {
+                        limit = left - width;
+                        hit = i;
+                    }
+                }
+                else {
+                    var right = left + solids.width(i);
+                    if (right <= x + TilemapSolids.EDGE && right > limit && solids.layer(i).checkCollisionRight) {
+                        limit = right;
+                        hit = i;
+                    }
+                }
+            }
+            if (hit == -1) {
+                return toX;
+            }
+
+            tileBodyFromSolid(solids, hit);
+            if (processCallback != null && !processCallback(body, tileBody)) {
+                // Refused: the body goes on as if this rectangle was not there
+                solids.remove(hit);
+                continue;
+            }
+
+            body.overlapX = toX - limit;
+            if (toRight) {
+                if (body.velocityX > 0) body.velocityX = -body.velocityX * body.bounceX;
+                body.blockedRight = true;
+                body.touchingRight = true;
+            }
+            else {
+                if (body.velocityX < 0) body.velocityX = -body.velocityX * body.bounceX;
+                body.blockedLeft = true;
+                body.touchingLeft = true;
+            }
+            body.blockedNone = false;
+            body.touchingNone = false;
+
+            if (collideCallback != null) {
+                collideCallback(body, tileBody);
+            }
+            body.emitCollide(body, tileBody);
+            _total++;
+            return limit;
+        }
+
+    }
+
+    /** The same as `sweepBodyVsSolidsX()` along y, at the place `x`. */
+    function sweepBodyVsSolidsY(body:Body, solids:TilemapSolids, x:Float, y:Float, toY:Float, collideCallback:Body->Body->Void, processCallback:Body->Body->Bool):Float {
+
+        var toBottom = toY > y;
+        if (toBottom ? !body.checkCollisionDown : !body.checkCollisionUp) {
+            return toY;
+        }
+        var width = body.width;
+        var height = body.height;
+
+        while (true) {
+            var limit = toY;
+            var hit = -1;
+            for (i in 0...solids.count) {
+                var left = solids.x(i);
+                if (left >= x + width - TilemapSolids.EDGE || left + solids.width(i) <= x + TilemapSolids.EDGE) continue;
+                var top = solids.y(i);
+                if (toBottom) {
+                    // Its top: the body was above it, and would go past it
+                    if (top >= y + height - TilemapSolids.EDGE && top < limit + height && solids.layer(i).checkCollisionUp) {
+                        limit = top - height;
+                        hit = i;
+                    }
+                }
+                else {
+                    var bottom = top + solids.height(i);
+                    if (bottom <= y + TilemapSolids.EDGE && bottom > limit && solids.layer(i).checkCollisionDown) {
+                        limit = bottom;
+                        hit = i;
+                    }
+                }
+            }
+            if (hit == -1) {
+                return toY;
+            }
+
+            tileBodyFromSolid(solids, hit);
+            if (processCallback != null && !processCallback(body, tileBody)) {
+                solids.remove(hit);
+                continue;
+            }
+
+            body.overlapY = toY - limit;
+            if (toBottom) {
+                if (body.velocityY > 0) body.velocityY = -body.velocityY * body.bounceY;
+                body.blockedDown = true;
+                body.touchingDown = true;
+            }
+            else {
+                if (body.velocityY < 0) body.velocityY = -body.velocityY * body.bounceY;
+                body.blockedUp = true;
+                body.touchingUp = true;
+            }
+            body.blockedNone = false;
+            body.touchingNone = false;
+
+            if (collideCallback != null) {
+                collideCallback(body, tileBody);
+            }
+            body.emitCollide(body, tileBody);
+            _total++;
+            return limit;
+        }
 
     }
 
