@@ -78,7 +78,7 @@ Ceramic was created by **[Jérémy Faivre](https://github.com/jeremyfa)**, as we
 
 * **[LDtk](https://github.com/deepnight/ldtk) by Sébastien Bénard**, a modern 2D level editor, compatible with Ceramic
 
-* **[GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) by Zed Industries**, the UI framework of the Zed editor (gpui-pre 0.3.10, Apache-2.0), ported to Haxe as the `glaze` plugin, with its examples (`samples/gpui-examples`) and the text contrast code GPUI adapted from **[Windows Terminal](https://github.com/microsoft/terminal) by Microsoft** (MIT).
+* **[GPUI](https://github.com/zed-industries/gpui) by Zed Industries**, the UI framework of the Zed editor (gpui-pre 0.3.10, Apache-2.0), ported to Haxe as the `glaze` plugin, with its examples (`samples/gpui-examples`) and the text contrast code GPUI adapted from **[Windows Terminal](https://github.com/microsoft/terminal) by Microsoft** (MIT).
 
 * **[GPUI Kit](https://github.com/longbridge/gpui-kit) by Longbridge** (gpui-component and gpui-base 0.8.1, Apache-2.0), ported to Haxe as `glaze.kit`, with its themes (which adapt the color schemes listed in `plugins/glaze/assets/themes/LICENSE.md`) and its story gallery (`samples/story`).
 

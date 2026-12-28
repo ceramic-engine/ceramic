@@ -2,7 +2,7 @@
 
 Glaze is the UI framework of Ceramic. You describe an interface as a tree of elements and components, written in Haxe with chained calls; Glaze lays it out with flexbox, draws it with Ceramic, and redraws the parts that read a value when that value changes. It runs wherever Ceramic runs: desktop, web, mobile, Unity.
 
-It is a Haxe port of [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the framework behind the Zed editor (package `glaze`), and of [gpui-kit](https://github.com/longbridge/gpui-kit), its component library (package `glaze.kit`). GPUI is by Zed Industries and gpui-kit by Longbridge, both Apache-2.0; see [NOTICE.md](NOTICE.md).
+It is a Haxe port of [GPUI](https://github.com/zed-industries/gpui), the framework behind the Zed editor (package `glaze`), and of [gpui-kit](https://github.com/longbridge/gpui-kit), its component library (package `glaze.kit`). GPUI is by Zed Industries and gpui-kit by Longbridge, both Apache-2.0; see [NOTICE.md](NOTICE.md).
 
 ## Setup
 
