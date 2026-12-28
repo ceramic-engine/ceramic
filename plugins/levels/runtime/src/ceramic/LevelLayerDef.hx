@@ -50,10 +50,12 @@ class LevelLayerDef {
     public var inactiveDisplay:Array<String> = [];
 
     /**
-     * Whether the layer collides: the `collides` of the file. Each tile it draws then
-     * collides with the shape its tileset gives it (`LevelTileset.collisionOfTile()`), and
-     * the cells of an IntGrid layer that has no rule are the shapes themselves
-     * (see `TileCollision` and `TilemapLayerData.collisionSource`).
+     * Whether the layer collides: the `collides` of the file. A tilemap that is given a
+     * level adds the layer to its `collidableLayers`, the list a game can still change.
+     * Each tile the layer draws then collides with the shape its tileset gives it
+     * (`LevelTileset.collisionOfTile()`), and the cells of an IntGrid layer that has no
+     * rule are the shapes themselves (see `TileCollision` and
+     * `TilemapLayerData.collisionSource`).
      */
     public var collides:Bool = false;
 

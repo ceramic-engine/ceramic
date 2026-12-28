@@ -341,9 +341,7 @@ class LevelViewport extends PixelViewport {
         for (i in 0...shown.length) {
             final one = shown[i];
             if (one.dirty) splitLayers(one);
-            #if plugin_arcade
             if (one.tilemap.collidableLayers != one.collidableLayersSeen) updateCollidableLayers(one);
-            #end
         }
         if (followLevels) followTarget(true);
         prepareCamera();
@@ -894,10 +892,11 @@ class LevelViewport extends PixelViewport {
      * ```
      *
      * A layer listed in `tilemap.collidableLayers` keeps its collisions: its raised layer
-     * is added to the list, right after it. This is not needed for a layer drawn by rules,
-     * that collides with its grid. A layer that collides with the shapes of its tiles
-     * (`"collides": true` in the file) keeps them too: a raised tile collides where it is
-     * drawn, and counts as being in its own layer for a tile of shape `FREE` above it.
+     * is added to the list, right after it, and leaves the list with it. This is not
+     * needed for a layer drawn by rules that collides by whole cells, with its grid. With
+     * the shapes of its tiles (`"collides": true` in the file), a raised tile collides
+     * where it is drawn, and counts as being in its own layer for a tile of shape `FREE`
+     * above it.
      *
      * @param layers The tile layers to take tiles from, by name
      * @param on     The layers that say where something stands, by name. Those that do not
@@ -995,9 +994,7 @@ class LevelViewport extends PixelViewport {
             updateDepthRange(of, layer);
             layer.contentDirty = true;
         }
-        #if plugin_arcade
         updateCollidableLayers(of);
-        #end
 
     }
 
@@ -1043,11 +1040,9 @@ class LevelViewport extends PixelViewport {
 
     }
 
-    #if plugin_arcade
-
     /**
      * Adds each raised layer after its own layer in `tilemap.collidableLayers`, and
-     * removes those that are gone.
+     * removes those that are gone, or whose own layer is not listed anymore.
      */
     function updateCollidableLayers(of:LevelViewportShown):Void {
 
@@ -1068,7 +1063,8 @@ class LevelViewport extends PixelViewport {
             }
             names.push(name);
             for (split in of.raised) {
-                if (split.source.name == name && split.source.computedTiles == null) {
+                // A layer drawn by rules collides by whole cells with its grid, which stays in it
+                if (split.source.name == name && (split.source.computedTiles == null || split.source.collisionSource != NONE)) {
                     names.push(split.raised.name);
                     changed = true;
                 }
@@ -1080,8 +1076,6 @@ class LevelViewport extends PixelViewport {
         of.collidableLayersSeen = tilemap.collidableLayers;
 
     }
-
-    #end
 
 /// Lifecycle
 
@@ -1149,10 +1143,8 @@ private class LevelViewportShown extends Entity {
     /** Not shown anymore. */
     var gone:Bool = false;
 
-    #if plugin_arcade
     /** The value of `tilemap.collidableLayers` once the raised layers were added to it. */
     var collidableLayersSeen:ReadOnlyArray<String> = null;
-    #end
 
     public function new(level:Level) {
 
