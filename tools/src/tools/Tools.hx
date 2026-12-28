@@ -60,6 +60,30 @@ class Tools {
             shouldExit: false
         };
 
+        // Custom CWD
+        // (resolved first, because the local .ceramic directory
+        // and the project plugins are looked up from it)
+        var index:Int = args.indexOf('--cwd');
+        if (index != -1) {
+            if (index + 1 >= args.length) {
+                fail('A value is required after --cwd argument.');
+            }
+            var newCwd = args[index + 1];
+            if (!Path.isAbsolute(newCwd)) {
+                newCwd = Path.normalize(Path.join([cwd, newCwd]));
+            }
+            if (!FileSystem.exists(newCwd)) {
+                fail('Provided cwd path doesn\'t exist.');
+            }
+            if (!FileSystem.isDirectory(newCwd)) {
+                fail('Provided cwd path exists but is not a directory.');
+            }
+            cwd = newCwd;
+            context.cwd = cwd;
+            context.projectPluginsPath = Path.normalize(Path.join([cwd, 'plugins']));
+            args.splice(index, 2);
+        }
+
         // Set version
         context.ceramicVersion = ceramicVersion();
 
@@ -130,31 +154,10 @@ class Tools {
         //
 
         // Colors
-        var index:Int = args.indexOf('--no-colors');
+        index = args.indexOf('--no-colors');
         if (index != -1) {
             context.colors = false;
             args.splice(index, 1);
-        }
-
-        // Custom CWD
-        index = args.indexOf('--cwd');
-        if (index != -1) {
-            if (index + 1 >= args.length) {
-                fail('A value is required after --cwd argument.');
-            }
-            var newCwd = args[index + 1];
-            if (!Path.isAbsolute(newCwd)) {
-                newCwd = Path.normalize(Path.join([cwd, newCwd]));
-            }
-            if (!FileSystem.exists(newCwd)) {
-                fail('Provided cwd path doesn\'t exist.');
-            }
-            if (!FileSystem.isDirectory(newCwd)) {
-                fail('Provided cwd path exists but is not a directory.');
-            }
-            cwd = newCwd;
-            context.cwd = cwd;
-            args.splice(index, 2);
         }
 
         // Available libraries
