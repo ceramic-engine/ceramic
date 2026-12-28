@@ -4104,7 +4104,10 @@ private class SchemaShape extends Conversion {
                     final first:String = parts.length > 0 ? parts[0].get('name') : null;
                     if (first == 'circle') item.set('renderMode', 'Ellipse');
                     else if (first == 'x') item.set('renderMode', 'Cross');
-                    final background:String = icon.exists('background') ? icon.get('background') : 'veil';
+                    // (a type says its background itself; one written before says it on its icon)
+                    final says = editor.exists('shape') || editor.exists('border') || editor.exists('background');
+                    final background:String = says ? (editor.exists('background') ? editor.get('background') : 'veil')
+                        : (icon.exists('background') ? icon.get('background') : 'veil');
                     if (background == 'none') item.set('fillOpacity', 0);
                     else if (background == 'fill') item.set('fillOpacity', 1);
                 }
