@@ -55,7 +55,10 @@ import ceramic.LevelsJson.LevelsJsonObject;
  *
  * A tileset gives a collision shape to its tiles: `collisions`, an object
  * with a key for each shape that has tiles and the list of these tiles
- * (`"TopHalf": [14, 15]`, see `COLLISIONS` for the shapes). A layer that
+ * (`"TopHalf": [14, 15]`). A shape is one rectangle in the tile, written
+ * by its name when it has one (see `COLLISIONS`) and as
+ * `"Rect(left,top,width,height)"` otherwise, in 64ths of the tile whatever
+ * its size: `"Rect(8,24,48,32)": [20]`. A layer that
  * says `"collides": true` collides: each tile it draws with the shape its
  * tileset gives it, and an IntGrid layer that has no rule with its cells,
  * whose values are then the shapes themselves (1 is `Full`, 2 is `Free`,
@@ -90,15 +93,52 @@ class LevelsFormat {
     public static final DEFAULT_LAYER_DISPLAY:Array<String> = ['Fill'];
 
     /**
-     * The collision shapes a tileset can give a tile, as the keys of its `collisions`
-     * name them, in the order of `ceramic.TileCollision`: the place of a shape in this
-     * list is the value of a cell of an IntGrid layer that collides. A tile that is in
-     * none has the first one, `None`, which is never written.
+     * The collision shapes that have a name, as the keys of the `collisions` of a tileset
+     * name them, in the order `ceramic.TileCollision` declares them: the place of a shape
+     * in this list is the value of a cell of an IntGrid layer that collides. A tile that
+     * is in no key has the first one, `None`, which is never written. Any other rectangle
+     * is written `Rect(left,top,width,height)` (see `collisionOfRect`).
      */
     public static final COLLISIONS:Array<String> = [
         'None', 'Full', 'Free', 'TopHalf', 'BottomHalf', 'LeftHalf', 'RightHalf', 'MiddleRow', 'MiddleColumn',
         'TopLeft', 'TopCenter', 'TopRight', 'LeftCenter', 'Center', 'RightCenter', 'BottomLeft', 'BottomCenter', 'BottomRight',
         'TopThin', 'BottomThin', 'LeftThin', 'RightThin', 'TopWide', 'BottomWide', 'LeftWide', 'RightWide'
+    ];
+
+    /** A tile is this many units wide and high for the rectangle of a collision shape. */
+    public static inline final COLLISION_UNITS = 64;
+
+    /**
+     * The rectangle of each shape of `COLLISIONS`: left, top, width and height in 64ths
+     * of a tile, one shape after the other. `None` and `Free` have none.
+     */
+    static final COLLISION_RECTS:Array<Int> = [
+        0, 0, 0, 0, // None
+        0, 0, 64, 64, // Full
+        0, 0, 0, 0, // Free
+        0, 0, 64, 32, // TopHalf
+        0, 32, 64, 32, // BottomHalf
+        0, 0, 32, 64, // LeftHalf
+        32, 0, 32, 64, // RightHalf
+        0, 16, 64, 32, // MiddleRow
+        16, 0, 32, 64, // MiddleColumn
+        0, 0, 32, 32, // TopLeft
+        16, 0, 32, 32, // TopCenter
+        32, 0, 32, 32, // TopRight
+        0, 16, 32, 32, // LeftCenter
+        16, 16, 32, 32, // Center
+        32, 16, 32, 32, // RightCenter
+        0, 32, 32, 32, // BottomLeft
+        16, 32, 32, 32, // BottomCenter
+        32, 32, 32, 32, // BottomRight
+        0, 0, 64, 16, // TopThin
+        0, 48, 64, 16, // BottomThin
+        0, 0, 16, 64, // LeftThin
+        48, 0, 16, 64, // RightThin
+        0, 0, 64, 48, // TopWide
+        0, 16, 64, 48, // BottomWide
+        0, 0, 48, 64, // LeftWide
+        16, 0, 48, 64 // RightWide
     ];
 
     /** The color of a type of entity that says none: the one LDtk gives a new type. */
@@ -332,8 +372,94 @@ class LevelsFormat {
     }
 
     /**
-     * The collision shape a tileset gives a tile, as `COLLISIONS` names it, or null
-     * when it gives it none.
+     * The rectangle of a collision shape as a key of `collisions` writes it: left, top,
+     * width and height in 64ths of a tile (see `COLLISION_UNITS`). `"TopHalf"` and
+     * `"Rect(0,0,64,32)"` both give `[0, 0, 64, 32]`. Null for `None`, for `Free`, and
+     * for a text that is not a shape: a name that is not known, or a `Rect(...)` that is
+     * not four whole numbers, that has no width or no height, or that goes out of the tile.
+     */
+    public static function collisionRect(shape:String):Null<Array<Int>> {
+
+        if (shape == null) return null;
+        final index = COLLISIONS.indexOf(shape);
+        if (index != -1) {
+            final at = index * 4;
+            if (COLLISION_RECTS[at + 2] == 0) return null;
+            return [COLLISION_RECTS[at], COLLISION_RECTS[at + 1], COLLISION_RECTS[at + 2], COLLISION_RECTS[at + 3]];
+        }
+        if (shape.length < 13 || shape.substr(0, 5) != 'Rect(' || shape.charAt(shape.length - 1) != ')') return null;
+        final parts = shape.substring(5, shape.length - 1).split(',');
+        if (parts.length != 4) return null;
+        final rect:Array<Int> = [];
+        for (part in parts) {
+            final text = StringTools.trim(part);
+            if (text.length == 0 || text.length > 2) return null;
+            var value = 0;
+            for (i in 0...text.length) {
+                final code = StringTools.fastCodeAt(text, i);
+                if (code < '0'.code || code > '9'.code) return null;
+                value = value * 10 + (code - '0'.code);
+            }
+            rect.push(value);
+        }
+        if (rect[2] < 1 || rect[3] < 1 || rect[0] + rect[2] > COLLISION_UNITS || rect[1] + rect[3] > COLLISION_UNITS) return null;
+        return rect;
+
+    }
+
+    /**
+     * The key of `collisions` for a rectangle given in 64ths of a tile: the name of the
+     * shape that is this rectangle when there is one (`"TopHalf"` for 0, 0, 64, 32),
+     * `"Rect(left,top,width,height)"` otherwise. Null when the rectangle has no width or
+     * no height, or goes out of the tile.
+     */
+    public static function collisionOfRect(left:Int, top:Int, width:Int, height:Int):Null<String> {
+
+        if (left < 0 || top < 0 || width < 1 || height < 1 || left + width > COLLISION_UNITS || top + height > COLLISION_UNITS) return null;
+        for (index in 0...COLLISIONS.length) {
+            final at = index * 4;
+            if (COLLISION_RECTS[at] == left && COLLISION_RECTS[at + 1] == top && COLLISION_RECTS[at + 2] == width && COLLISION_RECTS[at + 3] == height) {
+                return COLLISIONS[index];
+            }
+        }
+        return 'Rect($left,$top,$width,$height)';
+
+    }
+
+    /** Whether a text is a collision shape: a name of `COLLISIONS`, or a `Rect(...)` that is in the tile. */
+    public static function isCollision(shape:String):Bool {
+
+        return shape != null && (COLLISIONS.indexOf(shape) != -1 || collisionRect(shape) != null);
+
+    }
+
+    /**
+     * A collision shape as a file writes it: a `Rect(...)` that is the rectangle of a
+     * named shape becomes this name (`"Rect(0,0,64,32)"` gives `"TopHalf"`), and any
+     * other one is written without spaces. Null when the text is not a shape (see
+     * `collisionRect`).
+     */
+    public static function normalizedCollision(shape:String):Null<String> {
+
+        if (shape == null) return null;
+        if (COLLISIONS.indexOf(shape) != -1) return shape;
+        final rect = collisionRect(shape);
+        return rect != null ? collisionOfRect(rect[0], rect[1], rect[2], rect[3]) : null;
+
+    }
+
+    /** A key of `collisions` as the functions below give it: normalized, or as it is when it is not a shape. */
+    static function collisionKey(name:String):String {
+
+        final normalized = normalizedCollision(name);
+        return normalized != null ? normalized : name;
+
+    }
+
+    /**
+     * The collision shape a tileset gives a tile, or null when it gives it none: a name
+     * of `COLLISIONS` or a `Rect(...)`, normalized (see `normalizedCollision`). A key
+     * that is not a shape is given as it is.
      */
     public static function collisionOfTile(tileset:LevelsJsonObject, tile:Int):Null<String> {
 
@@ -342,16 +468,16 @@ class LevelsFormat {
         for (name in shapes.keys) {
             if (!(shapes.get(name) is Array)) continue;
             final tiles:Array<Dynamic> = shapes.get(name);
-            for (held in tiles) if (Std.int(held) == tile) return name;
+            for (held in tiles) if (Std.int(held) == tile) return collisionKey(name);
         }
         return null;
 
     }
 
     /**
-     * Gives a tile of a tileset its collision shape, by a name of `COLLISIONS`. Null or
-     * `None` takes its shape away. The `collisions` of the tileset are then written as
-     * `withCollisions` writes them.
+     * Gives a tile of a tileset its collision shape: a name of `COLLISIONS`, or a
+     * `Rect(...)` (see `collisionOfRect`). Null or `None` takes its shape away. The
+     * `collisions` of the tileset are then written as `withCollisions` writes them.
      */
     public static function setCollisionOfTile(tileset:LevelsJsonObject, tile:Int, shape:Null<String>):Void {
 
@@ -362,7 +488,11 @@ class LevelsFormat {
 
     }
 
-    /** The collision shape of each tile of a tileset that has one, as `COLLISIONS` names it. */
+    /**
+     * The collision shape of each tile of a tileset that has one: a name of `COLLISIONS`
+     * or a `Rect(...)`, normalized (see `normalizedCollision`). A key that is not a shape
+     * is given as it is.
+     */
     public static function collisionsByTile(tileset:LevelsJsonObject):Map<Int,String> {
 
         final result = new Map<Int,String>();
@@ -371,7 +501,8 @@ class LevelsFormat {
         for (name in shapes.keys) {
             if (!(shapes.get(name) is Array)) continue;
             final tiles:Array<Dynamic> = shapes.get(name);
-            for (held in tiles) if (!result.exists(Std.int(held))) result.set(Std.int(held), name);
+            final key = collisionKey(name);
+            for (held in tiles) if (!result.exists(Std.int(held))) result.set(Std.int(held), key);
         }
         return result;
 
@@ -379,15 +510,18 @@ class LevelsFormat {
 
     /**
      * Writes the `collisions` of a tileset from the shape of each tile: a key for each
-     * shape that has tiles, in the order of `COLLISIONS` (then the names that are not
-     * in it, in the order of the alphabet), each with its tiles from the lowest. The
-     * key keeps its place in the tileset, and goes when no tile has a shape.
+     * shape that has tiles, each with its tiles from the lowest. The named shapes come
+     * first, in the order of `COLLISIONS`, then the other rectangles by their left, top,
+     * width and height, then the keys that are not shapes, in the order of the alphabet.
+     * A `Rect(...)` that is a named shape is written by this name. The key keeps its
+     * place in the tileset, and goes when no tile has a shape.
      */
     public static function withCollisions(tileset:LevelsJsonObject, byTile:Map<Int,String>):Void {
 
         final lists = new Map<String,Array<Int>>();
-        for (tile => name in byTile) {
-            if (name == null || name == COLLISIONS[0]) continue;
+        for (tile => given in byTile) {
+            if (given == null || given == COLLISIONS[0]) continue;
+            final name = collisionKey(given);
             if (!lists.exists(name)) lists.set(name, []);
             lists.get(name).push(tile);
         }
@@ -398,6 +532,14 @@ class LevelsFormat {
             if (ia != -1 && ib != -1) return ia - ib;
             if (ia != -1) return -1;
             if (ib != -1) return 1;
+            final ra = collisionRect(a);
+            final rb = collisionRect(b);
+            if (ra != null && rb != null) {
+                for (i in 0...4) if (ra[i] != rb[i]) return ra[i] - rb[i];
+                return 0;
+            }
+            if (ra != null) return -1;
+            if (rb != null) return 1;
             return a < b ? -1 : (a > b ? 1 : 0);
         });
         if (names.length == 0) {
