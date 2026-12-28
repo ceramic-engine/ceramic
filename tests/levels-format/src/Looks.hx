@@ -42,6 +42,11 @@ class Looks {
     "DarkNow": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] }, "background": "dark" }, "fields": {} },
     "FullBefore": { "editor": { "width": 16, "height": 16, "icon": { "background": "fill", "parts": [{ "name": "user" }] } }, "fields": {} },
     "EmptyBefore": { "editor": { "width": 16, "height": 16, "icon": { "background": "none", "parts": [{ "name": "user" }] } }, "fields": {} },
+    "Zone": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] }, "resizable": { "x": true, "y": true } }, "fields": {} },
+    "ZoneBefore": { "editor": { "width": 16, "height": 16, "icon": { "background": "fill", "parts": [{ "name": "user" }] }, "resizable": { "x": true } }, "fields": {} },
+    "ZoneVeiled": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] }, "background": "veil", "resizable": { "y": true } }, "fields": {} },
+    "ZoneFull": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] }, "background": "fill", "resizable": { "x": true, "y": true } }, "fields": {} },
+    "Sized": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] }, "resizable": { "minWidth": 16 } }, "fields": {} },
     "VeiledBefore": { "editor": { "width": 16, "height": 16, "icon": { "parts": [{ "name": "user" }] } }, "fields": {} }
   } },
   "layers": [ { "id": "things", "name": "Things", "type": "Entities", "gridSize": 16 } ],
@@ -66,6 +71,19 @@ class Looks {
         check('an icon of before that says fill is full', fills.get('FullBefore') == 1);
         check('an icon of before that says none is empty', fills.get('EmptyBefore') == 0);
         check('an icon of before that says nothing is veiled', fills.get('VeiledBefore') != 0 && fills.get('VeiledBefore') != 1);
+        check('a type that can be resized and says nothing is empty', fills.get('Zone') == 0);
+        check('a type that can be resized is empty whatever its icon of before says', fills.get('ZoneBefore') == 0);
+        check('a type that can be resized and says veil is veiled', fills.get('ZoneVeiled') != 0 && fills.get('ZoneVeiled') != 1);
+        check('a type that can be resized and says fill is full', fills.get('ZoneFull') == 1);
+        check('a type with size limits that cannot be resized is veiled', fills.get('Sized') != 0 && fills.get('Sized') != 1);
+
+        // Read back from LDtk, each type that can be resized says what it said
+        final back:LevelsJsonObject = LevelsFormat.fromLdtk(ldtk);
+        final types:LevelsJsonObject = (back.get('schema') : LevelsJsonObject).get('types');
+        final said = (name:String) -> ((types.get(name) : LevelsJsonObject).get('editor') : LevelsJsonObject).get('background');
+        check('read back, a type that can be resized and says nothing says nothing', said('Zone') == null);
+        check('read back, a veil is said', said('ZoneVeiled') == 'veil');
+        check('read back, a fill is said', said('ZoneFull') == 'fill');
         Sys.println('levels-format: looks: $checks checks, $failures failed');
         if (failures > 0) Sys.exit(1);
 
