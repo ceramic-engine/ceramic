@@ -15,7 +15,8 @@ class TilemapLayerShapes {
     /**
      * The shape of each tile, at the place the tile has in the list of tiles of the layer:
      * a list that is several grids long when tiles are one over the other in a cell.
-     * A shape is given as its tile is drawn: flipped when the tile is.
+     * A shape is given as its tile is drawn: flipped when the tile is. Each one is `NONE`,
+     * `FREE` or a rectangle that is in its tile (see `TileCollision`).
      */
     public var shapes(default, null):Array<Int> = [];
 
@@ -84,8 +85,8 @@ class TilemapLayerShapes {
             var shape:Int = 0;
             var bits:Int = 0;
             if (source == VALUES) {
-                shape = (tile : Int);
-                if (shape < 0 || shape >= TileCollision.COUNT) shape = TileCollision.FULL;
+                // The value of the cell is the place of a named shape, anything else is a full cell
+                shape = TileCollision.ofCellValue((tile : Int));
             }
             else {
                 final gid = tile.gid;
@@ -98,7 +99,9 @@ class TilemapLayerShapes {
                             final index = gid - tileset.firstGid;
                             var collision = tileset.collisionOfTile(index);
                             if (collision != TileCollision.NONE) {
-                                if (!collision.valid) collision = TileCollision.FULL;
+                                // (a tile frees its whole cell, and a number that is not a shape is a full tile)
+                                if (collision.free) collision = TileCollision.FREE;
+                                else if (!collision.valid) collision = TileCollision.FULL;
                                 shape = collision.flipped(tile.horizontalFlip, tile.verticalFlip, tile.diagonalFlip);
                                 bits = tileset.tagsOfTile(index);
                             }

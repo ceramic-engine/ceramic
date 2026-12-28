@@ -23,7 +23,8 @@ enum abstract TilemapCollisionSource(Int) {
 
     /**
      * The values of the cells of the layer (`TilemapLayerData.tiles`) are the
-     * shapes themselves: 1 is `FULL`, 2 is `FREE`, 3 is `TOP_HALF`...
+     * shapes themselves: 1 is `FULL`, 2 is `FREE`, 3 is `TOP_HALF`... The value is
+     * the place of a shape that has a name, see `TileCollision.ofCellValue()`.
      */
     var VALUES = 2;
 

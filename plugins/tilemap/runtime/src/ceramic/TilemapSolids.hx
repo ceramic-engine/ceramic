@@ -151,7 +151,7 @@ class TilemapSolids {
                     column++;
                     if (i >= length) continue;
                     final shape:TileCollision = list.unsafeGet(i);
-                    if (shape == TileCollision.NONE || shape == TileCollision.FREE) continue;
+                    if (!shape.solid) continue;
                     if (tags != null && (tags.unsafeGet(i) & ignoreTags) != 0) continue;
 
                     var tileX = originX + (column - 1) * tileWidth;
