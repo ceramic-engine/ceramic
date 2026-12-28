@@ -3,6 +3,8 @@ package ceramic;
 /**
  * Where a layer of a tilemap takes its collision shapes from
  * (see `TilemapLayerData.collisionSource` and `TileCollision`).
+ * Whatever the value, a layer collides only when it is listed in
+ * `Tilemap.collidableLayers`.
  */
 enum abstract TilemapCollisionSource(Int) {
 

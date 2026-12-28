@@ -219,12 +219,11 @@ class TilemapLayerData extends Model {
      * its tileset gives each of its tiles (`TILES`), or the values of its cells (`VALUES`).
      * See `TileCollision`.
      *
-     * A layer that has shapes collides without being listed in `Tilemap.collidableLayers`.
+     * Only the layers listed in `Tilemap.collidableLayers` collide. A tilemap adds to
+     * that list the layers that have shapes when it is given its data: a layer that gets
+     * shapes later, or that was taken out of the list, is to be listed by hand.
      * `NONE` (default): the layer has no shape. Listed in `Tilemap.collidableLayers`, it
      * collides as before shapes existed, each cell that is not empty as a whole.
-     *
-     * A tilemap that already shows this layer sees a change of this value once its
-     * `collidableLayersDirty` is set.
      */
     public var collisionSource:TilemapCollisionSource = NONE;
 
@@ -233,6 +232,9 @@ class TilemapLayerData extends Model {
      * one over the other: a tile whose shape is `FREE` frees what the layers below it
      * have where it is drawn. -1 (default): the place the layer has in the list of
      * layers of the tilemap, the first one being the lowest.
+     *
+     * A tilemap that already shows this layer sees a change of this value once its
+     * `collidableLayersDirty` is set.
      */
     public var collisionOrder:Int = -1;
 

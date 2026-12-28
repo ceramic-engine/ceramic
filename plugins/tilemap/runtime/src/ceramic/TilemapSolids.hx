@@ -196,15 +196,15 @@ class TilemapSolids {
 
     /**
      * Cuts out of the rectangles of the list, from `start` on, what the tiles of shape
-     * `FREE` cover above them: the tiles of the layers above `layer` in its tilemap, and
-     * the tiles put over the one of the rectangles in the same cell of `layer`.
-     * Answers whether something was cut.
+     * `FREE` cover above them: the tiles of the layers above `layer` among those that
+     * collide in its tilemap (`Tilemap.collidableLayers`), and the tiles put over the one
+     * of the rectangles in the same cell of `layer`. Answers whether something was cut.
      */
     function cutFreed(start:Int, layer:TilemapLayer, level:Int, tilemap:Tilemap, ignoreTags:Int):Bool {
 
-        if (tilemap.shapeLayersDirty) tilemap.computeShapeLayers();
-        final above = tilemap.shapeLayers;
-        if (above == null) return false;
+        if (tilemap.collidableLayersDirty) tilemap.computeCollidableLayers();
+        final above = tilemap.computedCollidableLayers;
+        final listed = above != null ? above.length : 0;
         final tilemapData = tilemap.tilemapData;
         final order = layer.collisionOrder;
 
@@ -215,10 +215,18 @@ class TilemapSolids {
         final rectBottom = rectY + height(start);
         var cut = false;
 
-        for (n in 0...above.length) {
-            final other = above.unsafeGet(n);
+        // `layer` itself is looked at once: at its place in the list, or after the
+        // others when it is asked alone without being listed
+        var seen = false;
+        for (n in 0...listed + 1) {
+            if (n == listed && seen) break;
+            final other = n < listed ? above.unsafeGet(n) : layer;
             final same = other == layer;
-            if (!same && other.collisionOrder <= order) continue;
+            if (same) {
+                if (seen) continue;
+                seen = true;
+            }
+            else if (other.collisionOrder <= order) continue;
             final data = other.layerData;
             if (data == null) continue;
             final shapes = data.collisionShapes(tilemapData);

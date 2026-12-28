@@ -27,7 +27,7 @@ using ceramic.Extensions;
  * // Access specific layer
  * var collisionLayer = tilemap.layer("collision");
  *
- * // Enable collision detection (arcade plugin)
+ * // Choose the layers that collide
  * tilemap.collidableLayers = ["collision", "walls"];
  * ```
  *
@@ -84,14 +84,12 @@ class Tilemap extends Quad {
         if (this.tilemapData == tilemapData) return tilemapData;
         this.tilemapData = tilemapData;
         contentDirty = true;
-        shapeLayersDirty = true;
-        #if plugin_arcade
         collidableLayersDirty = true;
-        #end
         for (i in 0...layers.length) {
             var layer = layers.unsafeGet(i);
             layer.contentDirty = true;
         }
+        if (tilemapData != null) addCollidingLayers(tilemapData);
         return tilemapData;
     }
 
@@ -315,10 +313,7 @@ class Tilemap extends Quad {
         }
 
         // The layers are not the same, or do not have the same data
-        shapeLayersDirty = true;
-        #if plugin_arcade
         collidableLayersDirty = true;
-        #end
 
     }
 
@@ -385,69 +380,161 @@ class Tilemap extends Quad {
 
     }
 
-/// Collision shapes
+/// Collisions
 
     /**
-     * The layers that collide with shapes: those whose data has a `collisionSource`
-     * (see `TilemapLayerData.collisionSource` and `TileCollision`). Null when there is none.
-     * Computed when needed: see `shapeLayersDirty`.
+     * The names of the layers that collide: the only list that says so. A layer that
+     * is not in it does not collide, whatever its data says.
+     *
+     * A listed layer whose data has collision shapes (`TilemapLayerData.collisionSource`)
+     * collides by the shapes of its tiles (see `TileCollision`). A listed layer without
+     * shapes collides by whole cells: each cell that is not empty.
+     *
+     * When the tilemap is given its data (`tilemapData`), the layers of that data that
+     * have collision shapes are added to this list, in their order: those that say
+     * `"collides": true` in a `.levels` file are in it once the level is loaded.
+     *
+     * Assigning this list replaces it: a game that assigns it decides alone what
+     * collides, and the layers that were added from the data do not collide anymore
+     * unless they are in the new list. To add a layer, give the list with one more name:
+     *
+     * ```haxe
+     * tilemap.collidableLayers = tilemap.collidableLayers.original.concat(['platforms']);
+     * ```
+     *
+     * Bodies collide with these layers with the arcade plugin. `solidAt()` and
+     * `solidIn()` read them with or without it.
      */
-    public var shapeLayers(default, null):ReadOnlyArray<TilemapLayer> = null;
+    public var collidableLayers(default, set):ReadOnlyArray<String> = null;
+    function set_collidableLayers(collidableLayers:ReadOnlyArray<String>):ReadOnlyArray<String> {
+        if (this.collidableLayers == collidableLayers) return collidableLayers;
+        this.collidableLayers = collidableLayers;
+        collidableLayersDirty = true;
+        return collidableLayers;
+    }
 
     /**
-     * Set when `shapeLayers` is to be computed again: by the tilemap when its data or its
-     * layers change, and by `invalidateShapeLayers()`.
+     * The layers named in `collidableLayers`, in the order of that list. Null when
+     * there is none. Computed when needed: see `collidableLayersDirty`.
      */
-    public var shapeLayersDirty:Bool = true;
+    public var computedCollidableLayers(default, null):ReadOnlyArray<TilemapLayer> = null;
+
+    /**
+     * Set when `computedCollidableLayers` is to be computed again: by the tilemap when
+     * `collidableLayers`, its data or its layers change. To set after the
+     * `collisionOrder` of a layer this tilemap already shows was changed.
+     */
+    public var collidableLayersDirty:Bool = false;
 
     /** Reused by `solidAt()` and `solidIn()`. */
     static var _solids:TilemapSolids = null;
 
-    /**
-     * To call after the `collisionSource` or the `collisionOrder` of a layer this tilemap
-     * already shows was changed.
-     */
-    public function invalidateShapeLayers():Void {
+    /** Adds to `collidableLayers` the layers of a data that have collision shapes. */
+    function addCollidingLayers(tilemapData:TilemapData):Void {
 
-        shapeLayersDirty = true;
-        #if plugin_arcade
-        collidableLayersDirty = true;
-        #end
+        var dataLayers = tilemapData.layers;
+        if (dataLayers == null) return;
+        var names:Array<String> = null;
+        for (i in 0...dataLayers.length) {
+            var layerData = dataLayers[i];
+            if (layerData == null || layerData.collisionSource == NONE) continue;
+            var name = layerData.name;
+            if (names != null ? names.contains(name) : (collidableLayers != null && collidableLayers.contains(name))) continue;
+            if (names == null) names = collidableLayers != null ? collidableLayers.original.copy() : [];
+            names.push(name);
+        }
+        if (names != null) collidableLayers = names;
 
     }
 
+    /**
+     * Finds the layers named in `collidableLayers`, and gives each layer its place
+     * among the others for the shapes that are put one over the other
+     * (`TilemapLayer.collisionOrder`).
+     */
+    @:allow(ceramic.ArcadeWorld)
     @:allow(ceramic.TilemapSolids)
-    function computeShapeLayers():Void {
+    function computeCollidableLayers():Void {
 
         if (contentDirty)
             computeContent();
 
         var result:Array<TilemapLayer> = null;
-        for (i in 0...layers.length) {
+        var len = layers.length;
+
+        for (i in 0...len) {
             var layer = layers.unsafeGet(i);
             var layerData = layer.layerData;
-            if (layerData == null) {
-                layer.collisionOrder = i;
-                continue;
-            }
-            var order = layerData.collisionOrder;
+            var order = layerData != null ? layerData.collisionOrder : -1;
             layer.collisionOrder = order >= 0 ? order : i;
-            if (layerData.collisionSource != NONE) {
-                if (result == null) result = [];
-                result.push(layer);
+        }
+
+        #if plugin_arcade
+        // Keep track of layers already collidable if needed
+        if (destroyUnusedBodies) {
+            for (i in 0...len) {
+                var layer = layers.unsafeGet(i);
+                if (layer.collidable) {
+                    // Layer already collidable, keep it in array so that
+                    // we clean it if not collidable anymore afterwards
+                    _layers[i] = layer;
+                    // Temporary mark layer as non collidable, if will be re-marked as collidable
+                    // if still relevant in the next loop
+                    layer.collidable = false;
+                }
+                else {
+                    // No need to check this layer after as it was not collidable before
+                    _layers[i] = null;
+                }
+            }
+        }
+        #end
+
+        if (layers != null && layers.length > 0 && collidableLayers != null && collidableLayers.length > 0) {
+            for (i in 0...collidableLayers.length) {
+                var name = collidableLayers.unsafeGet(i);
+                for (l in 0...layers.length) {
+                    var layer = layers.unsafeGet(l);
+                    var layerData = layer.layerData;
+                    if (layerData != null && layerData.name == name) {
+                        #if plugin_arcade
+                        // Mark layer as collidable
+                        layer.collidable = true;
+                        #end
+                        if (result == null) {
+                            result = [];
+                        }
+                        result.push(layer);
+                    }
+                }
             }
         }
 
-        shapeLayers = result;
-        shapeLayersDirty = false;
+        #if plugin_arcade
+        // Destroy arcade tiles on layers that are not collidable anymore, if any
+        if (destroyUnusedBodies) {
+            for (i in 0...len) {
+                var layer = _layers.unsafeGet(i);
+                if (layer != null && !layer.collidable) {
+                    // Layer not collidable anymore, cleanup arcade tiles
+                    layer.clearArcadeTiles();
+                }
+                _layers.unsafeSet(i, null);
+            }
+        }
+        #end
+
+        computedCollidableLayers = result;
+        collidableLayersDirty = false;
 
     }
 
     /**
-     * Whether something collides at a point, given in the coordinates of this tilemap:
-     * the point is in the collision shape of a tile (see `TileCollision`), and no tile of
-     * shape `FREE` is drawn over it in a layer above. With the arcade plugin, a cell that
-     * is not empty in a layer of `collidableLayers` that has no shape collides too.
+     * Whether something collides at a point, given in the coordinates of this tilemap,
+     * in one of the layers of `collidableLayers`. In a layer that has collision shapes:
+     * the point is in the shape of a tile (see `TileCollision`), and no tile of shape
+     * `FREE` is drawn over it in a listed layer above. In a layer without shapes: the
+     * point is in a cell that is not empty.
      *
      * @param ignoreTags The tiles that have one of these tags are left out, as if they
      *                   were not there (see `Tileset.tileTags`). Layers without shapes
@@ -473,57 +560,57 @@ class Tilemap extends Quad {
 
         if (tilemapData == null) return false;
         if (contentDirty) computeContent();
-        if (shapeLayersDirty) computeShapeLayers();
+        if (collidableLayersDirty) computeCollidableLayers();
 
-        var shapeLayers = this.shapeLayers;
-        if (shapeLayers != null) {
-            if (_solids == null) _solids = new TilemapSolids();
-            var solids = _solids;
-            for (i in 0...shapeLayers.length) {
+        var listed = this.computedCollidableLayers;
+        if (listed == null) return false;
+
+        var edge = point ? 0.0 : TilemapSolids.EDGE;
+        for (i in 0...listed.length) {
+            var layer = listed.unsafeGet(i);
+            var layerData = layer.layerData;
+            if (layerData == null) continue;
+
+            if (layerData.collisionSource != NONE) {
+                // The shapes of its tiles
+                if (_solids == null) _solids = new TilemapSolids();
+                var solids = _solids;
                 solids.clear();
-                if (solids.add(shapeLayers.unsafeGet(i), x, y, width, height, ignoreTags, point, true)) {
-                    solids.clear();
-                    return true;
-                }
+                var found = solids.add(layer, x, y, width, height, ignoreTags, point, true);
+                solids.clear();
+                if (found) return true;
+                continue;
             }
-        }
 
-        #if plugin_arcade
-        // The layers that collide by whole cells
-        if (collidableLayersDirty)
-            computeCollidableLayers();
-        var cellLayers = this.computedCollidableLayers;
-        if (cellLayers != null) {
-            var edge = point ? 0.0 : TilemapSolids.EDGE;
-            for (i in 0...cellLayers.length) {
-                var layer = cellLayers.unsafeGet(i);
-                var layerData = layer.layerData;
-                if (layerData == null || layerData.collisionSource != NONE) continue;
-                var tiles = layer.checkCollisionWithComputedTiles ? layerData.computedTiles : layerData.tiles;
-                if (tiles == null) continue;
-                var tileWidth = layerData.tileWidth;
-                var tileHeight = layerData.tileHeight;
-                if (tileWidth <= 0 || tileHeight <= 0) continue;
-                var offsetX = layerData.offsetX + layerData.x * tileWidth;
-                var offsetY = layerData.offsetY + layerData.y * tileHeight;
-                var minColumn = Math.floor((x + edge - offsetX) / tileWidth);
-                var maxColumn = Math.floor((x + width - edge - offsetX) / tileWidth);
-                var minRow = Math.floor((y + edge - offsetY) / tileHeight);
-                var maxRow = Math.floor((y + height - edge - offsetY) / tileHeight);
-                if (minColumn < 0) minColumn = 0;
-                if (maxColumn >= layerData.columns) maxColumn = layerData.columns - 1;
-                if (minRow < 0) minRow = 0;
-                if (maxRow >= layerData.rows) maxRow = layerData.rows - 1;
-                var values = layer.checkCollisionValues;
-                for (row in minRow...maxRow + 1) {
-                    for (column in minColumn...maxColumn + 1) {
-                        var gid = tiles.unsafeGet(row * layerData.columns + column).gid;
-                        if (values != null ? values.contains(gid) : gid > 0) return true;
-                    }
+            // Whole cells
+            #if plugin_arcade
+            var tiles = layer.checkCollisionWithComputedTiles ? layerData.computedTiles : layerData.tiles;
+            var values = layer.checkCollisionValues;
+            #else
+            var tiles = layerData.tiles;
+            var values:Array<Int> = null;
+            #end
+            if (tiles == null) continue;
+            var tileWidth = layerData.tileWidth;
+            var tileHeight = layerData.tileHeight;
+            if (tileWidth <= 0 || tileHeight <= 0) continue;
+            var offsetX = layerData.offsetX + layerData.x * tileWidth;
+            var offsetY = layerData.offsetY + layerData.y * tileHeight;
+            var minColumn = Math.floor((x + edge - offsetX) / tileWidth);
+            var maxColumn = Math.floor((x + width - edge - offsetX) / tileWidth);
+            var minRow = Math.floor((y + edge - offsetY) / tileHeight);
+            var maxRow = Math.floor((y + height - edge - offsetY) / tileHeight);
+            if (minColumn < 0) minColumn = 0;
+            if (maxColumn >= layerData.columns) maxColumn = layerData.columns - 1;
+            if (minRow < 0) minRow = 0;
+            if (maxRow >= layerData.rows) maxRow = layerData.rows - 1;
+            for (row in minRow...maxRow + 1) {
+                for (column in minColumn...maxColumn + 1) {
+                    var gid = tiles.unsafeGet(row * layerData.columns + column).gid;
+                    if (values != null ? values.contains(gid) : gid > 0) return true;
                 }
             }
         }
-        #end
 
         return false;
 
@@ -540,38 +627,6 @@ class Tilemap extends Quad {
     static var _layers:Array<TilemapLayer> = [];
 
     /**
-     * Array of layer names that should be used for collision detection.
-     * Only layers whose names are in this array will participate in
-     * physics collisions when using the arcade physics plugin.
-     *
-     * Example: `["collision", "walls", "platforms"]`
-     *
-     * A layer whose data has collision shapes (`TilemapLayerData.collisionSource`)
-     * collides without being listed here.
-     */
-    @:plugin('arcade')
-    public var collidableLayers(default, set):ReadOnlyArray<String> = null;
-    function set_collidableLayers(collidableLayers:ReadOnlyArray<String>):ReadOnlyArray<String> {
-        if (this.collidableLayers == collidableLayers) return collidableLayers;
-        this.collidableLayers = collidableLayers;
-        collidableLayersDirty = true;
-        return collidableLayers;
-    }
-
-    /**
-     * Computed array of TilemapLayer instances that are marked as collidable.
-     * Automatically updated when collidableLayers changes.
-     */
-    @:plugin('arcade')
-    public var computedCollidableLayers(default, null):ReadOnlyArray<TilemapLayer> = null;
-
-    /**
-     * Internal flag indicating collidable layers need recomputation.
-     */
-    @:plugin('arcade')
-    public var collidableLayersDirty:Bool = false;
-
-    /**
      * When true, physics bodies are destroyed for tiles that are no longer
      * in collidable layers. This frees memory but has a performance cost.
      *
@@ -586,92 +641,6 @@ class Tilemap extends Quad {
             collidableLayersDirty = true;
         }
         return destroyUnusedBodies;
-    }
-
-    /**
-     * Computes which layers should be used for collision detection.
-     * Called internally by the arcade physics system when needed.
-     *
-     * Matches layer names in collidableLayers array with actual layers
-     * and marks them as collidable. Optionally cleans up physics bodies
-     * on layers that are no longer collidable.
-     */
-    @:allow(ceramic.ArcadeWorld)
-    function computeCollidableLayers():Void {
-
-        if (contentDirty)
-            computeContent();
-
-        var result:Array<TilemapLayer> = null;
-        var len = layers.length;
-
-        // Keep track of layers already collidable if needed
-        if (destroyUnusedBodies) {
-            for (i in 0...len) {
-                var layer = layers.unsafeGet(i);
-                if (layer.collidable) {
-                    // Layer already collidable, keep it in array so that
-                    // we clean it if not collidable anymore afterwards
-                    _layers[i] = layer;
-                    // Temporary mark layer as non collidable, if will be re-marked as collidable
-                    // if still relevant in the next loop
-                    layer.collidable = false;
-                }
-                else {
-                    // No need to check this layer after as it was not collidable before
-                    _layers[i] = null;
-                }
-            }
-        }
-
-        if (layers != null && layers.length > 0 && collidableLayers != null && collidableLayers.length > 0) {
-            for (i in 0...collidableLayers.length) {
-                var name = collidableLayers.unsafeGet(i);
-                for (l in 0...layers.length) {
-                    var layer = layers.unsafeGet(l);
-                    var layerData = layer.layerData;
-                    if (layerData != null && layerData.name == name) {
-                        // Mark layer as collidable
-                        layer.collidable = true;
-                        if (result == null) {
-                            result = [];
-                        }
-                        result.push(layer);
-                    }
-                }
-            }
-        }
-
-        // The layers that have collision shapes collide too, each one once
-        computeShapeLayers();
-        var shapeLayers = this.shapeLayers;
-        if (shapeLayers != null) {
-            for (i in 0...shapeLayers.length) {
-                var layer = shapeLayers.unsafeGet(i);
-                if (result != null && result.indexOf(layer) != -1) continue;
-                layer.collidable = true;
-                if (result == null) {
-                    result = [];
-                }
-                result.push(layer);
-            }
-        }
-
-        // Destroy arcade tiles on layers that are not collidable anymore, if any
-        if (destroyUnusedBodies) {
-            for (i in 0...len) {
-                var layer = _layers.unsafeGet(i);
-                if (layer != null && !layer.collidable) {
-                    // Layer not collidable anymore, cleanup arcade tiles
-                    layer.clearArcadeTiles();
-                }
-                _layers.unsafeSet(i, null);
-            }
-        }
-
-        computedCollidableLayers = result;
-        collidableLayersDirty = false;
-
     }
 
     /**
