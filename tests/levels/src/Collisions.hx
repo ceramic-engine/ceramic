@@ -16,8 +16,9 @@ using ceramic.LevelsPlugin;
  * Checks of the collision shapes of tiles (see `ceramic.TileCollision`): what each shape
  * is, a body against each of them from its four sides, a tile of shape `FREE` in a layer
  * above, a layer and a tile drawn aside of their cell, tiles one over the other, tags that
- * are left out, and a layer without shapes that collides by whole cells as before. Then
- * what a `.levels` file says of them (assets/shapes.levels).
+ * are left out, the list of the layers that collide, and a layer without shapes that
+ * collides by whole cells as before. Then what a `.levels` file says of them
+ * (assets/shapes.levels).
  */
 class Collisions {
 
@@ -63,6 +64,7 @@ class Collisions {
         tags();
         along();
         inside();
+        listed();
         wholeCells();
         ofAFile(assets);
         raised(assets);
@@ -305,8 +307,8 @@ class Collisions {
         check('each shape: a body stops against each side of its rectangle ($stopped)', stopped == '');
         check('each shape: a body goes through the part of the tile it leaves free ($through)', through == '');
         check('each shape: what is asked of a point, of a rectangle, of an overlap ($points)', points == '');
-        check('each shape: the layer collides without being listed', map.collidableLayers == null && map.computedCollidableLayers != null
-            && map.computedCollidableLayers.length == 1 && map.shapeLayers.length == 1);
+        check('each shape: the layer is in the list of those that collide (${map.collidableLayers})', map.collidableLayers != null
+            && map.collidableLayers.original.join(',') == 'Shapes' && map.computedCollidableLayers.length == 1);
 
         // A body much faster than a thin shape is wide still stops against it
         put(data, 2, 2, gid(TileCollision.RIGHT_THIN));
@@ -374,10 +376,10 @@ class Collisions {
 
         // A layer that says it is above another one, whatever its place in the list
         low.collisionOrder = 5;
-        map.invalidateShapeLayers();
+        map.collidableLayersDirty = true;
         check('free: the order a layer gives itself', !map.solidAt(40, 40));
         low.collisionOrder = -1;
-        map.invalidateShapeLayers();
+        map.collidableLayersDirty = true;
         check('free: the order of the list again', map.solidAt(40, 40));
 
         // A layer above that is drawn 8 pixels to the right frees half of the tile
@@ -404,6 +406,9 @@ class Collisions {
         final values = layer('Values', VALUES);
         map.tilemapData.layers = [low, values];
         map.contentDirty = true;
+        // A layer that comes after the tilemap got its data is listed by hand
+        check('free: a layer added to the data later is not listed (${map.collidableLayers})', map.collidableLayers.original.join(',') == 'Low,High');
+        map.collidableLayers = ['Low', 'Values'];
         put(values, 2, 2, (TileCollision.FREE : Int));
         put(values, 4, 2, (TileCollision.BOTTOM_HALF : Int));
         put(values, 4, 4, 99);
@@ -657,6 +662,75 @@ class Collisions {
     }
 
     /**
+     * `collidableLayers` is the only list of the layers that collide: a tilemap adds to it
+     * the layers of its data that have shapes, a layer taken out of it does not collide
+     * anymore, and a list that is assigned replaces it. A listed layer collides by its
+     * shapes when it has some, by whole cells otherwise.
+     */
+    function listed():Void {
+
+        final set = tileset(true);
+        final shaped = layer('Shaped', TILES);
+        final plain = layer('Plain', NONE);
+        put(shaped, 2, 2, gid(TileCollision.TOP_HALF));
+        put(plain, 4, 2, gid(TileCollision.TOP_HALF));
+        final map = tilemap(set, [shaped, plain]);
+        final maps = [map];
+        final names = () -> map.collidableLayers != null ? map.collidableLayers.original.join(',') : 'null';
+        // Where a body that goes up under the cell 2, 2 then under the cell 4, 2 ends
+        final up = (column:Int) -> {
+            place(column * TILE + 7, 60);
+            move(maps, 0, -1.5, 40);
+            return body.y;
+        };
+
+        check('listed: the layer that has shapes is in the list, the other is not (${names()})', names() == 'Shaped');
+        check('listed: by its shapes', map.solidAt(40, 34) && !map.solidAt(40, 44) && up(2) == 40);
+        check('listed: a layer that is not listed does not collide', !map.solidIn(64, 32, 16, 16) && up(4) == 0);
+
+        // One more layer: the list with one more name
+        map.collidableLayers = map.collidableLayers.original.concat(['Plain']);
+        check('listed: a layer added to the list (${names()})', names() == 'Shaped,Plain');
+        check('listed: without shapes, by whole cells', map.solidAt(72, 34) && map.solidAt(72, 44) && up(4) == 48);
+        check('listed: with shapes, still by its shapes', map.solidAt(40, 34) && !map.solidAt(40, 44) && up(2) == 40);
+
+        // A list that is assigned replaces the one the data gave
+        map.collidableLayers = ['Plain'];
+        check('listed: a layer taken out of the list does not collide anymore, shapes or not',
+            !map.solidIn(32, 32, 16, 16) && !map.solidAt(40, 34) && up(2) == 0 && !physics.overlap(body, map));
+        check('listed: what is left in it collides', map.solidAt(72, 44) && up(4) == 48);
+        place(39, 33);
+        check('listed: a layer asked alone by name still answers', physics.overlap(body, map.layer('Shaped')));
+        map.collidableLayers = null;
+        check('listed: no list, nothing collides', !map.solidIn(0, 0, COLUMNS * TILE, ROWS * TILE) && up(2) == 0 && up(4) == 0);
+        map.collidableLayers = [];
+        check('listed: an empty list, nothing collides', !map.solidIn(0, 0, COLUMNS * TILE, ROWS * TILE) && up(2) == 0);
+
+        // A tile that frees is in a layer that collides, or frees nothing
+        final over = layer('Over', TILES);
+        put(over, 2, 2, gid(TileCollision.FREE));
+        map.tilemapData.layers = [shaped, plain, over];
+        map.contentDirty = true;
+        map.collidableLayers = ['Shaped', 'Over'];
+        check('listed: a tile that frees, in a listed layer', !map.solidAt(40, 34) && up(2) == 0);
+        map.collidableLayers = ['Shaped'];
+        check('listed: frees nothing once its layer is out of the list', map.solidAt(40, 34) && up(2) == 40);
+
+        // The data given again: its layers that have shapes are added, once each
+        final data = map.tilemapData;
+        map.collidableLayers = ['Plain', 'Over'];
+        map.tilemapData = null;
+        check('listed: the list stays when the data goes (${names()})', names() == 'Plain,Over');
+        map.tilemapData = data;
+        check('listed: the layers of a data are added to the list, once each (${names()})', names() == 'Plain,Over,Shaped');
+        check('listed: and collide', map.solidAt(72, 44) && !map.solidAt(40, 34) && map.solidAt(8, 8) == false);
+
+        release(map);
+        set.destroy();
+
+    }
+
+    /**
      * A layer without shapes that is listed in `collidableLayers` collides as before, by whole
      * cells: the same walk gives the same places whether the tileset has shapes or not.
      */
@@ -690,7 +764,7 @@ class Collisions {
                 move(maps, dx, dy, 1);
                 places += '${body.x},${body.y} ';
             }
-            final answers = '${map.shapeLayers == null} ${data.collisionShapes(map.tilemapData) == null} ${map.solidAt(40, 40)} ${map.solidAt(56, 52)} '
+            final answers = '${map.collidableLayers.original.join(',') == 'Walls'} ${data.collisionShapes(map.tilemapData) == null} ${map.solidAt(40, 40)} ${map.solidAt(56, 52)} '
                 + '${map.solidAt(24, 40)} ${map.solidIn(16, 16, 16, 16)} ${map.solidIn(30, 30, 4, 4)} ${map.shouldCollideAtPosition(40, 40)} ${map.shouldCollideAtPosition(24, 24)}';
             // Against one cell: stopped at the edge of the cell, whatever the shape of its tile
             place(20, 37, 6, 6);
@@ -707,7 +781,7 @@ class Collisions {
         final walked = haxe.crypto.Md5.encode(plain.places);
         check('whole cells: the same walk as before shapes existed ($walked)', walked == '88cde192ab0b350c7f0f8cccac0a1742');
         check('whole cells: stopped at the edge of the cell (${shaped.stop})', plain.stop == 26 && shaped.stop == 26);
-        check('whole cells: no shape is computed, and a cell that is not empty is solid (${shaped.answers})',
+        check('whole cells: only the layer that was listed, no shape is computed, and a cell that is not empty is solid (${shaped.answers})',
             shaped.answers == 'true true true true false false true true false' && plain.answers == shaped.answers);
 
     }
@@ -758,10 +832,12 @@ class Collisions {
 
         final map = new Tilemap();
         map.tilemapData = data;
+        final listed = () -> map.collidableLayers != null ? map.collidableLayers.original.join(',') : 'null';
+        check('file: the layers that say they collide are in the list (${listed()})', listed() == 'Walls,Grid,Decor,Shelf,Over');
         var names = '';
-        if (map.computedCollidableLayers == null) @:privateAccess map.computeCollidableLayers();
+        @:privateAccess map.computeCollidableLayers();
         for (layer in map.computedCollidableLayers) names += layer.layerData.name + ' ';
-        check('file: they collide without being listed ($names)', map.collidableLayers == null && names == 'Walls Grid Decor Shelf Over ');
+        check('file: and those alone collide ($names)', names == 'Walls Grid Decor Shelf Over ');
 
         check('file: a full tile, and a tile without a shape', map.solidAt(8, 8) && !map.solidAt(72, 8));
         check('file: a part of a tile', map.solidAt(24, 4) && !map.solidAt(24, 12) && map.solidAt(49, 8) && !map.solidAt(56, 8));
@@ -776,17 +852,29 @@ class Collisions {
             && !map.solidAt(49, 8, flat) && map.solidAt(8, 8, low | flat));
 
         // The layer that does not say it collides can still be listed: whole cells, with the others
+        final loaded = map.collidableLayers;
+        map.collidableLayers = loaded.original.concat(['Plain']);
+        check('file: a layer added to the list (${listed()})', listed() == 'Walls,Grid,Decor,Shelf,Over,Plain'
+            && map.solidAt(8, 24) && map.solidAt(24, 4) && !map.solidAt(24, 12));
+
+        // A list that is assigned replaces the one of the file
         map.collidableLayers = ['Plain'];
-        names = '';
-        @:privateAccess map.computeCollidableLayers();
-        for (layer in map.computedCollidableLayers) names += layer.layerData.name + ' ';
-        check('file: a layer listed with them ($names)', names == 'Plain Walls Grid Decor Shelf Over ' && map.solidAt(8, 24) && map.solidAt(24, 4) && !map.solidAt(24, 12));
-        map.collidableLayers = ['Decor'];
-        names = '';
-        @:privateAccess map.computeCollidableLayers();
-        for (layer in map.computedCollidableLayers) names += layer.layerData.name + ' ';
-        check('file: a layer that collides is not there twice when it is listed ($names)', names == 'Decor Walls Grid Shelf Over ');
-        map.collidableLayers = null;
+        check('file: a list that is assigned replaces it', map.solidAt(8, 24) && !map.solidAt(8, 8) && !map.solidAt(24, 4)
+            && !map.solidAt(136, 9) && !map.solidAt(24, 40) && !map.solidAt(8, 56));
+        place(27, 24, 4, 4);
+        move([map], 0, -1.5, 40);
+        check('file: a body goes through what is not in it anymore (${body.y})', body.y == -36);
+
+        // A layer taken out of the list does not collide anymore, and frees nothing
+        map.collidableLayers = ['Walls', 'Grid', 'Decor', 'Over'];
+        check('file: a layer taken out of the list', !map.solidAt(136, 9) && !map.solidAt(136, 23) && map.solidAt(8, 8) && map.solidAt(24, 4));
+        place(134, 40, 4, 4);
+        move([map], 0, -1.5, 40);
+        check('file: does not stop a body (${body.y})', body.y == -20);
+        map.collidableLayers = ['Walls', 'Grid', 'Decor', 'Shelf'];
+        check('file: the layer that frees a tile, out of the list, frees nothing', map.solidIn(80, 0, 16, 16) && map.solidAt(136, 9));
+        map.collidableLayers = loaded;
+        check('file: the list of the file again', !map.solidIn(80, 0, 16, 16) && map.solidAt(136, 9) && !map.solidAt(8, 24));
 
         // Bodies: walking, then flying over what is low
         final maps = [map];
@@ -833,6 +921,8 @@ class Collisions {
         viewport.size(160, 64);
         viewport.level = level;
         final map = viewport.tilemap;
+        check('raised: a level shown has its layers that collide in the list (${map.collidableLayers})',
+            map.collidableLayers != null && map.collidableLayers.original.join(',') == 'Walls,Grid,Decor,Shelf,Over');
         final before = [for (y in 0...16) for (x in 0...40) map.solidAt(x * 4 + 2, y * 4 + 2)].join('');
         final beforeLow = [for (y in 0...16) for (x in 0...40) map.solidAt(x * 4 + 2, y * 4 + 2, low)].join('');
         check('raised: the shapes of a level shown', map.solidAt(8, 8) && map.solidAt(24, 4) && !map.solidIn(80, 0, 16, 16) && map.solidAt(24, 60));
@@ -866,7 +956,8 @@ class Collisions {
         var collidable = '';
         @:privateAccess if (map.collidableLayersDirty) map.computeCollidableLayers();
         for (layer in map.computedCollidableLayers) collidable += layer.layerData.name + ' ';
-        check('raised: the raised layers collide ($collidable)', collidable == 'Walls Grid Decor Shelf Over Walls.raised Decor.raised Shelf.raised ');
+        check('raised: each raised layer is listed after its own ($collidable)', collidable == 'Walls Walls.raised Grid Decor Decor.raised Shelf Shelf.raised Over '
+            && map.collidableLayers.original.join(',') == 'Walls,Walls.raised,Grid,Decor,Decor.raised,Shelf,Shelf.raised,Over');
         place(4, 30, 4, 4);
         move(viewport.tilemaps, 0, -1.5, 40);
         check('raised: a body against a raised tile (${body.y})', body.y == 16);
@@ -874,9 +965,30 @@ class Collisions {
         move(viewport.tilemaps, 0, -1.5, 40);
         check('raised: against a raised tile of a layer drawn higher (${body.y})', body.y == 24);
 
+        // A layer taken out of the list: its raised layer leaves with it
+        final full = map.collidableLayers;
+        map.collidableLayers = [for (name in full) if (name != 'Decor') name];
+        viewport.update(0);
+        check('raised: the raised layer of a layer taken out of the list leaves it (${map.collidableLayers})',
+            map.collidableLayers.original.join(',') == 'Walls,Walls.raised,Grid,Shelf,Shelf.raised,Over');
+        place(4, 30, 4, 4);
+        move(viewport.tilemaps, 0, -1.5, 40);
+        check('raised: and its raised tile does not collide anymore (${body.y})', body.y == -30 && !map.solidAt(8, 8) && map.solidAt(136, 9));
+        // A list assigned by the game, without the raised layers: they follow
+        map.collidableLayers = ['Decor', 'Shelf'];
+        viewport.update(0);
+        check('raised: the raised layers follow a list that is assigned (${map.collidableLayers})',
+            map.collidableLayers.original.join(',') == 'Decor,Decor.raised,Shelf,Shelf.raised' && map.solidAt(8, 8) && map.solidAt(136, 9) && !map.solidAt(24, 60));
+        map.collidableLayers = ['Walls', 'Grid', 'Decor', 'Shelf', 'Over'];
+        viewport.update(0);
+        final again = [for (y in 0...16) for (x in 0...40) map.solidAt(x * 4 + 2, y * 4 + 2)].join('');
+        check('raised: the whole list again (${map.collidableLayers})', again == before
+            && map.collidableLayers.original.join(',') == 'Walls,Walls.raised,Grid,Decor,Decor.raised,Shelf,Shelf.raised,Over');
+
         viewport.lowerTiles();
         final lowered = [for (y in 0...16) for (x in 0...40) map.solidAt(x * 4 + 2, y * 4 + 2)].join('');
-        check('raised: and once the tiles are put back', lowered == before);
+        check('raised: and once the tiles are put back (${map.collidableLayers})', lowered == before
+            && map.collidableLayers.original.join(',') == 'Walls,Grid,Decor,Shelf,Over');
         viewport.destroy();
 
     }
