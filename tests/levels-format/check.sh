@@ -8,7 +8,8 @@
 # src/OwnTilesets.hx). Then what makes one tileset of several, which is
 # also how a file of before is written as a file is now (see
 # src/MergeTilesets.hx). Then the collision shapes a tileset gives its tiles
-# and the layers that collide (see src/Collisions.hx).
+# and the layers that collide (see src/Collisions.hx). Then how much LDtk
+# fills an entity whose type says its background (see src/Looks.hx).
 #
 # Usage: tests/levels-format/check.sh [file.ldtk ...]
 #
@@ -50,6 +51,13 @@ case "$result" in
 esac
 
 result="$(haxe build.hxml --run Collisions 2>&1)"
+echo "$result" | tail -3
+case "$result" in
+    *"checks, 0 failed"*) ;;
+    *) failed=$((failed + 1)) ;;
+esac
+
+result="$(haxe build.hxml --run Looks 2>&1)"
 echo "$result" | tail -3
 case "$result" in
     *"checks, 0 failed"*) ;;
