@@ -3937,13 +3937,16 @@ private class SchemaShape extends Conversion {
             // How much LDtk filled the entity tells its background
             final fill:Float = item.exists('fillOpacity') ? item.get('fillOpacity') : 0.08;
             final background = fill <= 0 ? 'none' : (fill < 0.5 ? 'veil' : 'fill');
-            if (!icon.exists('background') && background != 'veil') {
+            // (an entity that can be resized has no background unless its type says one)
+            final sized = item.get('resizableX') == true || item.get('resizableY') == true;
+            if (!sized && !icon.exists('background') && background != 'veil') {
                 final parts = icon.get('parts');
                 icon.remove('parts');
                 icon.set('background', background);
                 icon.set('parts', parts);
             }
             editor.set('icon', icon);
+            if (sized && background != 'none') editor.set('background', background);
         }
         else {
             if (item.get('tilesetId') != null && rect.get('tilesetUid') != item.get('tilesetId') && !embedded.exists(item.get('tilesetId'))) editor.set('tileset', item.get('tilesetId'));
@@ -4105,8 +4108,11 @@ private class SchemaShape extends Conversion {
                     if (first == 'circle') item.set('renderMode', 'Ellipse');
                     else if (first == 'x') item.set('renderMode', 'Cross');
                     // (a type says its background itself; one written before says it on its icon)
-                    final says = editor.exists('shape') || editor.exists('border') || editor.exists('background');
-                    final background:String = says ? (editor.exists('background') ? editor.get('background') : 'veil')
+                    // (an entity that can be resized has no background unless its type says one)
+                    final sizes:LevelsJsonObject = object(editor.get('resizable'));
+                    final sized = sizes != null && (sizes.get('x') == true || sizes.get('y') == true);
+                    final says = sized || editor.exists('shape') || editor.exists('border') || editor.exists('background');
+                    final background:String = says ? (editor.exists('background') ? editor.get('background') : (sized ? 'none' : 'veil'))
                         : (icon.exists('background') ? icon.get('background') : 'veil');
                     if (background == 'none') item.set('fillOpacity', 0);
                     else if (background == 'fill') item.set('fillOpacity', 1);
