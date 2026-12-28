@@ -14,7 +14,8 @@ using ceramic.LevelsPlugin;
 
 /**
  * Checks of the collision shapes of tiles (see `ceramic.TileCollision`): what each shape
- * is, a body against each of them from its four sides, a tile of shape `FREE` in a layer
+ * is, a body against each of them from its four sides, rectangles that have no name on
+ * tiles of several sizes, a tile of shape `FREE` in a layer
  * above, a layer and a tile drawn aside of their cell, tiles one over the other, tags that
  * are left out, the list of the layers that collide, and a layer without shapes that
  * collides by whole cells as before. Then what a `.levels` file says of them
@@ -24,17 +25,40 @@ class Collisions {
 
     final check:(name:String, ok:Bool)->Void;
 
-    /** The shapes as the page of the mockups lists them (`SHAPES` of site/page.js): name, then x, y, width and height in quarters of a tile. */
+    /**
+     * The shapes that have a name, as the page of the mockups lists them (`SHAPES` of
+     * site/page.js): name, then left, top, width and height in 64ths of a tile.
+     */
     static final SHAPES:Array<Array<Dynamic>> = [
-        ['NONE', 0, 0, 0, 0], ['FULL', 0, 0, 4, 4], ['FREE', 0, 0, 0, 0],
-        ['TOP_HALF', 0, 0, 4, 2], ['BOTTOM_HALF', 0, 2, 4, 2], ['LEFT_HALF', 0, 0, 2, 4], ['RIGHT_HALF', 2, 0, 2, 4],
-        ['MIDDLE_ROW', 0, 1, 4, 2], ['MIDDLE_COLUMN', 1, 0, 2, 4],
-        ['TOP_LEFT', 0, 0, 2, 2], ['TOP_CENTER', 1, 0, 2, 2], ['TOP_RIGHT', 2, 0, 2, 2],
-        ['LEFT_CENTER', 0, 1, 2, 2], ['CENTER', 1, 1, 2, 2], ['RIGHT_CENTER', 2, 1, 2, 2],
-        ['BOTTOM_LEFT', 0, 2, 2, 2], ['BOTTOM_CENTER', 1, 2, 2, 2], ['BOTTOM_RIGHT', 2, 2, 2, 2],
-        ['TOP_THIN', 0, 0, 4, 1], ['BOTTOM_THIN', 0, 3, 4, 1], ['LEFT_THIN', 0, 0, 1, 4], ['RIGHT_THIN', 3, 0, 1, 4],
-        ['TOP_WIDE', 0, 0, 4, 3], ['BOTTOM_WIDE', 0, 1, 4, 3], ['LEFT_WIDE', 0, 0, 3, 4], ['RIGHT_WIDE', 1, 0, 3, 4]
+        ['NONE', 0, 0, 0, 0], ['FULL', 0, 0, 64, 64], ['FREE', 0, 0, 0, 0],
+        ['TOP_HALF', 0, 0, 64, 32], ['BOTTOM_HALF', 0, 32, 64, 32], ['LEFT_HALF', 0, 0, 32, 64], ['RIGHT_HALF', 32, 0, 32, 64],
+        ['MIDDLE_ROW', 0, 16, 64, 32], ['MIDDLE_COLUMN', 16, 0, 32, 64],
+        ['TOP_LEFT', 0, 0, 32, 32], ['TOP_CENTER', 16, 0, 32, 32], ['TOP_RIGHT', 32, 0, 32, 32],
+        ['LEFT_CENTER', 0, 16, 32, 32], ['CENTER', 16, 16, 32, 32], ['RIGHT_CENTER', 32, 16, 32, 32],
+        ['BOTTOM_LEFT', 0, 32, 32, 32], ['BOTTOM_CENTER', 16, 32, 32, 32], ['BOTTOM_RIGHT', 32, 32, 32, 32],
+        ['TOP_THIN', 0, 0, 64, 16], ['BOTTOM_THIN', 0, 48, 64, 16], ['LEFT_THIN', 0, 0, 16, 64], ['RIGHT_THIN', 48, 0, 16, 64],
+        ['TOP_WIDE', 0, 0, 64, 48], ['BOTTOM_WIDE', 0, 16, 64, 48], ['LEFT_WIDE', 0, 0, 48, 64], ['RIGHT_WIDE', 16, 0, 48, 64]
     ];
+
+    /** The constants of the shapes that have a name, in the order of `SHAPES`. */
+    static final NAMED:Array<TileCollision> = [
+        TileCollision.NONE, TileCollision.FULL, TileCollision.FREE,
+        TileCollision.TOP_HALF, TileCollision.BOTTOM_HALF, TileCollision.LEFT_HALF, TileCollision.RIGHT_HALF,
+        TileCollision.MIDDLE_ROW, TileCollision.MIDDLE_COLUMN,
+        TileCollision.TOP_LEFT, TileCollision.TOP_CENTER, TileCollision.TOP_RIGHT,
+        TileCollision.LEFT_CENTER, TileCollision.CENTER, TileCollision.RIGHT_CENTER,
+        TileCollision.BOTTOM_LEFT, TileCollision.BOTTOM_CENTER, TileCollision.BOTTOM_RIGHT,
+        TileCollision.TOP_THIN, TileCollision.BOTTOM_THIN, TileCollision.LEFT_THIN, TileCollision.RIGHT_THIN,
+        TileCollision.TOP_WIDE, TileCollision.BOTTOM_WIDE, TileCollision.LEFT_WIDE, TileCollision.RIGHT_WIDE
+    ];
+
+    /** Rectangles that have no name: left, top, width and height in 64ths of a tile. */
+    static final RECTS:Array<Array<Int>> = [
+        [8, 24, 48, 32], [5, 7, 13, 50], [1, 1, 62, 62], [20, 0, 11, 64], [0, 40, 64, 9], [36, 34, 28, 30]
+    ];
+
+    /** The shape of each tile of `tileset(true)`: the named ones, then those of `RECTS`. */
+    static final TILES_SHAPES:Array<TileCollision> = NAMED.concat([for (r in RECTS) TileCollision.rect(r[0], r[1], r[2], r[3])]);
 
     static inline final TILE = 16;
 
@@ -58,6 +82,8 @@ class Collisions {
         body = new arcade.Body(0, 0, 2, 2);
         shapes();
         eachShape();
+        freeRects();
+        cellValues();
         freeAbove();
         drawnAside();
         oneOverTheOther();
@@ -74,26 +100,26 @@ class Collisions {
 
 /// What is made here
 
-    /** A tileset of 26 tiles, the tile `n` having the shape `n` when `withShapes`. */
-    function tileset(withShapes:Bool):Tileset {
+    /** A tileset of one tile for each shape of `TILES_SHAPES`, the tile `n` having the shape `n` of it when `withShapes`. */
+    function tileset(withShapes:Bool, size:Int = TILE):Tileset {
 
         final tileset = new Tileset();
         tileset.firstGid = 1;
         tileset.name = 'shapes';
-        tileset.tileSize(TILE, TILE);
-        tileset.tileCount = TileCollision.COUNT;
-        tileset.columns = TileCollision.COUNT;
-        if (withShapes) tileset.collisions = [for (i in 0...TileCollision.COUNT) (i : TileCollision)];
+        tileset.tileSize(size, size);
+        tileset.tileCount = TILES_SHAPES.length;
+        tileset.columns = TILES_SHAPES.length;
+        if (withShapes) tileset.collisions = TILES_SHAPES.copy();
         return tileset;
 
     }
 
-    function layer(name:String, source:ceramic.TilemapCollisionSource):TilemapLayerData {
+    function layer(name:String, source:ceramic.TilemapCollisionSource, size:Int = TILE):TilemapLayerData {
 
         final layer = new TilemapLayerData();
         layer.name = name;
         layer.grid(COLUMNS, ROWS);
-        layer.tileSize(TILE, TILE);
+        layer.tileSize(size, size);
         layer.collisionSource = source;
         layer.tiles = [for (_ in 0...COLUMNS * ROWS) (0 : TilemapTile)];
         return layer;
@@ -110,13 +136,13 @@ class Collisions {
     }
 
     /** The gid of the tile that has a shape in `tileset(true)`. */
-    inline function gid(shape:TileCollision):Int return 1 + (shape : Int);
+    function gid(shape:TileCollision):Int return 1 + TILES_SHAPES.indexOf(shape);
 
-    function tilemap(tileset:Tileset, layers:Array<TilemapLayerData>):Tilemap {
+    function tilemap(tileset:Tileset, layers:Array<TilemapLayerData>, size:Int = TILE):Tilemap {
 
         final data = new TilemapData();
         data.name = 'made';
-        data.size(COLUMNS * TILE, ROWS * TILE);
+        data.size(COLUMNS * size, ROWS * size);
         data.tilesets = [tileset];
         data.layers = layers;
         final tilemap = new Tilemap();
@@ -172,24 +198,82 @@ class Collisions {
 
     function shapes():Void {
 
-        check('shapes: 26 of them', TileCollision.COUNT == 26 && SHAPES.length == 26 && ceramic.LevelsFormat.COLLISIONS.length == 26);
+        check('shapes: 26 of them have a name', TileCollision.COUNT == 26 && SHAPES.length == 26 && NAMED.length == 26 && ceramic.LevelsFormat.COLLISIONS.length == 26);
+        check('shapes: a tile is 64 units', TileCollision.UNITS == 64 && ceramic.LevelsFormat.COLLISION_UNITS == 64);
         var wrong = '';
         for (i in 0...SHAPES.length) {
-            final shape:TileCollision = i;
+            final shape = NAMED[i];
             final expected = SHAPES[i];
             // TOP_HALF is written TopHalf in a file
             final words:Array<String> = (expected[0] : String).split('_');
             final name = [for (word in words) word.charAt(0) + word.substr(1).toLowerCase()].join('');
+            final hasRect = (expected[3] : Int) > 0;
+            final ofFormat = ceramic.LevelsFormat.collisionRect(name);
             if (shape.toString() != name || ceramic.LevelsFormat.COLLISIONS[i] != name || TileCollision.fromString(name) != shape
-                || shape.rectX != expected[1] || shape.rectY != expected[2] || shape.rectWidth != expected[3] || shape.rectHeight != expected[4]) {
+                || shape.rectX != expected[1] || shape.rectY != expected[2] || shape.rectWidth != expected[3] || shape.rectHeight != expected[4]
+                || !shape.valid || !shape.named || shape.solid != hasRect
+                // The constant is the rectangle itself: one encoding
+                || (hasRect && shape != TileCollision.rect(expected[1], expected[2], expected[3], expected[4]))
+                || (hasRect && TileCollision.fromString('Rect(${expected[1]},${expected[2]},${expected[3]},${expected[4]})') != shape)
+                // The format says the same of it
+                || (hasRect ? (ofFormat == null || ofFormat.join(',') != '${expected[1]},${expected[2]},${expected[3]},${expected[4]}') : ofFormat != null)
+                || (hasRect && ceramic.LevelsFormat.collisionOfRect(expected[1], expected[2], expected[3], expected[4]) != name)) {
                 wrong += expected[0] + ' ';
             }
         }
         check('shapes: the names and the rectangles of the mockups, in their order ($wrong)', wrong == '');
-        check('shapes: the first ones by name', TileCollision.NONE == 0 && TileCollision.FULL == 1 && TileCollision.FREE == 2
-            && TileCollision.TOP_HALF == 3 && TileCollision.RIGHT_WIDE == 25);
-        check('shapes: what collides', !TileCollision.NONE.solid && !TileCollision.FREE.solid && TileCollision.FULL.solid && TileCollision.CENTER.solid);
-        check('shapes: a name that is not one', TileCollision.fromString('Nope') == TileCollision.NONE);
+        var twice = false;
+        for (i in 0...NAMED.length) if (NAMED.indexOf(NAMED[i]) != i) twice = true;
+        check('shapes: each one has its own value', !twice);
+
+        // The bits of a shape
+        check('shapes: the bits', (TileCollision.NONE : Int) == 0 && (TileCollision.FULL : Int) == 0x1FFF000 && (TileCollision.FREE : Int) == 0x2000000
+            && (TileCollision.TOP_HALF : Int) == 0x17FF000 && (TileCollision.rect(8, 24, 48, 32) : Int) == 0x17EF608
+            && (TileCollision.rect(63, 63, 1, 1) : Int) == (63 | (63 << 6) | (1 << 24)));
+        check('shapes: what collides', !TileCollision.NONE.solid && !TileCollision.FREE.solid && TileCollision.FULL.solid && TileCollision.CENTER.solid
+            && TileCollision.rect(8, 24, 48, 32).solid && TileCollision.FREE.free && !TileCollision.FULL.free && !TileCollision.NONE.free);
+        check('shapes: a name that is not one', TileCollision.fromString('Nope') == TileCollision.NONE && TileCollision.fromString(null) == TileCollision.NONE);
+
+        // A rectangle that has no name
+        var wrongRects = '';
+        for (r in RECTS) {
+            final shape = TileCollision.rect(r[0], r[1], r[2], r[3]);
+            final text = 'Rect(${r[0]},${r[1]},${r[2]},${r[3]})';
+            if (shape.rectX != r[0] || shape.rectY != r[1] || shape.rectWidth != r[2] || shape.rectHeight != r[3] || !shape.solid || !shape.valid
+                || shape.named || shape.cellValue() != -1 || shape.toString() != text || TileCollision.fromString(text) != shape
+                || ceramic.LevelsFormat.collisionOfRect(r[0], r[1], r[2], r[3]) != text || ceramic.LevelsFormat.collisionRect(text).join(',') != r.join(',')
+                || ceramic.LevelsFormat.normalizedCollision(text) != text || !ceramic.LevelsFormat.isCollision(text)) wrongRects += text + ' ';
+        }
+        check('rects: made, read and written ($wrongRects)', wrongRects == '');
+        check('rects: the one of a named shape is this shape', TileCollision.rect(0, 0, 64, 32) == TileCollision.TOP_HALF
+            && TileCollision.rect(0, 0, 64, 64) == TileCollision.FULL && TileCollision.rect(16, 16, 32, 32).toString() == 'Center'
+            && TileCollision.fromString('Rect(48,0,16,64)') == TileCollision.RIGHT_THIN && TileCollision.fromString('Rect(48,0,16,64)').toString() == 'RightThin');
+        check('rects: spaces are read', TileCollision.fromString('Rect(8, 24, 48, 32)') == TileCollision.rect(8, 24, 48, 32)
+            && TileCollision.fromString('Rect( 8 ,24,48 , 32 )') == TileCollision.rect(8, 24, 48, 32));
+        var read = '';
+        for (text in ['Rect(0,0,65,64)', 'Rect(1,0,64,64)', 'Rect(0,60,10,5)', 'Rect(64,0,1,1)', 'Rect(0,0,0,10)', 'Rect(0,0,10,0)', 'Rect(-1,0,10,10)',
+            'Rect(0,0,10)', 'Rect(0,0,10,10,10)', 'Rect(0,0,1.5,10)', 'Rect(a,0,10,10)', 'Rect(0,0,10,10', 'rect(0,0,10,10)', 'Rect(0,0,10,10) ', 'Rect(,,,)', 'Rect()',
+            'Rect(0,0,100,10)', 'Rect(0x1,0,10,10)']) {
+            if (TileCollision.fromString(text) != TileCollision.NONE || ceramic.LevelsFormat.collisionRect(text) != null
+                || ceramic.LevelsFormat.isCollision(text) || ceramic.LevelsFormat.normalizedCollision(text) != null) read += text + ' ';
+        }
+        check('rects: one that is not in the tile, or badly written, is refused ($read)', read == '');
+        check('rects: the last ones that are in the tile', TileCollision.fromString('Rect(63,63,1,1)').solid && TileCollision.fromString('Rect(0,0,1,1)').rectWidth == 1
+            && TileCollision.fromString('Rect(1,1,63,63)').rectHeight == 63);
+        // `rect()` cuts what goes out of the tile, `isRect()` tells before
+        check('rects: cut at the edges of the tile', TileCollision.rect(60, 0, 10, 10) == TileCollision.rect(60, 0, 4, 10)
+            && TileCollision.rect(-4, -6, 10, 10) == TileCollision.rect(0, 0, 6, 4) && TileCollision.rect(0, 0, 100, 100) == TileCollision.FULL
+            && TileCollision.rect(64, 0, 5, 5) == TileCollision.NONE && TileCollision.rect(0, 0, 0, 5) == TileCollision.NONE
+            && TileCollision.rect(10, 10, -3, 5) == TileCollision.NONE && TileCollision.rect(-10, 0, 10, 10) == TileCollision.NONE);
+        check('rects: whether one is in the tile', TileCollision.isRect(0, 0, 64, 64) && TileCollision.isRect(63, 63, 1, 1) && !TileCollision.isRect(60, 0, 10, 10)
+            && !TileCollision.isRect(0, 0, 0, 5) && !TileCollision.isRect(-1, 0, 5, 5) && !TileCollision.isRect(0, 64, 1, 1));
+        // What is not a shape
+        final freeRect:TileCollision = (TileCollision.rect(8, 8, 8, 8) : Int) | (TileCollision.FREE : Int);
+        final outOfTile:TileCollision = 60 | (20 << 12) | (1 << 24);
+        final highBit:TileCollision = (TileCollision.FULL : Int) | (1 << 26);
+        final noRectBit:TileCollision = 5;
+        check('rects: a number that is not a shape', !freeRect.valid && freeRect.free && !freeRect.solid && freeRect.toString() == 'Free'
+            && !outOfTile.valid && outOfTile.toString() == 'Full' && !highBit.valid && !noRectBit.valid && !noRectBit.solid && noRectBit.rectWidth == 0);
 
         // A tile drawn flipped has its shape flipped
         check('shapes: flipped left to right', TileCollision.LEFT_THIN.flipped(true, false) == TileCollision.RIGHT_THIN
@@ -200,13 +284,24 @@ class Collisions {
         check('shapes: flipped across the diagonal', TileCollision.TOP_HALF.flipped(false, false, true) == TileCollision.LEFT_HALF
             && TileCollision.RIGHT_THIN.flipped(false, false, true) == TileCollision.BOTTOM_THIN && TileCollision.TOP_RIGHT.flipped(false, false, true) == TileCollision.BOTTOM_LEFT);
         var closed = true;
-        for (i in 0...TileCollision.COUNT) for (flips in 0...8) {
-            final shape:TileCollision = i;
+        for (shape in TILES_SHAPES) for (flips in 0...8) {
             final flipped = shape.flipped(flips & 1 != 0, flips & 2 != 0, flips & 4 != 0);
-            if (flipped.solid != shape.solid || flipped.rectWidth * flipped.rectHeight != shape.rectWidth * shape.rectHeight) closed = false;
+            if (flipped.solid != shape.solid || flipped.rectWidth * flipped.rectHeight != shape.rectWidth * shape.rectHeight || !flipped.valid) closed = false;
             if (!shape.solid && flipped != shape) closed = false;
+            // A named shape flipped is a named shape
+            if (shape.named != flipped.named) closed = false;
         }
         check('shapes: every flip of a shape is a shape of the same size', closed);
+
+        // A rectangle that has no name is flipped by its numbers
+        final any = TileCollision.rect(4, 10, 20, 30);
+        check('rects: flipped left to right', any.flipped(true, false) == TileCollision.rect(40, 10, 20, 30));
+        check('rects: flipped top to bottom', any.flipped(false, true) == TileCollision.rect(4, 24, 20, 30));
+        check('rects: flipped across the diagonal', any.flipped(false, false, true) == TileCollision.rect(10, 4, 30, 20));
+        check('rects: flipped the three ways, the diagonal first', any.flipped(true, true, true) == TileCollision.rect(24, 40, 30, 20)
+            && any.flipped(true, true) == TileCollision.rect(40, 24, 20, 30) && any.flipped(false, false) == any
+            && any.flipped(true, false).flipped(true, false) == any);
+        check('rects: a rectangle flipped onto a named shape is this shape', TileCollision.rect(0, 0, 64, 32).flipped(false, true) == TileCollision.BOTTOM_HALF);
 
     }
 
@@ -223,13 +318,13 @@ class Collisions {
         final maps = [map];
         final cellX = 2 * TILE;
         final cellY = 2 * TILE;
-        final unit = TILE / 4;
+        final unit = TILE / 64;
 
         var stopped = '';
         var through = '';
         var points = '';
-        for (i in 0...TileCollision.COUNT) {
-            final shape:TileCollision = i;
+        for (i in 0...TILES_SHAPES.length) {
+            final shape = TILES_SHAPES[i];
             put(data, 2, 2, gid(shape));
             // One layer asked alone for a shape out of two: the same answer
             final single = i % 2 == 1 ? map.layer('Shapes') : null;
@@ -269,8 +364,10 @@ class Collisions {
             }
 
             // Through the tile where the shape is not: above or below it, then left or right of it
-            if (height < TILE) {
-                final freeY = shape.rectY > 0 ? cellY + 1 : top + height + 1;
+            final above = top - cellY;
+            final below = cellY + TILE - top - height;
+            if (above >= 2.5 || below >= 2.5) {
+                final freeY = above >= below ? cellY + 0.25 : top + height + 0.25;
                 place(cellX - 20, freeY);
                 move(maps, 1.5, 0, 40, 0, single);
                 if (body.x != cellX - 20 + 60 || !body.blockedNone) through += '$name:right(${body.x}) ';
@@ -278,8 +375,10 @@ class Collisions {
                 move(maps, -1.5, 0, 40, 0, single);
                 if (body.x != cellX + TILE + 20 - 60 || !body.blockedNone) through += '$name:left(${body.x}) ';
             }
-            if (width < TILE) {
-                final freeX = shape.rectX > 0 ? cellX + 1 : left + width + 1;
+            final before = left - cellX;
+            final after = cellX + TILE - left - width;
+            if (before >= 2.5 || after >= 2.5) {
+                final freeX = before >= after ? cellX + 0.25 : left + width + 0.25;
                 place(freeX, cellY - 20);
                 move(maps, 0, 1.5, 40, 0, single);
                 if (body.y != cellY - 20 + 60 || !body.blockedNone) through += '$name:down(${body.y}) ';
@@ -288,17 +387,20 @@ class Collisions {
                 if (body.y != cellY + TILE + 20 - 60 || !body.blockedNone) through += '$name:up(${body.y}) ';
             }
 
-            // What is asked of a point and of a rectangle: every quarter of the tile
-            for (qy in 0...4) for (qx in 0...4) {
-                final inShape = qx >= shape.rectX && qx < shape.rectX + shape.rectWidth && qy >= shape.rectY && qy < shape.rectY + shape.rectHeight;
-                if (map.solidAt(cellX + qx * unit + 2, cellY + qy * unit + 2) != inShape) points += '$name:$qx,$qy ';
-                if (map.solidIn(cellX + qx * unit, cellY + qy * unit, unit, unit) != inShape) points += '$name:$qx,$qy(in) ';
+            // What is asked of a point and of a rectangle: every pixel of the tile
+            for (py in 0...TILE) for (px in 0...TILE) {
+                final x = cellX + px;
+                final y = cellY + py;
+                final inShape = x + 0.5 >= left && x + 0.5 < left + width && y + 0.5 >= top && y + 0.5 < top + height;
+                if (map.solidAt(x + 0.5, y + 0.5) != inShape) points += '$name:$px,$py ';
+                final touched = x + 1 > left + 0.01 && x < left + width - 0.01 && y + 1 > top + 0.01 && y < top + height - 0.01;
+                if (map.solidIn(x, y, 1, 1) != touched) points += '$name:$px,$py(in) ';
             }
             // The left and the top of a rectangle are in it, its right and its bottom are not
             if (!map.solidAt(left, top) || map.solidAt(left + width, top) || map.solidAt(left, top + height)) points += '$name:edges ';
             // A rectangle that only touches it does not count
             if (map.solidIn(left - 4, top, 4, height) || map.solidIn(left + width, top, 4, height) || map.solidIn(left, top - 4, width, 4)
-                || map.solidIn(left, top + height, width, 4) || !map.solidIn(left - 4, top, 4.5, height)) points += '$name:touching ';
+                || map.solidIn(left, top + height, width, 4) || !map.solidIn(left - 4, top, 4.125, height)) points += '$name:touching ';
             // An overlap is told without moving the body
             place(left + width / 2 - 1, top + height / 2 - 1);
             final over = physics.overlap(body, map);
@@ -340,6 +442,159 @@ class Collisions {
         check('each shape: a shape given to a tile later', map.solidAt(cellX + 8, cellY + 8) && !map.solidAt(cellX + 2, cellY + 2)
             && set.collisionOfTile(0) == TileCollision.CENTER && set.collisionOfTile(99) == TileCollision.NONE);
 
+        release(map);
+        set.destroy();
+
+    }
+
+    /**
+     * Rectangles that have no name, on tiles of 16, 24 and 10 pixels: a shape is a part of
+     * its tile, whatever the size of the tile. A body stops against each side of the
+     * rectangle, a point is in it or not, and a flipped tile collides where it is drawn.
+     */
+    function freeRects():Void {
+
+        for (size in [16, 24, 10]) {
+            final set = tileset(true, size);
+            final data = layer('Shapes', TILES, size);
+            final map = tilemap(set, [data], size);
+            final maps = [map];
+            final cellX = 2 * size;
+            final cellY = 2 * size;
+            var stopped = '';
+            var points = '';
+            for (r in RECTS) {
+                final shape = TileCollision.rect(r[0], r[1], r[2], r[3]);
+                final name = shape.toString();
+                // Where the rectangle is in pixels: its 64ths of the size of the tile
+                final left = cellX + r[0] * size / 64;
+                final top = cellY + r[1] * size / 64;
+                final width = r[2] * size / 64;
+                final height = r[3] * size / 64;
+                // A body smaller than the thinnest rectangle, to reach the middle of each side
+                final small = 1.0;
+                put(data, 2, 2, gid(shape));
+                for (speed in [0.75, 1.5]) {
+                    place(left - 15, top + height / 2 - small / 2, small, small);
+                    move(maps, speed, 0, 60);
+                    if (body.x != left - small || !body.blockedRight) stopped += '$name:right@$speed(${body.x}) ';
+                    place(left + width + 15, top + height / 2 - small / 2, small, small);
+                    move(maps, -speed, 0, 60);
+                    if (body.x != left + width || !body.blockedLeft) stopped += '$name:left@$speed(${body.x}) ';
+                    place(left + width / 2 - small / 2, top - 15, small, small);
+                    move(maps, 0, speed, 60);
+                    if (body.y != top - small || !body.blockedDown) stopped += '$name:down@$speed(${body.y}) ';
+                    place(left + width / 2 - small / 2, top + height + 15, small, small);
+                    move(maps, 0, -speed, 60);
+                    if (body.y != top + height || !body.blockedUp) stopped += '$name:up@$speed(${body.y}) ';
+                }
+                // Every 64th of the tile, at its middle
+                final unit = size / 64;
+                for (uy in 0...64) for (ux in 0...64) {
+                    final inShape = ux >= r[0] && ux < r[0] + r[2] && uy >= r[1] && uy < r[1] + r[3];
+                    if (map.solidAt(cellX + (ux + 0.5) * unit, cellY + (uy + 0.5) * unit) != inShape) points += '$name:$ux,$uy ';
+                }
+                if (!map.solidAt(left, top) || map.solidAt(left + width, top) || map.solidAt(left, top + height)) points += '$name:edges ';
+                if (map.solidIn(left - 4, top, 4, height) || map.solidIn(left + width, top, 4, height) || map.solidIn(left, top - 4, width, 4)
+                    || map.solidIn(left, top + height, width, 4) || !map.solidIn(left - 4, top, 4.125, height)) points += '$name:touching ';
+
+                // The same tile flipped left to right, then top to bottom: the rectangle is on the other side
+                var tile:TilemapTile = gid(shape);
+                tile.horizontalFlip = true;
+                put(data, 2, 2, tile);
+                final flippedLeft = cellX + (64 - r[0] - r[2]) * size / 64;
+                if (!map.solidAt(flippedLeft, top) || map.solidAt(flippedLeft + width, top)) points += '$name:flipX ';
+                place(flippedLeft - 15, top + height / 2 - small / 2, small, small);
+                move(maps, 0.75, 0, 60);
+                if (body.x != flippedLeft - small) stopped += '$name:flipX(${body.x}) ';
+                tile = gid(shape);
+                tile.verticalFlip = true;
+                put(data, 2, 2, tile);
+                final flippedTop = cellY + (64 - r[1] - r[3]) * size / 64;
+                if (!map.solidAt(left, flippedTop) || map.solidAt(left, flippedTop + height)) points += '$name:flipY ';
+                place(left + width / 2 - small / 2, flippedTop + height + 15, small, small);
+                move(maps, 0, -0.75, 60);
+                if (body.y != flippedTop + height) stopped += '$name:flipY(${body.y}) ';
+                // Across the diagonal: left becomes top, width becomes height
+                tile = gid(shape);
+                tile.diagonalFlip = true;
+                put(data, 2, 2, tile);
+                final turnedLeft = cellX + r[1] * size / 64;
+                final turnedTop = cellY + r[0] * size / 64;
+                if (!map.solidAt(turnedLeft, turnedTop) || map.solidAt(turnedLeft + height, turnedTop) || map.solidAt(turnedLeft, turnedTop + width)) points += '$name:flipD ';
+            }
+            check('rects: on a tile of $size pixels, a body stops against each side ($stopped)', stopped == '');
+            check('rects: on a tile of $size pixels, what is asked of a point and of a rectangle ($points)', points == '');
+
+            // A tile that frees, over a rectangle of the layer below: the whole cell is free
+            final high = layer('High', TILES, size);
+            put(data, 2, 2, gid(TileCollision.rect(8, 24, 48, 32)));
+            put(data, 3, 2, gid(TileCollision.rect(8, 24, 48, 32)));
+            map.tilemapData.layers = [data, high];
+            map.contentDirty = true;
+            map.collidableLayers = ['Shapes', 'High'];
+            put(high, 2, 2, gid(TileCollision.FREE));
+            check('rects: on a tile of $size pixels, a tile that frees opens the whole cell', !map.solidIn(cellX, cellY, size, size) && map.solidIn(cellX + size, cellY, size, size));
+
+            release(map);
+            set.destroy();
+        }
+
+        // A number that is not a shape, given to a tile: a full tile, or a free one when it has the bit of `FREE`
+        final set = tileset(true);
+        final data = layer('Shapes', TILES);
+        final high = layer('High', TILES);
+        final map = tilemap(set, [data, high]);
+        final list = TILES_SHAPES.copy();
+        list[0] = 60 | (20 << 12) | (1 << 24);
+        list[3] = (TileCollision.rect(8, 8, 8, 8) : Int) | (TileCollision.FREE : Int);
+        set.collisions = list;
+        put(data, 2, 2, 1);
+        put(data, 4, 2, gid(TileCollision.FULL));
+        put(high, 4, 2, 4);
+        check('rects: a number that is not a shape is a full tile', map.solidAt(33, 33) && map.solidAt(47, 47) && map.solidAt(40, 40));
+        check('rects: a rectangle with the bit of free frees the whole cell', !map.solidIn(64, 32, 16, 16));
+        release(map);
+        set.destroy();
+
+    }
+
+    /**
+     * A layer whose cells are the shapes themselves: the value of a cell is the place of a
+     * shape among those that have a name, as before a shape was a rectangle, and any other
+     * value is a full cell.
+     */
+    function cellValues():Void {
+
+        var wrong = '';
+        for (i in 0...NAMED.length) {
+            if (TileCollision.ofCellValue(i) != NAMED[i] || NAMED[i].cellValue() != i) wrong += '$i ';
+        }
+        check('values: each value from 0 to 25 is the named shape of this place ($wrong)', wrong == '');
+        check('values: the first ones', TileCollision.ofCellValue(0) == TileCollision.NONE && TileCollision.ofCellValue(1) == TileCollision.FULL
+            && TileCollision.ofCellValue(2) == TileCollision.FREE && TileCollision.ofCellValue(3) == TileCollision.TOP_HALF
+            && TileCollision.ofCellValue(4) == TileCollision.BOTTOM_HALF && TileCollision.ofCellValue(25) == TileCollision.RIGHT_WIDE);
+        check('values: any other value is a full cell', TileCollision.ofCellValue(26) == TileCollision.FULL && TileCollision.ofCellValue(99) == TileCollision.FULL
+            && TileCollision.ofCellValue(-1) == TileCollision.FULL && TileCollision.ofCellValue(0x17FF000) == TileCollision.FULL);
+
+        // In a layer: the 26 values, then values that are not in the table
+        final set = tileset(false);
+        final values = layer('Values', VALUES);
+        final cells:Array<TilemapTile> = [for (_ in 0...COLUMNS * ROWS) (0 : TilemapTile)];
+        for (i in 0...26) cells[i] = i;
+        cells[26] = 26;
+        cells[27] = 99;
+        cells[28] = 0x17FF000;
+        values.tiles = cells;
+        final map = tilemap(set, [values]);
+        final computed = values.collisionShapes(map.tilemapData).shapes;
+        var read = '';
+        for (i in 0...NAMED.length) if (computed[i] != (NAMED[i] : Int)) read += '$i ';
+        check('values: the shapes a layer of values computes ($read)', read == '' && computed[26] == (TileCollision.FULL : Int)
+            && computed[27] == (TileCollision.FULL : Int) && computed[28] == (TileCollision.FULL : Int) && computed[29] == 0);
+        // The value 3 is the top half of its cell (3, 0), the value 19 the bottom quarter of its cell (1, 3)
+        check('values: where they collide', map.solidAt(56, 4) && !map.solidAt(56, 12) && !map.solidAt(24, 58) && map.solidAt(24, 62)
+            && map.solidAt(40, 72) && map.solidAt(72, 72) && !map.solidAt(88, 72));
         release(map);
         set.destroy();
 
@@ -409,8 +664,9 @@ class Collisions {
         // A layer that comes after the tilemap got its data is listed by hand
         check('free: a layer added to the data later is not listed (${map.collidableLayers})', map.collidableLayers.original.join(',') == 'Low,High');
         map.collidableLayers = ['Low', 'Values'];
-        put(values, 2, 2, (TileCollision.FREE : Int));
-        put(values, 4, 2, (TileCollision.BOTTOM_HALF : Int));
+        // (2 is `FREE` and 4 is `BOTTOM_HALF`: the place of the shape among those that have a name)
+        put(values, 2, 2, 2);
+        put(values, 4, 2, 4);
         put(values, 4, 4, 99);
         check('free: a cell whose value is the shape', !map.solidAt(40, 40) && !map.solidAt(72, 34) && map.solidAt(72, 44));
         check('free: a value that is not a shape is a full cell', map.solidAt(66, 66) && map.solidAt(78, 78));
@@ -498,9 +754,9 @@ class Collisions {
     function tags():Void {
 
         final set = tileset(true);
-        set.setTagsOfTile((TileCollision.FULL : Int), 1);
-        set.setTagsOfTile((TileCollision.TOP_HALF : Int), 2);
-        set.setTagsOfTile((TileCollision.FREE : Int), 4);
+        set.setTagsOfTile(gid(TileCollision.FULL) - 1, 1);
+        set.setTagsOfTile(gid(TileCollision.TOP_HALF) - 1, 2);
+        set.setTagsOfTile(gid(TileCollision.FREE) - 1, 4);
         final low = layer('Low', TILES);
         final high = layer('High', TILES);
         final map = tilemap(set, [low, high]);
@@ -800,6 +1056,13 @@ class Collisions {
         final second = set.images[1].ceramicTileset;
         check('file: given to the tileset of each image', first.collisionOfTile(1) == TileCollision.FULL && first.collisionOfTile(5) == TileCollision.BOTTOM_HALF
             && second.collisionOfTile(0) == TileCollision.TOP_HALF && second.collisionOfTile(1) == TileCollision.LEFT_THIN && second.collisionOfTile(2) == TileCollision.NONE);
+        // A rectangle written in 64ths of a tile, one that is a named shape, and one that goes out of the tile
+        check('file: a rectangle that has no name (${set.collisionOfTile(7)})', set.collisionOfTile(7) == TileCollision.rect(8, 24, 48, 32)
+            && first.collisionOfTile(7) == TileCollision.rect(8, 24, 48, 32) && set.collisionOfTile(7).toString() == 'Rect(8,24,48,32)');
+        check('file: a rectangle that is a named shape is this shape (${set.collisionOfTile(10003)})', set.collisionOfTile(10003) == TileCollision.TOP_THIN
+            && second.collisionOfTile(3) == TileCollision.TOP_THIN);
+        check('file: a rectangle that goes out of the tile is refused (${set.collisionOfTile(6)})', set.collisionOfTile(6) == TileCollision.NONE
+            && first.collisionOfTile(6) == TileCollision.NONE);
 
         // The tags: by name, and as bits
         check('file: a tile has a tag', set.hasTag(3, 'Low') && set.hasTag(10000, 'Low') && set.hasTag(10001, 'Flat') && !set.hasTag(10001, 'Low')
@@ -899,6 +1162,10 @@ class Collisions {
         check('file: a shape given later is not seen yet', !map.solidAt(72, 8));
         set.applyToTilesets();
         check('file: and is once given to the tilesets', map.solidAt(72, 8));
+        set.setCollisionOfTile(0, TileCollision.rect(8, 24, 48, 32));
+        set.applyToTilesets();
+        check('file: a rectangle given later', map.solidAt(72, 8) && map.solidAt(66, 6) && !map.solidAt(65, 8) && !map.solidAt(72, 5)
+            && map.solidAt(77, 13) && !map.solidAt(78, 8) && !map.solidAt(72, 14));
         set.setCollisionOfTile(0, TileCollision.NONE);
         set.applyToTilesets();
         check('file: and taken back', !map.solidAt(72, 8) && set.collisionOfTile(0) == TileCollision.NONE);

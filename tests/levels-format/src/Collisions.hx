@@ -13,7 +13,10 @@ import ceramic.LevelsJson.LevelsJsonObject;
  * the `collides` of a layer: how a shape is given to a tile and written,
  * what becomes of the shapes when tiles get other numbers, when tilesets
  * are made one, and when a tileset of several images is exported to LDtk,
- * and that an import reads the two keys back.
+ * and that an import reads the two keys back. A shape is a name or a
+ * rectangle in 64ths of a tile, `Rect(left,top,width,height)`: how one is
+ * read, refused, written by a name when it is a named shape, and kept
+ * through all of the above.
  */
 class Collisions {
 
@@ -99,6 +102,7 @@ class Collisions {
         renumbered();
         merged();
         exported();
+        rects();
         Sys.println('levels-format: collisions: $checks checks, $failures failed');
 
     }
@@ -111,6 +115,130 @@ class Collisions {
         var twice = false;
         for (i in 0...all.length) if (all.indexOf(all[i]) != i) twice = true;
         check('names: each one once', !twice);
+
+    }
+
+    /** The same file with rectangles: one that has no name, one written with spaces, one that is a named shape, one out of the tile. */
+    static function freshWithRects():LevelsJsonObject {
+
+        final text = StringTools.replace(StringTools.replace(TEXT,
+            '"collisions": { "Full": [1, 10002], "TopHalf": [14, 15, 10000], "Free": [3] }',
+            '"collisions": { "Rect(8,24,48,32)": [5, 10001], "Full": [1, 10002], "Rect(0, 0, 64, 32)": [14, 15, 10000], "Free": [3], "Rect(4, 4, 8,8)": [6], "Rect(60,0,8,8)": [7] }'),
+            '"collisions": { "LeftThin": [2], "Full": [4] }',
+            '"collisions": { "LeftThin": [2], "Full": [4], "Rect(8,24,48,32)": [0], "Rect(2,60,9,3)": [1] }');
+        return LevelsJson.parse(text);
+
+    }
+
+    static function rects():Void {
+
+        // What a key is
+        check('rects: the rectangle of a name', LevelsFormat.collisionRect('TopHalf').join(',') == '0,0,64,32' && LevelsFormat.collisionRect('Full').join(',') == '0,0,64,64'
+            && LevelsFormat.collisionRect('RightThin').join(',') == '48,0,16,64' && LevelsFormat.collisionRect('Center').join(',') == '16,16,32,32');
+        check('rects: none for None, Free and what is not a shape', LevelsFormat.collisionRect('None') == null && LevelsFormat.collisionRect('Free') == null
+            && LevelsFormat.collisionRect('Nope') == null && LevelsFormat.collisionRect(null) == null);
+        check('rects: read', LevelsFormat.collisionRect('Rect(8,24,48,32)').join(',') == '8,24,48,32' && LevelsFormat.collisionRect('Rect( 8, 24 ,48, 32 )').join(',') == '8,24,48,32'
+            && LevelsFormat.collisionRect('Rect(63,63,1,1)').join(',') == '63,63,1,1' && LevelsFormat.collisionRect('Rect(0,0,64,64)').join(',') == '0,0,64,64');
+        var read = '';
+        for (text in ['Rect(0,0,65,64)', 'Rect(1,0,64,64)', 'Rect(0,60,10,5)', 'Rect(64,0,1,1)', 'Rect(0,0,0,10)', 'Rect(0,0,10,0)', 'Rect(-1,0,10,10)',
+            'Rect(0,0,10)', 'Rect(0,0,10,10,10)', 'Rect(0,0,1.5,10)', 'Rect(a,0,10,10)', 'Rect(0,0,10,10', 'rect(0,0,10,10)', 'Rect(0,0,10,10) ', 'Rect(,,,)', 'Rect()',
+            'Rect(0,0,100,10)', 'Rect(60,0,8,8)']) {
+            if (LevelsFormat.collisionRect(text) != null || LevelsFormat.isCollision(text) || LevelsFormat.normalizedCollision(text) != null) read += text + ' ';
+        }
+        check('rects: refused when out of the tile, without a width or a height, or badly written ($read)', read == '');
+        check('rects: written', LevelsFormat.collisionOfRect(8, 24, 48, 32) == 'Rect(8,24,48,32)' && LevelsFormat.collisionOfRect(63, 63, 1, 1) == 'Rect(63,63,1,1)');
+        check('rects: written by a name when it is a named shape', LevelsFormat.collisionOfRect(0, 0, 64, 32) == 'TopHalf' && LevelsFormat.collisionOfRect(0, 0, 64, 64) == 'Full'
+            && LevelsFormat.collisionOfRect(16, 0, 48, 64) == 'RightWide' && LevelsFormat.collisionOfRect(0, 48, 64, 16) == 'BottomThin');
+        check('rects: not written when out of the tile', LevelsFormat.collisionOfRect(60, 0, 8, 8) == null && LevelsFormat.collisionOfRect(0, 0, 0, 8) == null
+            && LevelsFormat.collisionOfRect(-1, 0, 8, 8) == null && LevelsFormat.collisionOfRect(0, 0, 8, 65) == null);
+        check('rects: normalized', LevelsFormat.normalizedCollision('Rect(0, 0, 64, 32)') == 'TopHalf' && LevelsFormat.normalizedCollision('Rect( 4,4, 8 ,8)') == 'Rect(4,4,8,8)'
+            && LevelsFormat.normalizedCollision('TopHalf') == 'TopHalf' && LevelsFormat.normalizedCollision('Free') == 'Free' && LevelsFormat.normalizedCollision('None') == 'None');
+        check('rects: what is a shape', LevelsFormat.isCollision('TopHalf') && LevelsFormat.isCollision('Free') && LevelsFormat.isCollision('Rect(8,24,48,32)')
+            && !LevelsFormat.isCollision('Nope') && !LevelsFormat.isCollision(null));
+
+        // Read from a tileset: normalized, and what is not a shape as it is
+        final doc = freshWithRects();
+        final a = tileset(doc, 'a');
+        check('rects: read by tile', LevelsFormat.collisionOfTile(a, 5) == 'Rect(8,24,48,32)' && LevelsFormat.collisionOfTile(a, 14) == 'TopHalf'
+            && LevelsFormat.collisionOfTile(a, 6) == 'Rect(4,4,8,8)' && LevelsFormat.collisionOfTile(a, 7) == 'Rect(60,0,8,8)' && LevelsFormat.collisionOfTile(a, 1) == 'Full');
+        final byTile = LevelsFormat.collisionsByTile(a);
+        check('rects: all of them', [for (_ in byTile) 1].length == 10 && byTile.get(10001) == 'Rect(8,24,48,32)' && byTile.get(10000) == 'TopHalf' && byTile.get(6) == 'Rect(4,4,8,8)');
+
+        // Given to a tile and written: the names first, then the rectangles by their numbers, then what is not a shape
+        LevelsFormat.setCollisionOfTile(a, 2, 'Rect(8, 24, 48, 32)');
+        LevelsFormat.setCollisionOfTile(a, 9, 'Rect(0,32,64,32)');
+        LevelsFormat.setCollisionOfTile(a, 8, LevelsFormat.collisionOfRect(8, 3, 10, 10));
+        check('rects: written in order (${flat(a.get('collisions'))})', flat(a.get('collisions'))
+            == '{"Full":[1,10002],"Free":[3],"TopHalf":[14,15,10000],"BottomHalf":[9],"Rect(4,4,8,8)":[6],"Rect(8,3,10,10)":[8],"Rect(8,24,48,32)":[2,5,10001],"Rect(60,0,8,8)":[7]}');
+        LevelsFormat.setCollisionOfTile(a, 2, null);
+        LevelsFormat.setCollisionOfTile(a, 5, 'None');
+        LevelsFormat.setCollisionOfTile(a, 10001, 'Center');
+        check('rects: taken away, and replaced by a name (${flat(a.get('collisions'))})', LevelsFormat.collisionOfTile(a, 2) == null && flat(a.get('collisions'))
+            == '{"Full":[1,10002],"Free":[3],"TopHalf":[14,15,10000],"BottomHalf":[9],"Center":[10001],"Rect(4,4,8,8)":[6],"Rect(8,3,10,10)":[8],"Rect(60,0,8,8)":[7]}');
+
+        // Written in a file and read back
+        final written = freshWithRects();
+        final first = tileset(written, 'a');
+        LevelsFormat.withCollisions(first, LevelsFormat.collisionsByTile(first));
+        final text = LevelsJson.print(LevelsFormat.layout(written));
+        check('rects: a key for each rectangle, its tiles on one line', text.indexOf('"Rect(8,24,48,32)": [5,10001]') != -1 && text.indexOf('"TopHalf": [14,15,10000]') != -1
+            && text.indexOf('Rect(0, 0, 64, 32)') == -1 && text.indexOf('"Rect(4,4,8,8)": [6]') != -1);
+        final again:LevelsJsonObject = LevelsJson.parse(text);
+        check('rects: read back the same', LevelsJson.print(LevelsFormat.layout(again)) == text);
+        // A file that is only read and written keeps its keys as they are
+        final kept = LevelsJson.print(LevelsFormat.layout(freshWithRects()));
+        check('rects: a file that is not changed keeps its keys', kept.indexOf('"Rect(0, 0, 64, 32)": [14,15,10000]') != -1 && kept.indexOf('"Rect(4, 4, 8,8)": [6]') != -1);
+
+        // A file that has only named shapes is written as before a shape was a rectangle
+        final plain = fresh();
+        final before = LevelsJson.print(LevelsFormat.layout(plain));
+        check('rects: the version of the file does not change', LevelsFormat.VERSION == 2 && before.indexOf('"levels": 2') != -1);
+        check('rects: a file of named shapes, as it was written before', before.indexOf('"collisions": {\n        "Full": [1,10002],\n        "TopHalf": [14,15,10000],\n        "Free": [3]\n      }') != -1
+            && before.indexOf('"collisions": {\n        "LeftThin": [2],\n        "Full": [4]\n      }') != -1);
+        final b = tileset(plain, 'b');
+        LevelsFormat.setCollisionOfTile(b, 0, 'TopHalf');
+        LevelsFormat.setCollisionOfTile(b, 0, null);
+        final plainA = tileset(plain, 'a');
+        LevelsFormat.withCollisions(plainA, LevelsFormat.collisionsByTile(plainA));
+        final after = LevelsJson.print(LevelsFormat.layout(plain));
+        check('rects: and once its shapes are written again, only their order', after.indexOf('"collisions": {\n        "Full": [1,10002],\n        "Free": [3],\n        "TopHalf": [14,15,10000]\n      }') != -1
+            && after.indexOf('"collisions": {\n        "Full": [4],\n        "LeftThin": [2]\n      }') != -1 && after.indexOf('Rect') == -1);
+
+        // Renumbered: the second image starts at 20000, the tile 15 goes
+        final renumbered = freshWithRects();
+        final to = (tile:Int) -> tile >= 10000 ? tile + 10000 : (tile == 15 ? -1 : tile);
+        final result = LevelsFormat.renumberTiles(renumbered, 'a', to);
+        check('rects: the rectangles follow their tiles (${flat(tileset(renumbered, 'a').get('collisions'))})', result.entries == 5 && flat(tileset(renumbered, 'a').get('collisions'))
+            == '{"Full":[1,20002],"Free":[3],"TopHalf":[14,20000],"Rect(4,4,8,8)":[6],"Rect(8,24,48,32)":[5,20001],"Rect(60,0,8,8)":[7]}');
+        check('rects: the other tileset is left alone', flat(tileset(renumbered, 'b').get('collisions')) == '{"LeftThin":[2],"Full":[4],"Rect(8,24,48,32)":[0],"Rect(2,60,9,3)":[1]}');
+
+        // Merged: the same rectangle of both tilesets is one key
+        final merged = freshWithRects();
+        LevelsFormat.mergeTilesets(merged, ['a', 'b'], null, null, []);
+        check('rects: the rectangles of both tilesets (${flat(tileset(merged, 'a').get('collisions'))})', flat(tileset(merged, 'a').get('collisions'))
+            == '{"Full":[1,10002,20004],"Free":[3],"TopHalf":[14,15,10000],"LeftThin":[20002],"Rect(2,60,9,3)":[20001],"Rect(4,4,8,8)":[6],"Rect(8,24,48,32)":[5,10001,20000],"Rect(60,0,8,8)":[7]}');
+
+        // Exported to LDtk and read back
+        final exported = freshWithRects();
+        final sets = LevelsFormat.items(LevelsFormat.withOneImagePerTileset(exported, []).get('tilesets'));
+        check('rects: the rectangles of each image (${flat(sets[0].get('collisions'))} ${flat(sets[1].get('collisions'))})',
+            flat(sets[0].get('collisions')) == '{"Full":[1],"Free":[3],"TopHalf":[14,15],"Rect(4,4,8,8)":[6],"Rect(8,24,48,32)":[5],"Rect(60,0,8,8)":[7]}'
+            && flat(sets[1].get('collisions')) == '{"Full":[2],"TopHalf":[0],"Rect(8,24,48,32)":[1]}');
+        final ldtk = LevelsFormat.toLdtk(exported);
+        final defs:LevelsJsonObject = ldtk.get('defs');
+        final ldtkSets = LevelsFormat.items(defs.get('tilesets'));
+        check('rects: in the tilesets of LDtk (${flat(ldtkSets[2].get('collisions'))})', flat(ldtkSets[1].get('collisions')) == '{"Full":[2],"TopHalf":[0],"Rect(8,24,48,32)":[1]}'
+            && flat(ldtkSets[2].get('collisions')) == '{"Full":[4],"LeftThin":[2],"Rect(2,60,9,3)":[1],"Rect(8,24,48,32)":[0]}');
+        final back = LevelsFormat.fromLdtk(ldtk);
+        var shapes = '';
+        for (set in LevelsFormat.items(back.get('tilesets'))) shapes += flat(set.get('collisions')) + ' ';
+        check('rects: read back from LDtk ($shapes)', shapes == '{"Full":[1],"Free":[3],"TopHalf":[14,15],"Rect(4,4,8,8)":[6],"Rect(8,24,48,32)":[5],"Rect(60,0,8,8)":[7]} '
+            + '{"Full":[2],"TopHalf":[0],"Rect(8,24,48,32)":[1]} {"Full":[4],"LeftThin":[2],"Rect(2,60,9,3)":[1],"Rect(8,24,48,32)":[0]} ');
+        // And through LDtk again: nothing moves
+        final twice = LevelsFormat.fromLdtk(LevelsFormat.toLdtk(back));
+        var shapesTwice = '';
+        for (set in LevelsFormat.items(twice.get('tilesets'))) shapesTwice += flat(set.get('collisions')) + ' ';
+        check('rects: and the same after a second export', shapesTwice == shapes);
 
     }
 

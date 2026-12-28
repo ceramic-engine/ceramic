@@ -15,7 +15,10 @@
         "Free": [2],
         "TopHalf": [3,10000],
         "BottomHalf": [5],
-        "LeftThin": [10001]
+        "LeftThin": [10001],
+        "Rect(8,24,48,32)": [7],
+        "Rect(0, 0, 64, 16)": [10003],
+        "Rect(60,0,8,8)": [6]
       },
       "tagsEnum": "Height",
       "tags": [
