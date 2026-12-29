@@ -4,11 +4,17 @@ package tests.kit;
 
 import glaze.App;
 import glaze.Bounds;
+import glaze.Component;
+import glaze.Entity;
+import glaze.IntoElement;
 import glaze.Modifiers;
 import glaze.MouseDownEvent;
 import glaze.MouseUpEvent;
 import glaze.Point;
 import glaze.Window;
+import glaze.kit.command.Command;
+import glaze.kit.command.CommandItem;
+import glaze.kit.command.CommandState;
 import glaze.kit.dialog.Dialog;
 import glaze.kit.theme.Theme;
 import testing.VisualTestContext;
@@ -229,6 +235,65 @@ class KitDialogAdditionsTest extends KitAdditionsTestCase {
         final alone = dialog(d -> d.title('First').child(probe('first', div().h(px(80.)).wFull())).layerOffset(px(40.)));
         final reference = dialog(d -> d.title('First').child(probe('first', div().h(px(80.)).wFull())));
         assertEquals(boundsOf(reference, 'first').top(), boundsOf(alone, 'first').top());
+    }
+
+    /**
+     * A dialog that shows a command list, closed with its cross while nothing
+     * matches the query. Each frame of the animation renders the content again
+     * in its prepaint, and the list with it: "No results found." was drawn
+     * without a measure, which threw.
+     */
+    function testADialogOverAnEmptyCommandListClosesWithItsCross() {
+        // The retained layouts are used for real (the cache check renders every view instead)
+        countsRenders();
+        final cx = open((_, _) -> div().sizeFull(), 800, 600, true);
+        cx.update((window, app) -> window.openDialog(app, (dialog, _, _) ->
+            dialog.title('Commands').w(px(400.)).child(CommandListInDialog.component().at('command-list'))));
+        playFrames(cx);
+        assertTrue(isOpen(cx));
+
+        final state = CommandListInDialog.lastState;
+        cx.update((window, app) -> state.update(app, (state, c) -> state.setQuery('9', window, c)));
+        playFrames(cx);
+
+        final surface = surface(cx);
+        cx.simulateClick(new Point(surface.right() - 24., surface.top() + 24.));
+        assertFalse(isOpen(cx));
+        final renders = CommandListInDialog.renders;
+        playFrames(cx);
+        // The content was rendered again while the dialog was leaving
+        assertTrue(CommandListInDialog.renders > renders + 1, 'rendered ${CommandListInDialog.renders - renders} times');
+    }
+
+    /** Draws about half a second, a frame at a time: longer than the animation of a dialog. */
+    function playFrames(cx:VisualTestContext):Void {
+        for (_ in 0...30) nextFrame(cx);
+    }
+
+}
+
+/** A command list whose items are given again at each render, one of them with a content of its own, as a command palette does. */
+@persist
+class CommandListInDialog extends Component {
+
+    public static var lastState:Null<Entity<CommandState>> = null;
+
+    public static var renders:Int = 0;
+
+    var state:Null<Entity<CommandState>> = null;
+
+    override public function init(window:Window, cx:App):Void {
+        state = cx.newEntity(c -> new CommandState(window, c));
+        lastState = state;
+    }
+
+    function render(window:Window, cx:App):IntoElement {
+        renders++;
+        return div().child(Command.component(state).placeholder('Type a command')
+            .group(new CommandGroup().label('File')
+                .item(new CommandItem().label('Open'))
+                // A new function at each render: the list takes the item as changed
+                .item(new CommandItem().label('Save').child((_, _) -> div().child('Save')))));
     }
 
 }
