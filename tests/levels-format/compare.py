@@ -75,8 +75,6 @@ DROPPED = {
     'group': ['usesWizard'],
     'rule': ['invalidated'],
     'level': ['useAutoIdentifier'],
-    # Of a type of entity, the details of how LDtk draws it
-    'entity': ['tileOpacity', 'fillOpacity', 'lineOpacity', 'showName', 'uiTileRect', 'allowOutOfBounds'],
     # Of a field, how LDtk shows its value in a level, and what only its app uses
     'field': ['editorDisplayScale', 'editorDisplayPos', 'editorLinkStyle', 'editorDisplayColor', 'editorAlwaysShow',
               'editorShowInWorld', 'editorCutLongValues', 'editorTextSuffix', 'editorTextPrefix', 'searchable',
@@ -116,7 +114,6 @@ def forget(data, like):
     data['defs']['externalEnums'] = []
     for enum in data['defs']['enums']: drop(enum, 'enum')
     for owner in data['defs']['entities'] + [{'fieldDefs': data['defs']['levelFields']}]:
-        if 'identifier' in owner: drop(owner, 'entity')
         for field in owner['fieldDefs']:
             drop(field, 'field')
             # A field tells its value on its entity (it is pinned) or not, and a reference is shown by its link:

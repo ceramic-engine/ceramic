@@ -8,8 +8,9 @@
 # src/OwnTilesets.hx). Then what makes one tileset of several, which is
 # also how a file of before is written as a file is now (see
 # src/MergeTilesets.hx). Then the collision shapes a tileset gives its tiles
-# and the layers that collide (see src/Collisions.hx). Then how much LDtk
-# fills an entity whose type says its background (see src/Looks.hx).
+# and the layers that collide (see src/Collisions.hx). Then what LDtk gets
+# of the display settings of a type of entity, and what comes back of them
+# (see src/Looks.hx).
 #
 # Usage: tests/levels-format/check.sh [file.ldtk ...]
 #
