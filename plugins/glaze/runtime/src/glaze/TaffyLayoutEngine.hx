@@ -1104,6 +1104,72 @@ class TaffyLayoutEngine implements taffy.tree.LayoutMeasurer<NodeContext> implem
     }
 
     /**
+     * Number of changes recorded by views that rendered because they changed
+     * (a node that took the place of another) and that no layout processed yet.
+     */
+    public inline function pendingChangeCount():Int {
+        return changeParents.length;
+    }
+
+    /**
+     * Processes the changes recorded since the last layout, then lays out
+     * again the root containing `id`, a subtree retained during this frame
+     * and already laid out: a view inside it rendered because it changed
+     * while its parent view was only rendered again (it moved), so nothing
+     * else lays out the nodes that took the place of others, and a measured
+     * leaf among them would reach its prepaint without a measure. The other
+     * nodes hit their layout cache. Returns false if `id` did not keep the
+     * layout it had.
+     */
+    public function relayoutRetained(id:LayoutId):Bool {
+        final nodes = @:privateAccess tree.nodes;
+        final data = nodes[id];
+        final oldLayout = data.unroundedLayout;
+        final x = oldLayout.location.x;
+        final y = oldLayout.location.y;
+        final width = oldLayout.size.width;
+        final height = oldLayout.size.height;
+        var top:Int = id;
+        while (nodes[top].parent != -1) {
+            top = nodes[top].parent;
+        }
+        var available = rootAvailableSpaces.get(top);
+        if (available == null) {
+            // Not laid out as a root during this frame: retained with what it was given before
+            available = previousRootAvailableSpaces.get(top);
+            if (available == null) {
+                final topLayout = nodes[top].unroundedLayout;
+                available = new taffy.geometry.SizeAvail(
+                    taffy.style.AvailableSpace.Definite(topLayout.size.width),
+                    taffy.style.AvailableSpace.Definite(topLayout.size.height)
+                );
+            }
+            rootAvailableSpaces.set(top, available);
+        }
+        // The bounds computed during this frame under that root may change
+        final stack = layoutBoundsScratchSpace;
+        final boundsFrames = layoutBoundsFrames;
+        stack.push(top);
+        while (stack.length > 0) {
+            final node = Stacks.popInt(stack);
+            if (node < boundsFrames.length && boundsFrames[node] == frame) {
+                boundsFrames[node] = 0;
+                absoluteLayoutBounds[node] = null;
+            }
+            for (i in 0...tree.childCount(node)) {
+                stack.push(tree.childAtIndex(node, i));
+            }
+        }
+        processChanges();
+        runLayout(top, available);
+        final newLayout = nodes[id].unroundedLayout;
+        return newLayout.location.x == x
+            && newLayout.location.y == y
+            && newLayout.size.width == width
+            && newLayout.size.height == height;
+    }
+
+    /**
      * Number of nodes currently in the tree.
      */
     public inline function nodeCount():Int {

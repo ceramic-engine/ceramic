@@ -7506,6 +7506,24 @@ class Window implements WindowInvalidator {
     }
 
     /**
+     * Number of layout changes recorded by views that rendered because they
+     * changed and not laid out yet (see `TaffyLayoutEngine.pendingChangeCount`).
+     */
+    @:allow(glaze)
+    inline function pendingLayoutChangeCount():Int {
+        return layoutEngine.pendingChangeCount();
+    }
+
+    /**
+     * Lays out the changes recorded inside a retained layout subtree (see
+     * `TaffyLayoutEngine.relayoutRetained`).
+     */
+    @:allow(glaze)
+    inline function relayoutRetainedLayout(root:LayoutId):Bool {
+        return layoutEngine.relayoutRetained(root);
+    }
+
+    /**
      * Marks a view dirty for the next frame (used when a cache turns out to be stale).
      */
     @:allow(glaze)

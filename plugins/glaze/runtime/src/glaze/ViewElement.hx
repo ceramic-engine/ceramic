@@ -835,14 +835,26 @@ class ViewElement extends Element {
         window.forgetReusedElementStates(layoutAccessedStart, layoutAccessedEnd, layoutReusedStart);
         layoutAccessedStart = window.accessedElementStatesIndex();
         layoutAccessedStartTime = window.captureTime();
+        final pendingChanges = window.pendingLayoutChangeCount();
         final newRoot = renderAndRequestLayout(window, cx, state.layoutNodes);
         layoutAccessedEnd = window.accessedElementStatesIndex();
         layoutAccessedEndTime = window.captureTime();
         final adopted = window.viewLayoutNodesAdopted() && newRoot == oldRoot;
         state.layoutNodes = layoutNodes;
-        if (!adopted && !window.replaceRetainedLayout(oldRoot, newRoot)) {
-            ceramic.Shortcuts.log.warning('View ${Type.getClassName(Type.getClass(view))} rendered a different layout without being notified: it will render again on the next frame');
-            window.invalidateViewForNextFrame(entityId);
+        if (!adopted) {
+            if (!window.replaceRetainedLayout(oldRoot, newRoot)) {
+                ceramic.Shortcuts.log.warning('View ${Type.getClassName(Type.getClass(view))} rendered a different layout without being notified: it will render again on the next frame');
+                window.invalidateViewForNextFrame(entityId);
+            }
+        }
+        else if (window.pendingLayoutChangeCount() > pendingChanges) {
+            // A view inside this one rendered because it changed: its nodes
+            // took the place of the retained ones and no layout of this
+            // frame comes after to measure them
+            if (!window.relayoutRetainedLayout(newRoot)) {
+                // It changed the size of this view, placed before that: drawn again on the next frame
+                window.invalidateViewForNextFrame(entityId);
+            }
         }
         layoutId = newRoot;
         prepaintRendered(state, window, cx);

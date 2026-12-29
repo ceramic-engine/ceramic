@@ -395,6 +395,53 @@ class ViewCacheTest extends TestCase {
         assertEquals(4, cached.reusedViewCount);
     }
 
+    /**
+     * A clean view whose place changed renders again during its prepaint,
+     * after the layout of the frame. A view it notifies while it renders (a
+     * control whose state is pushed by its parent's render) renders then
+     * too, and its new texts have to be measured before they are drawn.
+     */
+    function testAViewNotifiedByAViewRenderedAgainIsLaidOut() {
+        // The retained layouts are used for real (the cache check renders every view instead)
+        countsRenders();
+        final counter = app.newEntity(_ -> new CacheCounter());
+        final grower = view((_, cx) -> div().h(px(10 + counter.read(cx).count)).w(px(20)).bg(red()));
+        var text = 'text';
+        final inner = view((_, _) -> div().child(text));
+        var armed = false;
+        final outer = view((_, cx) -> {
+            if (armed) {
+                // Once, in the window that caches its views (drawn first)
+                armed = false;
+                inner.update(cx, (_, cx) -> cx.notify());
+            }
+            return div().w(px(120)).bg(blue()).child((inner : AnyView));
+        });
+        final shared = view((_, _) -> div().flex().flexCol()
+            .child((grower : AnyView))
+            .child((outer : AnyView)));
+        final cached = openWindow(shared, true);
+        final reference = openWindow(shared, false);
+        frame();
+        assertSameFrames(cached, reference, 'first frame');
+
+        // The same text again: nothing but the text element is new
+        counter.read(app).count = 7;
+        armed = true;
+        frame();
+        assertFalse(armed);
+        frame();
+        assertSameFrames(cached, reference, 'shifted');
+
+        // Another text, of another height
+        text = 'a longer text that takes several lines in the width it is given';
+        counter.read(app).count = 12;
+        armed = true;
+        frame();
+        frame();
+        assertSameFrames(cached, reference, 'shifted, with another text');
+    }
+
     function testAncestorOpacityAndTextStyleChanges() {
         final style = app.newEntity(_ -> new CacheCounter());
         final child = view((_, _) -> div().p1().bg(red()).child('hello'));
