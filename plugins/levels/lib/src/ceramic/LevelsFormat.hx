@@ -144,6 +144,64 @@ class LevelsFormat {
     /** The color of a type of entity that says none: the one LDtk gives a new type. */
     public static inline final DEFAULT_ENTITY_COLOR = '#94D9B3';
 
+    /** How much a type of entity fills its entities when it does not say: a veil of its color. */
+    public static inline final BACKGROUND_OPACITY:Float = 0.22;
+
+    /** How much a type of entity that can be resized fills its entities when it does not say: not at all. */
+    public static inline final ZONE_OPACITY:Float = 0;
+
+    /**
+     * How the entities of a type are drawn, from the `editor` of the type: the line around
+     * them (`border`: `thin`, `double`, `thick`, `dashed` or `none`) and how much it shows
+     * (`borderOpacity`), whether they are filled with the dark ink and not with the color of
+     * the type (`dark`), and how much they are filled (`backgroundOpacity`, 0 for no
+     * background).
+     *
+     * What a type leaves out is what its nature gives: a type that can be resized or that
+     * has an image has a thin line, another one has none; a type that can be resized is not
+     * filled, another one has a veil of `BACKGROUND_OPACITY`, and a dark background is full.
+     *
+     * Files written before are read too. `background` was `none`, `veil`, `fill` or `dark`
+     * (nothing, `BACKGROUND_OPACITY`, full, dark and full). Before that the `background` of
+     * the icon said the whole look of a type that could not be resized and had no image: it
+     * is read when the type has none of `shape`, `border`, `borderOpacity`, `background`
+     * and `backgroundOpacity`.
+     */
+    public static function entityLook(editor:LevelsJsonObject):{border:String, borderOpacity:Float, dark:Bool, backgroundOpacity:Float} {
+
+        final sizes:LevelsJsonObject = editor.get('resizable') is LevelsJsonObject ? editor.get('resizable') : null;
+        final sized = sizes != null && (sizes.get('x') == true || sizes.get('y') == true);
+        final pictured = editor.get('tile') != null;
+        var border:String = editor.get('border');
+        var background:String = editor.get('background');
+        var says = false;
+        for (key in ['shape', 'border', 'borderOpacity', 'background', 'backgroundOpacity']) if (editor.exists(key)) says = true;
+        if (!says && !sized && !pictured && editor.get('icon') is LevelsJsonObject) {
+            final former:String = (editor.get('icon') : LevelsJsonObject).get('background');
+            switch former {
+                case 'none': background = 'none';
+                case 'fill' | 'round': background = 'fill';
+                case 'ring': background = 'fill'; border = 'double';
+                case 'dark' | 'dark-round': background = 'dark'; border = 'thin';
+                case 'dark-thick': background = 'dark'; border = 'thick';
+                case 'dashed': background = 'none'; border = 'dashed';
+                case _:
+            }
+        }
+        if (border == null) border = sized || pictured ? 'thin' : 'none';
+        final dark = background == 'dark';
+        var opacity:Float = switch background {
+            case 'none': 0;
+            case 'fill' | 'dark': 1;
+            case 'veil': BACKGROUND_OPACITY;
+            case _: sized ? ZONE_OPACITY : BACKGROUND_OPACITY;
+        }
+        if (editor.exists('backgroundOpacity')) opacity = editor.get('backgroundOpacity');
+        final line:Float = editor.exists('borderOpacity') ? editor.get('borderOpacity') : 1;
+        return { border: border, borderOpacity: line, dark: dark, backgroundOpacity: opacity };
+
+    }
+
     /** Whether a parsed document is a `.levels` file of this format. */
     public static function isLevels(doc:Dynamic):Bool {
 
@@ -948,7 +1006,7 @@ class LevelsFormat {
                     final type:LevelsJsonObject = types.get(name);
                     if (type.get('editor') is LevelsJsonObject) {
                         final editor:LevelsJsonObject = type.get('editor');
-                        for (key in ['tile', 'icon', 'resizable']) if (editor.get(key) is LevelsJsonObject) (editor.get(key) : LevelsJsonObject).inlined = true;
+                        for (key in ['tile', 'uiTile', 'icon', 'resizable']) if (editor.get(key) is LevelsJsonObject) (editor.get(key) : LevelsJsonObject).inlined = true;
                     }
                     if (type.get('fields') is LevelsJsonObject) {
                         final fields:LevelsJsonObject = type.get('fields');
@@ -1929,6 +1987,7 @@ private class ImageSplit extends Conversion {
                 final type = object(types.get(name));
                 final editor = type != null ? object(type.get('editor')) : null;
                 if (editor != null) rectangle(editor.get('tile'));
+                if (editor != null) rectangle(editor.get('uiTile'));
             }
         }
         final enums = object(schema.get('enums'));
@@ -3933,26 +3992,38 @@ private class SchemaShape extends Conversion {
             icon.set('parts', [part]);
             icon.inline_();
         }
-        if (icon != null) {
-            // How much LDtk filled the entity tells its background
-            final fill:Float = item.exists('fillOpacity') ? item.get('fillOpacity') : 0.08;
-            final background = fill <= 0 ? 'none' : (fill < 0.5 ? 'veil' : 'fill');
-            // (an entity that can be resized has no background unless its type says one)
-            final sized = item.get('resizableX') == true || item.get('resizableY') == true;
-            if (!sized && !icon.exists('background') && background != 'veil') {
-                final parts = icon.get('parts');
-                icon.remove('parts');
-                icon.set('background', background);
-                icon.set('parts', parts);
-            }
-            editor.set('icon', icon);
-            if (sized && background != 'none') editor.set('background', background);
-        }
-        else {
+        final sized = item.get('resizableX') == true || item.get('resizableY') == true;
+        if (icon == null) {
             if (item.get('tilesetId') != null && rect.get('tilesetUid') != item.get('tilesetId') && !embedded.exists(item.get('tilesetId'))) editor.set('tileset', item.get('tilesetId'));
             editor.set('tile', tileOf(rect));
             if (item.exists('tileRenderMode')) editor.set('tileMode', item.get('tileRenderMode'));
         }
+        // (a value LDtk leaves out has its default there: an image that shows fully)
+        final shown:Float = item.exists('tileOpacity') ? item.get('tileOpacity') : 1;
+        if (shown != 1) editor.set('imageOpacity', shown);
+        // The tile LDtk shows the type with in its own lists: kept as it is
+        final listed:LevelsJsonObject = object(item.get('uiTileRect'));
+        if (listed != null) editor.set('uiTile', tileOf(listed));
+        if (icon != null) {
+            // (how much LDtk filled the entity says its background, not the tile that was its picture)
+            icon.remove('background');
+            editor.set('icon', icon);
+        }
+        // Its line: none at 0, else a line that shows that much. Written when it is not what the type has by its nature
+        final line:Float = item.exists('lineOpacity') ? item.get('lineOpacity') : 0;
+        final lined = sized || icon == null;
+        if (line <= 0) {
+            if (lined) editor.set('border', 'none');
+        }
+        else {
+            if (!lined) editor.set('border', 'thin');
+            if (line != 1) editor.set('borderOpacity', line);
+        }
+        // How much it is filled, when it is not what the type has by its nature
+        final fill:Float = item.exists('fillOpacity') ? item.get('fillOpacity') : 0.08;
+        if (fill != (sized ? LevelsFormat.ZONE_OPACITY : LevelsFormat.BACKGROUND_OPACITY)) editor.set('backgroundOpacity', fill);
+        // (LDtk shows the name of a type over its entities unless told not to)
+        if (!item.exists('showName') || item.get('showName') == true) editor.set('showName', true);
         if (item.exists('nineSliceBorders')) editor.set('nineSlice', item.get('nineSliceBorders'));
         final resizable = new LevelsJsonObject();
         if (item.exists('resizableX')) resizable.set('x', item.get('resizableX'));
@@ -3961,6 +4032,7 @@ private class SchemaShape extends Conversion {
         if (resizable.keys.length > 0) editor.set('resizable', resizable.inline_());
         for (key in ['tags', 'maxCount', 'limitScope', 'limitBehavior', 'hollow']) if (item.exists(key)) editor.set(key, item.get(key));
         if (item.exists('exportToToc')) editor.set('toc', item.get('exportToToc'));
+        if (item.get('allowOutOfBounds') == true) editor.set('allowOutOfBounds', true);
         return editor;
 
     }
@@ -4102,20 +4174,11 @@ private class SchemaShape extends Conversion {
                 final icon:LevelsJsonObject = object(editor.get('icon'));
                 if (tile != null) item.set('renderMode', 'Tile');
                 else if (icon != null) {
-                    // LDtk has three shapes, and how much it fills them
+                    // LDtk has three shapes
                     final parts = LevelsFormat.items(icon.get('parts'));
                     final first:String = parts.length > 0 ? parts[0].get('name') : null;
                     if (first == 'circle') item.set('renderMode', 'Ellipse');
                     else if (first == 'x') item.set('renderMode', 'Cross');
-                    // (a type says its background itself; one written before says it on its icon)
-                    // (an entity that can be resized has no background unless its type says one)
-                    final sizes:LevelsJsonObject = object(editor.get('resizable'));
-                    final sized = sizes != null && (sizes.get('x') == true || sizes.get('y') == true);
-                    final says = sized || editor.exists('shape') || editor.exists('border') || editor.exists('background');
-                    final background:String = says ? (editor.exists('background') ? editor.get('background') : (sized ? 'none' : 'veil'))
-                        : (icon.exists('background') ? icon.get('background') : 'veil');
-                    if (background == 'none') item.set('fillOpacity', 0);
-                    else if (background == 'fill') item.set('fillOpacity', 1);
                 }
                 if (editor.get('tileset') != null) item.set('tilesetId', editor.get('tileset'));
                 else if (tile != null) item.set('tilesetId', tile.get('tileset'));
@@ -4129,6 +4192,15 @@ private class SchemaShape extends Conversion {
                     for (key in ['minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'keepAspectRatio']) if (resizable.exists(key)) item.set(key, resizable.get(key));
                 }
                 if (editor.exists('toc')) item.set('exportToToc', editor.get('toc'));
+                // How the entity shows: LDtk has how much it is filled, how much its line and its image show, and its name
+                final look = LevelsFormat.entityLook(editor);
+                item.set('fillOpacity', look.backgroundOpacity);
+                item.set('lineOpacity', look.border == 'none' ? 0 : look.borderOpacity);
+                item.set('tileOpacity', editor.exists('imageOpacity') ? editor.get('imageOpacity') : 1);
+                item.set('showName', editor.get('showName') == true);
+                final listed:LevelsJsonObject = object(editor.get('uiTile'));
+                if (listed != null) item.set('uiTileRect', rectOf(listed));
+                if (editor.get('allowOutOfBounds') == true) item.set('allowOutOfBounds', true);
                 item.set('fields', defsOf(object(node.get('fields')), name));
                 entities.push(item);
             }
