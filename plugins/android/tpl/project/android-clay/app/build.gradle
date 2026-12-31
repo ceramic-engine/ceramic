@@ -56,14 +56,13 @@ task haxeBuildDebug(type: Exec) {
     }
 }
 
+// The haxe build writes assets, icons and java files into the project,
+// so it has to run before gradle reads any of them.
 tasks.whenTaskAdded { task ->
-    if (task.name == 'packageDebug' || task.name == 'generateDebugSources') {
+    if (task.name == 'preDebugBuild') {
         task.dependsOn haxeBuildDebug
     }
-    else if (task.name == 'packageRelease' || task.name == 'generateReleaseSources') {
-        task.dependsOn haxeBuildRelease
-    }
-    else if (task.name == 'packageDebugNativeRel' || task.name == 'generateDebugNativeRelSources') {
+    else if (task.name == 'preReleaseBuild' || task.name == 'preDebugNativeRelBuild') {
         task.dependsOn haxeBuildRelease
     }
 }
